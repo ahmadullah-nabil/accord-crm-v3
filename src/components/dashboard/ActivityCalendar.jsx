@@ -125,7 +125,6 @@ import {
 import { useCalendarActivities } from '../../hooks/useCalendarActivities.js'
 import { useMeetingsStore }      from '../../stores/meetingsStore.js'
 import { useTasksStore }         from '../../stores/tasksStore.js'
-import { CalendarFilterBar }     from './CalendarFilterBar.jsx'
 // Colour and icons moved to lib/ when the filter bar arrived — the grid, the
 // legend and the filters all have to agree, so they read from one definition.
 // step051: STATUS_ICON and TYPE_ICON are no longer read here. The flat chip
@@ -408,30 +407,10 @@ function AgendaRail({
 }
 
 /**
- * @param {object}   props
- * @param {object}   props.filters         { types, statuses, owner } — owned by
- *                                         the page, held in the URL.
- * @param {number}   props.activeFilterCount
- * @param {Function} props.onToggleType
- * @param {Function} props.onToggleStatus
- * @param {Function} props.onSetOwner
- * @param {Function} props.onClearFilters
- *
- * The filter BAR renders inside this component even though the filter STATE
- * lives above it. The user options are "people with items in the month you are
- * looking at", and the month cursor is deliberately local state here (so
- * opening a task and coming back keeps your place). Lifting the cursor to the
- * page to move the bar out would trade a documented behaviour for a cosmetic
- * one; passing the state down instead costs four props.
+ * step083: the filter row (and its props) is gone. The calendar always shows every
+ * meeting and task of the month; nothing narrows it.
  */
-export function ActivityCalendar({
-  filters = {},
-  activeFilterCount = 0,
-  onToggleType,
-  onToggleStatus,
-  onSetOwner,
-  onClearFilters,
-}) {
+export function ActivityCalendar() {
   const navigate = useNavigate()
   const openMeeting  = useMeetingsStore((s) => s.openDetail)
   const openTask     = useTasksStore((s) => s.openDetail)
@@ -450,8 +429,8 @@ export function ActivityCalendar({
   // Which date's create menu is open. Null when none.
   const [createFor, setCreateFor] = useState(null)
 
-  const { all, items, byDate, owners, counts, isLoading, isError, error } =
-    useCalendarActivities(cursor.year, cursor.month, filters)
+  const { all, items, byDate, counts, isLoading, isError, error } =
+    useCalendarActivities(cursor.year, cursor.month)
 
   const grid = useMemo(() => buildGrid(cursor.year, cursor.month), [cursor])
 
@@ -530,8 +509,7 @@ export function ActivityCalendar({
           </button>
         </div>
 
-        {/* Counts are for the WHOLE month, before filters — so the numbers do
-            not shift as the user narrows the view and stop being a reference. */}
+        {/* Counts are for the whole month. */}
         <div className="flex items-center gap-3">
           {['pending', 'completed', 'overdue', 'cancelled'].map((k) => (
             <span key={k} className="inline-flex items-center gap-1.5 text-xs text-gray-500">
@@ -542,23 +520,6 @@ export function ActivityCalendar({
           ))}
         </div>
       </div>
-
-      {/* ── Filters ────────────────────────────────────────────────────────
-          Between the month nav and the grid, because it narrows the grid and
-          not the month. Options and counts come from `all` — the whole month
-          before filtering — so the choices never shrink to only what is
-          already selected. */}
-      <CalendarFilterBar
-        filters={filters}
-        owners={owners}
-        activeCount={activeFilterCount}
-        shownCount={items.length}
-        totalCount={all.length}
-        onToggleType={onToggleType}
-        onToggleStatus={onToggleStatus}
-        onSetOwner={onSetOwner}
-        onClear={onClearFilters}
-      />
 
       {isError && (
         <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-sm text-rose-800">
@@ -663,26 +624,10 @@ export function ActivityCalendar({
 
       {isLoading && <p className="text-xs text-gray-500">Loading activities…</p>}
 
-      {/* An empty grid has two very different causes and the user cannot tell
-          them apart by looking. Say which one it is, and offer the way out. */}
       {!isLoading && !isError && items.length === 0 && (
-        all.length > 0 ? (
-          <p className="text-xs text-gray-500">
-            Nothing matches these filters — {all.length} item{all.length === 1 ? '' : 's'} this
-            month are hidden.{' '}
-            <button
-              type="button"
-              onClick={onClearFilters}
-              className="text-teal-700 hover:text-teal-800 font-medium underline underline-offset-2"
-            >
-              Clear filters
-            </button>
-          </p>
-        ) : (
-          <p className="text-xs text-gray-500">
-            Nothing scheduled this month. Use + on a date to add a meeting or a task.
-          </p>
-        )
+        <p className="text-xs text-gray-500">
+          Nothing scheduled this month. Use + on a date to add a meeting or a task.
+        </p>
       )}
 
       {/* The day-detail block that used to sit here is gone: AgendaRail shows

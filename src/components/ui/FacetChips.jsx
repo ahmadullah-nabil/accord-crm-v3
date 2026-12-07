@@ -18,7 +18,7 @@
 import React from 'react'
 
 /**
- * @param {Array<{key: string, label: string, count: number, dotClass?: string}>} items
+ * @param {Array<{key: string, label: string, count?: number, dotClass?: string}>} items   (count omitted = plain label, step083)
  * @param {string}   value     currently selected key ('All' when nothing is filtered)
  * @param {Function} onChange  (key) => void — receives 'All' when a chip is toggled off
  */
@@ -44,10 +44,12 @@ export function FacetChips({ items, value, onChange }) {
               <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${item.dotClass}`} />
             )}
             {item.label}
-            <span className={`tnum text-xs px-1 rounded
-              ${active ? 'bg-teal-500/15 text-teal-800' : 'bg-gray-100 text-gray-500'}`}>
-              {item.count}
-            </span>
+            {item.count !== undefined && (
+              <span className={`tnum text-xs px-1 rounded
+                ${active ? 'bg-teal-500/15 text-teal-800' : 'bg-gray-100 text-gray-500'}`}>
+                {item.count}
+              </span>
+            )}
           </button>
         )
       })}

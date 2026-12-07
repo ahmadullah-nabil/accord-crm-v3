@@ -66,33 +66,37 @@
 // │ whatever is left under the top bar and scrolls inside itself.           │
 // └─────────────────────────────────────────────────────────────────────────┘
 
-import React from 'react'
+import React, { useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ActivityCalendar }  from '../components/dashboard/ActivityCalendar.jsx'
-import { useCalendarFilters } from '../hooks/useCalendarFilters.js'
+import { CALENDAR_FILTER_PARAMS } from '../hooks/useCalendarFilters.js'
 // Mounted here so clicking a date can CREATE without navigating away — leaving
 // the Dashboard to make a meeting would lose the month you were looking at.
 import { MeetingFormModal } from '../components/meetings/MeetingFormModal.jsx'
 import { TaskFormModal }    from '../components/tasks/TaskFormModal.jsx'
 
 export function DashboardPage() {
-  // Filter state lives in the URL so a filtered month survives a refresh,
-  // survives the back button after opening a task, and can be shared as a
-  // link. Owned here rather than inside the calendar so the URL has one owner.
-  const calendarFilters = useCalendarFilters()
+  // step083: the calendar filter row is gone, but a bookmarked or shared link can
+  // still carry ?type= / ?status= / ?owner= from before. Nothing reads them any
+  // more, and they are removed from the URL so a stale value can never look like
+  // a hidden filter. (They were only ever held in the URL — nothing else stored.)
+  const [searchParams, setSearchParams] = useSearchParams()
+  useEffect(() => {
+    const keys = Object.values(CALENDAR_FILTER_PARAMS)
+    if (!keys.some((k) => searchParams.has(k))) return
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      keys.forEach((k) => next.delete(k))
+      return next
+    }, { replace: true })
+  }, [searchParams, setSearchParams])
 
   // Same container the Leads page uses (max width + the shared page padding from
   // AppLayout) so the toolbar starts at the same place under the top bar.
   return (
     <div className="flex flex-col min-h-0 h-full max-w-[1600px]">
       <div className="flex-1 min-h-0">
-        <ActivityCalendar
-          filters={calendarFilters.filters}
-          activeFilterCount={calendarFilters.activeCount}
-          onToggleType={calendarFilters.toggleType}
-          onToggleStatus={calendarFilters.toggleStatus}
-          onSetOwner={calendarFilters.setOwner}
-          onClearFilters={calendarFilters.clear}
-        />
+        <ActivityCalendar />
       </div>
 
       <MeetingFormModal />
