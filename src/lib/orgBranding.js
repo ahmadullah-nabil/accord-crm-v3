@@ -25,6 +25,22 @@ const ACCENT = {
   'ace-advisory': 'bg-amber-500',
 }
 
+/** Collapsed sidebar: a SQUARE mark, resolved by slug — public/brand/<slug>-icon.svg,
+ *  .png, .webp. Never the wide logo. The project ships no square Accord mark (the
+ *  logo is a wide lockup and the brand note forbids cropping it), so without a
+ *  file here every company, Accord included, gets the initials badge. */
+export function iconCandidates(slug) {
+  const s = safeSlug(slug)
+  if (!s) return []
+  return LOGO_EXTENSIONS.map((ext) => ({ src: `/brand/${s}-icon.${ext}` }))
+}
+
+/** Text of the collapsed badge. Accord is the single letter "A"; others use initials(). */
+const ICON_TEXT = { accord: 'A' }
+export function iconText(slug, name) {
+  return ICON_TEXT[safeSlug(slug)] ?? initials(name)
+}
+
 /** Shown only when the company list cannot be loaded at all (e.g. 030 not run),
  *  so the logo block never goes blank. */
 export const DEFAULT_SLUG = 'accord'

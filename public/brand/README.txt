@@ -20,3 +20,14 @@ Notes
   (accord-logo-black.svg / accord-logo-white.svg); a file here named accord.* is
   only used if those are removed.
 - Restart `npm run dev` after adding a file if it does not show immediately.
+
+Collapsed-sidebar icon (optional)
+--------------------------------
+The collapsed sidebar shows a SQUARE mark, never the wide logo. Optional files,
+square with a transparent background and at least 128px:
+
+    public/brand/accord-icon.png
+    public/brand/ace-advisory-icon.png
+
+(<slug>-icon.svg, .png, .webp are tried in that order.) Without a file the
+initials badge is shown: "A" for Accord, "AA" for ACE Advisory.

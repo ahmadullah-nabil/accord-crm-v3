@@ -90,7 +90,7 @@ export function Sidebar() {
   return (
     <aside
       className={`
-        relative flex flex-col h-full flex-shrink-0
+        relative flex flex-col h-full flex-shrink-0 overflow-x-clip
         bg-gray-100 border-r border-gray-200
         transition-[width] duration-120 ease-out
         ${sidebarCollapsed ? 'w-sidebar-collapsed' : 'w-sidebar'}

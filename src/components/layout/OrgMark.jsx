@@ -1,17 +1,22 @@
 // ─── OrgMark ──────────────────────────────────────────────────────────────────
 //
-// step073. A company's logo, or its initials badge. Which image to try comes from
-// lib/orgBranding.js (by slug). Each candidate is tried in order; when the last
-// one fails to load, the initials badge is shown — never a broken-image icon.
-// `key={slug}` at the call site is not needed: state resets when slug changes.
+// step073, extended in step084. A company's logo, or its initials badge. Which
+// image to try comes from lib/orgBranding.js (by slug). Each candidate is tried in
+// order; when the last one fails to load, the initials badge is shown — never a
+// broken-image icon.
+//
+//   variant="full"  the wide logo (expanded sidebar, company list)
+//   variant="icon"  a SQUARE mark of `height` x `height` (collapsed sidebar). It
+//                   never uses the wide logo: <slug>-icon.* or the initials badge.
 
 import React, { useState, useEffect } from 'react'
-import { logoCandidates, initials } from '../../lib/orgBranding.js'
+import { logoCandidates, iconCandidates, initials, iconText } from '../../lib/orgBranding.js'
 
-export function OrgMark({ slug, name, height = 22, className = '' }) {
-  const candidates = logoCandidates(slug)
+export function OrgMark({ slug, name, height = 22, variant = 'full', className = '' }) {
+  const isIcon = variant === 'icon'
+  const candidates = isIcon ? iconCandidates(slug) : logoCandidates(slug)
   const [idx, setIdx] = useState(0)
-  useEffect(() => { setIdx(0) }, [slug])
+  useEffect(() => { setIdx(0) }, [slug, variant])
 
   const c = candidates[idx]
   if (!c) {
@@ -22,11 +27,19 @@ export function OrgMark({ slug, name, height = 22, className = '' }) {
                     font-semibold text-xs tracking-wide flex-shrink-0 ${className}`}
         style={{ height, width: height }}
       >
-        {initials(name)}
+        {isIcon ? iconText(slug, name) : initials(name)}
       </span>
     )
   }
   const next = () => setIdx((i) => i + 1)
+  if (isIcon) {
+    return (
+      <span className={`inline-flex flex-shrink-0 ${className}`} aria-hidden="true">
+        <img src={c.src} alt="" onError={next} style={{ height, width: height }}
+             className="rounded-md object-contain" />
+      </span>
+    )
+  }
   return (
     <span className={`inline-flex items-center ${className}`} aria-hidden="true">
       <img src={c.src} alt="" onError={next} style={{ height }}

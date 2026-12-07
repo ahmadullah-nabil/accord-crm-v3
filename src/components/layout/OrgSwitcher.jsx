@@ -17,6 +17,7 @@
 // in the other company.
 
 import React, { useState, useRef, useEffect, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Check, ChevronDown, Loader2 } from 'lucide-react'
 import { useActiveOrg, useSwitchOrg } from '../../hooks/useOrganizations.js'
@@ -27,6 +28,12 @@ const RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-50
 // /leads/:id, /clients/:id, … — an id that belongs to the company we are leaving.
 const RECORD_PATH = /^\/[^/]+\/[^/]+/
 
+// Fixed position for the error note (portalled for the same clipping reason).
+function errorPos(el, collapsed) {
+  const r = el.getBoundingClientRect()
+  return collapsed ? { left: r.right + 8, top: r.top } : { left: r.left, top: r.bottom + 6 }
+}
+
 export function OrgSwitcher({ collapsed = false }) {
   const { orgId, name, slug, organizations, isError } = useActiveOrg()
   const switchOrg = useSwitchOrg()
@@ -36,6 +43,8 @@ export function OrgSwitcher({ collapsed = false }) {
   const [open, setOpen]     = useState(false)
   const [focusIdx, setFocus] = useState(0)
   const wrapRef = useRef(null)
+  const listRef = useRef(null)
+  const [pos, setPos] = useState(null)       // fixed position of the collapsed list
   const trigRef = useRef(null)
   const itemRefs = useRef([])
 
@@ -50,12 +59,24 @@ export function OrgSwitcher({ collapsed = false }) {
   const openList = () => {
     if (!multi || busy) return
     setFocus(Math.max(0, organizations.findIndex((o) => o.org_id === orgId)))
+    if (trigRef.current) {
+      // The list is portalled and fixed, so the sidebar column (collapsed 64px or
+      // expanded 200px, both narrower than the list) can never clip it.
+      const r = trigRef.current.getBoundingClientRect()
+      setPos(collapsed
+        ? { left: r.right + 8, top: Math.max(8, Math.min(r.top, window.innerHeight - 300)) }
+        : { left: r.left, top: Math.min(r.bottom + 8, window.innerHeight - 300) })
+    }
     setOpen(true)
   }
 
   useEffect(() => {
     if (!open) return undefined
-    const onDown = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false) }
+    const onDown = (e) => {
+      const inside = (wrapRef.current && wrapRef.current.contains(e.target)) ||
+                     (listRef.current && listRef.current.contains(e.target))
+      if (!inside) setOpen(false)
+    }
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
@@ -102,11 +123,11 @@ export function OrgSwitcher({ collapsed = false }) {
     }
     return null
   }
-  if (collapsed && !multi) return null      // one company: collapsed sidebar is exactly as before
 
   const mark = (
     <span className="relative inline-flex">
-      <OrgMark slug={slug} name={name} height={collapsed ? 28 : 24} className={busy ? 'opacity-40' : ''} />
+      <OrgMark slug={slug} name={name} variant={collapsed ? 'icon' : 'full'}
+               height={collapsed ? 32 : 24} className={busy ? 'opacity-40' : ''} />
       {busy && <Loader2 size={14} className="absolute inset-0 m-auto animate-spin text-gray-600" />}
     </span>
   )
@@ -132,52 +153,58 @@ export function OrgSwitcher({ collapsed = false }) {
     </button>
   )
 
+  const listbox = (
+    <div
+      ref={listRef}
+      role="listbox"
+      aria-label="Companies"
+      onKeyDown={onListKey}
+      style={pos ?? undefined}
+      className={`z-50 w-64 bg-white border border-gray-200 rounded-lg shadow-lg py-1
+                  max-h-72 overflow-y-auto
+                  fixed`}
+    >
+      {organizations.map((o, i) => {
+        const isCurrent = o.org_id === orgId
+        return (
+          <button
+            key={o.org_id}
+            ref={(el) => { itemRefs.current[i] = el }}
+            role="option"
+            type="button"
+            aria-selected={isCurrent}
+            tabIndex={i === focusIdx ? 0 : -1}
+            onClick={() => pick(o)}
+            className={`w-full flex items-center gap-2.5 px-2.5 py-2 text-left hover:bg-gray-50
+                        transition-colors duration-120 ${RING}`}
+          >
+            <OrgMark slug={o.org_slug} name={o.org_name} height={24} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm text-gray-900 truncate">{o.org_name}</span>
+              <span className="block text-xs text-gray-500">{o.org_role}</span>
+            </span>
+            {isCurrent && <Check size={14} className="text-teal-600 flex-shrink-0" aria-label="Current company" />}
+          </button>
+        )
+      })}
+    </div>
+  )
+
   return (
     <div ref={wrapRef} className="relative min-w-0">
       {trigger}
 
-      {switchOrg.isError && (
-        <p role="alert" className="absolute left-0 top-full mt-1 z-50 w-60 rounded-md border border-red-200
-                                   bg-red-50 px-2 py-1.5 text-xs text-red-700 shadow-sm">
+      {switchOrg.isError && trigRef.current && createPortal(
+        <p role="alert" style={errorPos(trigRef.current, collapsed)}
+           className="fixed z-50 w-60 rounded-md border border-red-200 bg-red-50 px-2 py-1.5
+                      text-xs text-red-700 shadow-sm">
           {switchOrg.error?.message || 'Could not switch company.'}{' '}
           <button type="button" className="underline" onClick={() => switchOrg.reset()}>Dismiss</button>
-        </p>
+        </p>,
+        document.body,
       )}
 
-      {open && multi && (
-        <div
-          role="listbox"
-          aria-label="Companies"
-          onKeyDown={onListKey}
-          className={`absolute z-50 w-64 bg-white border border-gray-200 rounded-lg shadow-lg py-1
-                      max-h-72 overflow-y-auto
-                      ${collapsed ? 'left-full top-0 ml-2' : 'left-0 top-full mt-2'}`}
-        >
-          {organizations.map((o, i) => {
-            const isCurrent = o.org_id === orgId
-            return (
-              <button
-                key={o.org_id}
-                ref={(el) => { itemRefs.current[i] = el }}
-                role="option"
-                type="button"
-                aria-selected={isCurrent}
-                tabIndex={i === focusIdx ? 0 : -1}
-                onClick={() => pick(o)}
-                className={`w-full flex items-center gap-2.5 px-2.5 py-2 text-left hover:bg-gray-50
-                            transition-colors duration-120 ${RING}`}
-              >
-                <OrgMark slug={o.org_slug} name={o.org_name} height={24} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm text-gray-900 truncate">{o.org_name}</span>
-                  <span className="block text-xs text-gray-500">{o.org_role}</span>
-                </span>
-                {isCurrent && <Check size={14} className="text-teal-600 flex-shrink-0" aria-label="Current company" />}
-              </button>
-            )
-          })}
-        </div>
-      )}
+      {open && multi && pos && createPortal(listbox, document.body)}
     </div>
   )
 }
