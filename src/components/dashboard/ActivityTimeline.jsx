@@ -82,7 +82,7 @@ function ActivityItem({ item, isLast }) {
               <p className="text-xs text-gray-400 mt-0.5 truncate">{detail}</p>
             )}
           </div>
-          <span className="text-[10px] text-gray-400 whitespace-nowrap flex-shrink-0 mt-0.5">
+          <span className="text-xs text-gray-400 whitespace-nowrap flex-shrink-0 mt-0.5">
             {time}
           </span>
         </div>
@@ -133,7 +133,7 @@ export function ActivityTimeline({ data = [], isLoading = false, maxItems = 7 })
         <div className="py-6 text-center">
           <Activity size={24} className="text-gray-200 mx-auto mb-2" />
           <p className="text-xs text-gray-400">No activity yet</p>
-          <p className="text-[11px] text-gray-300 mt-0.5">
+          <p className="text-xs text-gray-300 mt-0.5">
             Events appear as leads, meetings, and tasks are created
           </p>
         </div>

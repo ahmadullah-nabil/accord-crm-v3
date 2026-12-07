@@ -65,7 +65,7 @@ export function SettingsSidebar({ visibleSections }) {
     <nav className="flex flex-col gap-4 w-full">
       {groups.map((group) => (
         <div key={group.label} className="flex flex-col gap-0.5">
-          <p className="text-[10px] uppercase tracking-wide text-gray-400 px-2 mb-1">
+          <p className="text-xs uppercase tracking-wide text-gray-400 px-2 mb-1">
             {group.label}
           </p>
 

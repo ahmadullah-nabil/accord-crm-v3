@@ -14,7 +14,7 @@ function QuotaBar({ value, color = '#14b8a6' }) {
           style={{ width: `${safeVal}%`, background: color }}
         />
       </div>
-      <span className="text-[11px] font-semibold text-gray-600 w-8 text-right">{safeVal}%</span>
+      <span className="text-xs font-semibold text-gray-600 w-8 text-right">{safeVal}%</span>
     </div>
   )
 }
@@ -67,7 +67,7 @@ export function TopPerformers({ data = [], isLoading = false }) {
         <div className="text-center py-6">
           <Users size={24} className="text-gray-200 mx-auto mb-2" />
           <p className="text-xs text-gray-400">No performance data yet</p>
-          <p className="text-[11px] text-gray-300 mt-0.5">
+          <p className="text-xs text-gray-300 mt-0.5">
             Data appears as won opportunities are recorded
           </p>
         </div>
@@ -82,7 +82,7 @@ export function TopPerformers({ data = [], isLoading = false }) {
               <div className="relative flex-shrink-0">
                 <Avatar name={p.name} size="sm" />
                 {idx < 3 && (
-                  <span className="absolute -top-1 -right-1 text-[10px] leading-none">
+                  <span className="absolute -top-1 -right-1 text-xs leading-none">
                     {RANK_MEDALS[idx]}
                   </span>
                 )}
@@ -100,9 +100,9 @@ export function TopPerformers({ data = [], isLoading = false }) {
                 </div>
                 <div className="flex items-center gap-2 mt-0.5">
                   {p.role && (
-                    <Badge variant={p.role} className="text-[10px] px-1.5 py-0">{p.role}</Badge>
+                    <Badge variant={p.role} className="text-xs px-1.5 py-0">{p.role}</Badge>
                   )}
-                  <span className="text-[10px] text-gray-400">{p.deals ?? 0} deals</span>
+                  <span className="text-xs text-gray-400">{p.deals ?? 0} deals</span>
                 </div>
               </div>
             </div>

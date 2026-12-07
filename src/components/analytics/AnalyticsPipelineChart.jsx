@@ -88,7 +88,7 @@ export function AnalyticsPipelineChart({ data, isLoading, fill = false }) {
                 {dropOff !== null && (
                   <div className="flex items-center gap-2 mb-1 pl-1">
                     <div className="w-px h-2 bg-gray-200 ml-1.5" />
-                    <span className="text-[10px] text-gray-400 tabular-nums">
+                    <span className="text-xs text-gray-400 tabular-nums">
                       ↓ {dropOff}% drop-off
                     </span>
                   </div>
@@ -124,19 +124,19 @@ export function AnalyticsPipelineChart({ data, isLoading, fill = false }) {
         {/* Footer: Won / Win rate / Lost */}
         <div className={`mt-3 pt-3 border-t border-gray-100 grid grid-cols-3 gap-3 text-center ${fill ? 'shrink-0' : ''}`}>
           <div>
-            <p className="text-[10px] text-gray-400 uppercase tracking-wide">Won</p>
+            <p className="text-xs text-gray-400 uppercase tracking-wide">Won</p>
             <p className="font-medium text-gray-900 text-sm mt-0.5 tabular-nums">
               {fmtCount(wonN)}
             </p>
           </div>
           <div>
-            <p className="text-[10px] text-gray-400 uppercase tracking-wide">Win rate</p>
+            <p className="text-xs text-gray-400 uppercase tracking-wide">Win rate</p>
             <p className="font-medium text-gray-900 text-sm mt-0.5 tabular-nums">
               {winRate === null ? <span className="text-gray-300">—</span> : `${winRate}%`}
             </p>
           </div>
           <div>
-            <p className="text-[10px] text-gray-400 uppercase tracking-wide">Lost</p>
+            <p className="text-xs text-gray-400 uppercase tracking-wide">Lost</p>
             <p className="font-medium text-gray-900 text-sm mt-0.5 tabular-nums">
               {fmtCount(lostN)}
             </p>

@@ -79,7 +79,7 @@ export function AnalyticsKpiGrid({ data, isLoading }) {
         if (!entry) return null
         return (
           <div key={f.key} className="rounded-xl border border-gray-200 bg-white px-3 py-1.5">
-            <p className="text-[10px] uppercase tracking-wide text-gray-400 leading-none truncate">
+            <p className="text-xs uppercase tracking-wide text-gray-400 leading-none truncate">
               {f.label}
             </p>
             <p className="font-display font-semibold text-gray-900 text-base leading-snug tabular-nums">

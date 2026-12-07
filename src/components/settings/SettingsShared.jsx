@@ -46,7 +46,7 @@ export function SettingsBlock({ title, description, children, action, className 
         <div className="mb-3 flex items-start justify-between gap-4">
           <div className="min-w-0">
             {title && (
-              <h3 className="font-display font-medium text-gray-900 text-[15px] leading-tight">
+              <h3 className="font-display font-medium text-gray-900 text-base leading-tight">
                 {title}
               </h3>
             )}
@@ -73,7 +73,7 @@ export function StoredPreferenceNote({ children }) {
   return (
     <div className="flex items-start gap-2 rounded-md bg-gray-50 border border-gray-200 px-3 py-2 mb-3">
       <Info size={13} className="text-gray-400 mt-0.5 shrink-0" />
-      <p className="text-[11px] text-gray-500 leading-relaxed">{children}</p>
+      <p className="text-xs text-gray-500 leading-relaxed">{children}</p>
     </div>
   )
 }
@@ -100,8 +100,8 @@ export function Field({ label, hint, error, required, children }) {
           error ? 'border-red-300 focus:border-red-400' : '',
         ].filter(Boolean).join(' '),
       })}
-      {hint  && !error && <p className="text-[11px] text-gray-400 mt-1">{hint}</p>}
-      {error && <p className="text-[11px] text-red-500 mt-1">{error}</p>}
+      {hint  && !error && <p className="text-xs text-gray-400 mt-1">{hint}</p>}
+      {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
     </div>
   )
 }
@@ -144,8 +144,8 @@ export function ToggleRow({ label, description, checked, onChange, disabled }) {
   return (
     <div className="flex items-center justify-between gap-4 px-3 py-2.5">
       <div className="min-w-0">
-        <p className="text-[13px] text-gray-900">{label}</p>
-        {description && <p className="text-[11px] text-gray-500 mt-0.5">{description}</p>}
+        <p className="text-sm text-gray-900">{label}</p>
+        {description && <p className="text-xs text-gray-500 mt-0.5">{description}</p>}
       </div>
       <Toggle checked={checked} onChange={onChange} disabled={disabled} />
     </div>
@@ -167,9 +167,9 @@ export function RadioRow({ label, description, icon: Icon, checked, onChange, di
         </span>
       )}
       <span className="min-w-0 flex-1">
-        <span className="block text-[13px] text-gray-900">{label}</span>
+        <span className="block text-sm text-gray-900">{label}</span>
         {description && (
-          <span className="block text-[11px] text-gray-500 mt-0.5">{description}</span>
+          <span className="block text-xs text-gray-500 mt-0.5">{description}</span>
         )}
       </span>
       <input
@@ -217,14 +217,14 @@ export function ChoiceCard({ label, selected, onClick, preview, className = '' }
 export function InfoRow({ label, value, badge }) {
   return (
     <div className="flex items-center justify-between gap-4 px-3 py-2.5">
-      <span className="text-[13px] text-gray-500">{label}</span>
+      <span className="text-sm text-gray-500">{label}</span>
       <div className="flex items-center gap-2">
         {badge && (
-          <span className={`text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded ${badge.className}`}>
+          <span className={`text-xs uppercase tracking-wide px-1.5 py-0.5 rounded ${badge.className}`}>
             {badge.label}
           </span>
         )}
-        <span className="text-[13px] text-gray-900">{value}</span>
+        <span className="text-sm text-gray-900">{value}</span>
       </div>
     </div>
   )
@@ -281,17 +281,17 @@ export function SaveBar({ onSave, onCancel, isPending, isDirty, savedText = 'Cha
     <div className="flex items-center justify-between gap-3 mt-4 flex-wrap">
       <div className="min-w-0 flex-1">
         {status === 'saved' && (
-          <span className="flex items-center gap-1.5 text-[11px] text-emerald-600">
+          <span className="flex items-center gap-1.5 text-xs text-emerald-600">
             <Check size={12} /> {savedText}
           </span>
         )}
         {status === 'error' && (
-          <span className="flex items-start gap-1.5 text-[11px] text-red-500">
+          <span className="flex items-start gap-1.5 text-xs text-red-500">
             <AlertCircle size={12} className="mt-px shrink-0" /> {errorMsg}
           </span>
         )}
         {status === 'idle' && (
-          <span className="text-[11px] text-gray-400">
+          <span className="text-xs text-gray-400">
             {isPending ? 'Saving…' : isDirty ? 'Unsaved changes' : 'All changes saved'}
           </span>
         )}
@@ -323,7 +323,7 @@ export function SaveBar({ onSave, onCancel, isPending, isDirty, savedText = 'Cha
 export function SectionDivider({ label }) {
   return (
     <div className="flex items-center gap-2.5 mt-5 mb-3">
-      <span className="text-[10px] uppercase tracking-wide text-gray-400 shrink-0">
+      <span className="text-xs uppercase tracking-wide text-gray-400 shrink-0">
         {label}
       </span>
       <div className="flex-1 h-px bg-gray-100" />
@@ -338,7 +338,7 @@ export function SectionDivider({ label }) {
 export function DangerCard({ title, description, buttonLabel, onAction, isPending }) {
   return (
     <div>
-      <p className="font-display font-medium text-gray-900 text-[15px] leading-tight">{title}</p>
+      <p className="font-display font-medium text-gray-900 text-base leading-tight">{title}</p>
       {description && <p className="text-xs text-gray-500 mt-1">{description}</p>}
       <button
         type="button"

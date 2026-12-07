@@ -55,7 +55,7 @@ export function FilterPopover({ label, summary, active, children, widthClass = '
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="true"
-        className={`inline-flex items-center gap-1.5 text-xs font-medium rounded-lg px-2.5 py-1.5
+        className={`inline-flex items-center gap-1.5 text-sm font-medium rounded-lg px-3 min-h-9
                     border outline-none transition-all duration-150
                     ${active
                       ? 'bg-teal-50 border-teal-300 text-teal-700'
@@ -86,7 +86,7 @@ function CheckRow({ checked, onClick, children }) {
       onClick={onClick}
       role="menuitemcheckbox"
       aria-checked={checked}
-      className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left
+      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left
                  text-gray-700 hover:bg-gray-50"
     >
       <span
@@ -188,7 +188,7 @@ export function CalendarFilterBar({
               value={ownerQuery}
               onChange={(e) => setOwnerQuery(e.target.value)}
               placeholder="Search people…"
-              className="input-base pl-7 pr-2 py-1.5 text-xs rounded-lg"
+              className="input-base pl-7 pr-2 text-sm rounded-lg"
             />
           </div>
         </div>
@@ -197,7 +197,7 @@ export function CalendarFilterBar({
           <button
             type="button"
             onClick={() => { onSetOwner('all'); setOwnerQuery('') }}
-            className={`w-full px-3 py-1.5 text-xs text-left hover:bg-gray-50
+            className={`w-full px-3 py-2 text-sm text-left hover:bg-gray-50
                         ${owner === 'all' ? 'text-teal-700 font-medium' : 'text-gray-700'}`}
           >
             Everyone
@@ -207,11 +207,11 @@ export function CalendarFilterBar({
             <button
               type="button"
               onClick={() => { onSetOwner('all'); setOwnerQuery('') }}
-              className="w-full px-3 py-1.5 text-xs text-left text-teal-700 font-medium
+              className="w-full px-3 py-2 text-sm text-left text-teal-700 font-medium
                          hover:bg-gray-50 flex items-center justify-between gap-2"
             >
               <span className="truncate">{owner}</span>
-              <span className="text-[10px] text-gray-400 shrink-0">nothing this month</span>
+              <span className="text-xs text-gray-400 shrink-0">nothing this month</span>
             </button>
           )}
 
@@ -222,7 +222,7 @@ export function CalendarFilterBar({
               key={o}
               type="button"
               onClick={() => { onSetOwner(o); setOwnerQuery('') }}
-              className={`w-full px-3 py-1.5 text-xs text-left truncate hover:bg-gray-50
+              className={`w-full px-3 py-2 text-sm text-left truncate hover:bg-gray-50
                           ${owner === o ? 'text-teal-700 font-medium' : 'text-gray-700'}`}
             >
               {o}
@@ -230,7 +230,7 @@ export function CalendarFilterBar({
           ))}
 
           {ownerOptions.length === 0 && (
-            <p className="px-3 py-2 text-[11px] text-gray-400">
+            <p className="px-3 py-2 text-xs text-gray-400">
               {owners.length === 0
                 ? 'Nobody has anything scheduled this month.'
                 : 'No match.'}
@@ -250,7 +250,7 @@ export function CalendarFilterBar({
       )}
 
       {activeCount > 0 && (
-        <span className="text-[11px] text-gray-400 ml-auto tabular-nums">
+        <span className="text-xs text-gray-400 ml-auto tabular-nums">
           Showing {shownCount} of {totalCount}
         </span>
       )}

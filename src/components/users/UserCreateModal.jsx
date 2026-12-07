@@ -208,7 +208,7 @@ export function UserCreateModal({ onClose }) {
             </div>
             <div className="text-center">
               <p className="font-display font-semibold text-gray-900 text-sm">{invited.email}</p>
-              <span className="inline-block mt-1 px-2 py-0.5 border border-gray-200 text-gray-600 text-[11px] rounded-md">
+              <span className="inline-block mt-1 px-2 py-0.5 border border-gray-200 text-gray-600 text-xs rounded-md">
                 {invited.role}
               </span>
             </div>
@@ -219,7 +219,7 @@ export function UserCreateModal({ onClose }) {
               <ShieldCheck size={14} className="text-gray-400 shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-medium text-gray-900">Send them this link</p>
-                <p className="text-[11px] text-gray-500 mt-0.5 leading-relaxed">
+                <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">
                   They sign up with this email address and choose their own password.
                   Signing up with a different address will not join them to the team.
                 </p>
@@ -228,7 +228,7 @@ export function UserCreateModal({ onClose }) {
 
             <div className="flex items-center gap-2 rounded-md border border-gray-200 px-2.5 py-1.5">
               <Link2 size={12} className="text-gray-400 shrink-0" />
-              <code className="flex-1 text-[11px] font-mono text-gray-800 truncate select-all">{link}</code>
+              <code className="flex-1 text-xs font-mono text-gray-800 truncate select-all">{link}</code>
               <button
                 onClick={() => handleCopy(link, 'link')}
                 className="text-gray-400 hover:text-gray-900 p-0.5 transition-colors duration-120"
@@ -253,7 +253,7 @@ export function UserCreateModal({ onClose }) {
             </button>
           </div>
 
-          <div className="flex items-start gap-2 text-[11px] text-gray-500">
+          <div className="flex items-start gap-2 text-xs text-gray-500">
             <AlertTriangle size={12} className="shrink-0 mt-0.5 text-gray-400" />
             <span>
               The invitation expires in 14 days, and they will not appear in the member
@@ -358,13 +358,13 @@ export function UserCreateModal({ onClose }) {
                     />
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-gray-900 leading-tight">{label}</p>
-                      <p className="text-[11px] text-gray-500 mt-0.5">{desc}</p>
+                      <p className="text-xs text-gray-500 mt-0.5">{desc}</p>
                     </div>
                   </label>
                 ))}
               </div>
 
-              {errors.role && <p className="text-[11px] text-red-500 mt-1.5">{errors.role}</p>}
+              {errors.role && <p className="text-xs text-red-500 mt-1.5">{errors.role}</p>}
             </FormSection>
           )}
 

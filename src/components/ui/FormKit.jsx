@@ -37,7 +37,7 @@ export function FormSection({ label, first = false, children }) {
   return (
     <div className={first ? '' : 'pt-4 mt-4 border-t border-gray-100'}>
       {label && (
-        <p className="text-[10px] uppercase tracking-wide text-gray-400 mb-2.5">
+        <p className="text-xs uppercase tracking-wide text-gray-400 mb-2.5">
           {label}
         </p>
       )}
@@ -74,8 +74,8 @@ export function FormField({ label, error, hint, required, children }) {
       })}
 
       {error
-        ? <p className="text-[11px] text-red-500 mt-1">{error}</p>
-        : hint && <p className="text-[11px] text-gray-400 mt-1">{hint}</p>
+        ? <p className="text-xs text-red-500 mt-1">{error}</p>
+        : hint && <p className="text-xs text-gray-400 mt-1">{hint}</p>
       }
     </div>
   )
@@ -102,7 +102,7 @@ export function ReviewRow({ label, value }) {
   const empty = value === undefined || value === null || value === ''
   return (
     <div className="flex items-baseline justify-between gap-4 py-1.5 border-b border-gray-50 last:border-0">
-      <span className="text-[11px] text-gray-400 shrink-0">{label}</span>
+      <span className="text-xs text-gray-400 shrink-0">{label}</span>
       <span className={`text-xs text-right min-w-0 truncate ${empty ? 'text-gray-300' : 'text-gray-900'}`}>
         {empty ? '—' : value}
       </span>

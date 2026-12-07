@@ -124,6 +124,37 @@ export default {
         display: ['Inter Tight', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono:    ['JetBrains Mono', 'ui-monospace', 'monospace'],
       },
+      // ── Type scale (step070) ───────────────────────────────────────────
+      // rem-based on a 16px root (Display size: 14 / 16 / 18). The FLOOR is
+      // text-xs = 12px: nothing in the app is smaller. text-sm = 14px is body
+      // text for tables, forms and menus. Named aliases map to the same sizes
+      // so new code can say what a size is FOR; the numeric classes keep
+      // working everywhere they already appear.
+      //   caption 12 | small 13 | body 14 | label 14 | h4 16 | h3 18 | h2 20
+      //   h1 24 | stat 28
+      fontSize: {
+        xs:      ['0.75rem',  { lineHeight: '1rem' }],
+        sm:      ['0.875rem', { lineHeight: '1.25rem' }],
+        base:    ['1rem',     { lineHeight: '1.5rem' }],
+        lg:      ['1.125rem', { lineHeight: '1.75rem' }],
+        xl:      ['1.25rem',  { lineHeight: '1.75rem' }],
+        '2xl':   ['1.5rem',   { lineHeight: '2rem' }],
+        '3xl':   ['1.75rem',  { lineHeight: '2.25rem' }],
+        caption: ['0.75rem',  { lineHeight: '1rem' }],
+        small:   ['0.8125rem',{ lineHeight: '1.125rem' }],
+        body:    ['0.875rem', { lineHeight: '1.25rem' }],
+        label:   ['0.875rem', { lineHeight: '1.25rem' }],
+        h4:      ['1rem',     { lineHeight: '1.5rem' }],
+        h3:      ['1.125rem', { lineHeight: '1.75rem' }],
+        h2:      ['1.25rem',  { lineHeight: '1.75rem' }],
+        h1:      ['1.5rem',   { lineHeight: '2rem' }],
+        stat:    ['1.75rem',  { lineHeight: '2.25rem' }],
+      },
+      // Sidebar width tokens live in src/index.css (:root).
+      width: {
+        sidebar:           'var(--sidebar-w)',
+        'sidebar-collapsed': 'var(--sidebar-w-collapsed)',
+      },
       // ── Elevation ──────────────────────────────────────────────────────
       // Values live in src/index.css so they can differ per theme.
       // `glow-teal` is kept as a KEY because .btn-primary referenced it and

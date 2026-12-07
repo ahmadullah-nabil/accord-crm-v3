@@ -87,7 +87,7 @@ function NotifPanelContent({ notif, onClose, onToggleRead, onTogglePin, onClear 
                 {notif.title}
               </h3>
               {!notif.isRead && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-600 bg-teal-50 px-2 py-0.5 rounded-full mt-1">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-600 bg-teal-50 px-2 py-0.5 rounded-full mt-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-teal-500" /> Unread
                 </span>
               )}
@@ -172,7 +172,7 @@ function NotifPanelContent({ notif, onClose, onToggleRead, onTogglePin, onClear 
               <Link2 size={14} className="text-gray-400 flex-shrink-0" />
               <span className="text-xs text-gray-500 w-24 flex-shrink-0">Related</span>
               <div className="flex items-center gap-2">
-                <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full
+                <span className={`text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full
                   bg-blue-50 text-blue-600`}>
                   {notif.relatedModule}
                 </span>
@@ -204,7 +204,7 @@ function NotifPanelContent({ notif, onClose, onToggleRead, onTogglePin, onClear 
 function Section({ title, children }) {
   return (
     <div>
-      <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-2">{title}</p>
+      <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-2">{title}</p>
       <div className="space-y-1">{children}</div>
     </div>
   )

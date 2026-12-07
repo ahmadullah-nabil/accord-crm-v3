@@ -39,7 +39,7 @@ export function NoteForm({ entityType, entityId, entityLabel, onClose }) {
   return (
     <div className="mb-3 bg-white border border-gray-200 rounded-lg p-3">
       <div className="flex items-center justify-between mb-2">
-        <span className="text-[10px] uppercase tracking-wide text-gray-400">Add note</span>
+        <span className="text-xs uppercase tracking-wide text-gray-400">Add note</span>
         <button
           onClick={onClose}
           aria-label="Close"
@@ -60,7 +60,7 @@ export function NoteForm({ entityType, entityId, entityLabel, onClose }) {
       />
 
       {mutation.isError && (
-        <p className="text-[11px] text-red-500 mt-1.5">
+        <p className="text-xs text-red-500 mt-1.5">
           {mutation.error?.message || 'Could not save the note.'}
         </p>
       )}

@@ -59,7 +59,7 @@ export function MeetingsTable({ meetings, isLoading }) {
             {m.title}
           </span>
           {(m.relatedLabel || m.location) && (
-            <span className="flex items-center gap-2 text-[11px] text-gray-400 truncate">
+            <span className="flex items-center gap-2 text-xs text-gray-400 truncate">
               {m.relatedLabel && (
                 <span className="flex items-center gap-0.5 truncate">
                   <Link2 size={9} className="flex-shrink-0" /> {m.relatedLabel}
@@ -221,7 +221,7 @@ function WhenCell({ meeting }) {
       <span className={`tnum ${settled ? 'text-gray-400' : 'text-gray-700'}`}>
         {label}{meeting.scheduledTime ? ` · ${meeting.scheduledTime}` : ''}
       </span>
-      {note && <span className={`text-[10px] font-medium ${noteClass}`}>{note}</span>}
+      {note && <span className={`text-xs font-medium ${noteClass}`}>{note}</span>}
     </span>
   )
 }
@@ -243,7 +243,7 @@ function ParticipantsAvatars({ participants }) {
         ))}
       </span>
       {overflow > 0 && (
-        <span className="ml-1.5 text-[10px] font-medium text-gray-400 tnum">+{overflow}</span>
+        <span className="ml-1.5 text-xs font-medium text-gray-400 tnum">+{overflow}</span>
       )}
     </span>
   )

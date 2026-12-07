@@ -42,12 +42,12 @@ export function RecentActivityFeed({ data, isLoading }) {
                   <span className="font-semibold text-gray-800">{item.subject}</span>
                 </p>
                 {item.detail && (
-                  <p className="text-[10px] text-gray-400 mt-0.5">{item.detail}</p>
+                  <p className="text-xs text-gray-400 mt-0.5">{item.detail}</p>
                 )}
               </div>
 
               {/* Time */}
-              <span className="text-[10px] text-gray-400 flex-shrink-0 mt-0.5">{item.time}</span>
+              <span className="text-xs text-gray-400 flex-shrink-0 mt-0.5">{item.time}</span>
             </div>
           )
         })}

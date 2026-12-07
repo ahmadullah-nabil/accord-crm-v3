@@ -53,7 +53,7 @@ export function FollowUpForm({ entityType, entityId, entityLabel, onClose }) {
   return (
     <div className="mb-3 bg-white border border-gray-200 rounded-lg p-3">
       <div className="flex items-center justify-between mb-2">
-        <span className="text-[10px] uppercase tracking-wide text-gray-400">Follow-up</span>
+        <span className="text-xs uppercase tracking-wide text-gray-400">Follow-up</span>
         <button
           onClick={onClose}
           aria-label="Close"
@@ -89,7 +89,7 @@ export function FollowUpForm({ entityType, entityId, entityLabel, onClose }) {
             autoFocus
           />
           <div className="flex items-center gap-2">
-            <label className="text-[11px] text-gray-400 shrink-0">Next follow-up</label>
+            <label className="text-xs text-gray-400 shrink-0">Next follow-up</label>
             <input
               type="date"
               className="input-base text-xs flex-1"
@@ -117,7 +117,7 @@ export function FollowUpForm({ entityType, entityId, entityLabel, onClose }) {
         </>
       )}
 
-      {errorMsg && <p className="text-[11px] text-red-500 mt-1.5">{errorMsg}</p>}
+      {errorMsg && <p className="text-xs text-red-500 mt-1.5">{errorMsg}</p>}
 
       <div className="flex justify-end mt-2">
         <button onClick={handleSubmit} disabled={disabled} className="btn-primary text-xs">

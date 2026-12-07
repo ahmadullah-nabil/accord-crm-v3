@@ -101,7 +101,7 @@ export function CalendarSyncCard({ meeting }) {
         {isSynced && meeting.lastSyncedAt && (
           // Shown because one-way sync cannot detect a change made on the
           // provider's side. Age is the only honest signal available.
-          <span className="text-[11px] text-gray-400 shrink-0">
+          <span className="text-xs text-gray-400 shrink-0">
             synced {relativeTime(meeting.lastSyncedAt)}
           </span>
         )}
@@ -208,7 +208,7 @@ export function CalendarSyncCard({ meeting }) {
       {/* One-way sync is a design decision, not a limitation to hide. Saying it
           here costs one line and prevents the assumption that the CRM knows
           about changes made in Google or Outlook. */}
-      <p className="text-[11px] text-gray-400 leading-relaxed">
+      <p className="text-xs text-gray-400 leading-relaxed">
         Changes made in {PROVIDER_LABEL[meeting.provider] ?? 'your calendar'} do
         not come back to the CRM. Edit here and update to keep them in step.
       </p>

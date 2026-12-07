@@ -1,0 +1,806 @@
+-- ═══════════════════════════════════════════════════════════════════════════
+-- 069 — WHICH MIGRATIONS ARE ACTUALLY APPLIED?   (READ ONLY)
+-- Accord CRM
+-- ═══════════════════════════════════════════════════════════════════════════
+--
+-- Paste the WHOLE file into Supabase → SQL Editor and run it once.
+-- Project: gopcrwrprpfcieljdyjt  ("Accord CRM (Clone)")
+--
+-- It is ONE statement: a WITH ... SELECT. It contains no INSERT, UPDATE,
+-- DELETE, DROP, ALTER, CREATE or GRANT, and it creates nothing — not even a
+-- temp function. Every row is derived from the system catalogues
+-- (pg_proc, pg_policies, pg_trigger, pg_indexes, pg_constraint, pg_class,
+-- information_schema, storage.buckets) plus a handful of read-only counts.
+--
+-- OUTPUT: one row per check — migration | check | result | detail.
+--   PASS / FAIL  a yes-or-no check. Read every FAIL, top of each group.
+--   INFO         something to LOOK at that is not a pass/fail (the hook
+--                toggle, who has no membership, what is in the realtime
+--                publication). INFO rows never count toward the summary.
+-- Row 1 is a SUMMARY. The 'ALL' group (not tied to one migration) is last.
+--
+-- HOW TO READ A FAILURE
+--   A FAIL on one migration's rows usually means that migration was never run
+--   (or only partly ran). Because 022a, 023a, 024a are fix-ups, a FAIL on
+--   those means the bug they fix is probably live. Migrations 028 and 030
+--   REDEFINE objects created earlier (tenant_isolation_excluded(),
+--   current_org_id(), custom_access_token_hook()); this script checks the
+--   LATEST version by looking for a marker in the function body, so a stale
+--   022-era function shows up as a FAIL on 030, not a false PASS.
+--
+-- WHAT THIS CANNOT TELL YOU
+--   * Whether the access-token hook is ENABLED in the dashboard. That is
+--     Auth configuration, not database state. See MULTI-TENANT-RUNBOOK.md
+--     Part 1 and VERIFY-CHECKLIST-069.md section C.
+--   * Whether Edge Functions have been DEPLOYED. step065 changed six of them
+--     (calendar-sync, integration-disconnect, integration-list,
+--     oauth-callback, oauth-start, send-email) and a push does not deploy.
+--     Check: Supabase → Edge Functions → each one's "Last updated" date
+--     against 16 Aug 2026.
+--   * That isolation WORKS. This runs as a superuser, where RLS does not
+--     apply. Only the two-tenant test proves isolation.
+--
+-- PUBLICATION ENTRIES: no migration from 022 to 031 creates one. The only
+-- publication entry in the whole install is public.notifications in
+-- supabase_realtime (016); it is checked below as a control, and an INFO row
+-- lists everything currently published.
+--
+-- NOTE ON THE "users without a membership" ROWS: they print email addresses
+-- from auth.users into your own SQL Editor. Nothing leaves the database.
+-- ═══════════════════════════════════════════════════════════════════════════
+
+WITH
+
+-- The nine tables 022 / 023 give org_id and isolate.
+t9(t) AS (VALUES
+  ('leads'),('contacts'),('tasks'),('meetings'),('opportunities'),
+  ('activities'),('notifications'),('email_messages'),('teams')
+),
+
+-- ── Data-level counts ──────────────────────────────────────────────────────
+-- Each is wrapped in CASE + to_regclass so that a missing table gives NULL
+-- (a FAIL row) instead of an error that would abort the whole script.
+-- query_to_xml() runs the SELECT inside a SELECT, which keeps this a single
+-- read-only statement; xpath() pulls the number back out.
+d AS (
+  SELECT
+    -- 022: Accord's org row, on the id settingsService.js already used.
+    CASE WHEN to_regclass('public.organizations') IS NOT NULL THEN
+      (xpath('/row/n/text()', query_to_xml(
+        $q$ SELECT count(*) AS n FROM public.organizations
+            WHERE id = '00000000-0000-0000-0000-000000000001' AND slug = 'accord' $q$,
+        false, true, '')))[1]::text::int
+    END AS accord_org,
+
+    -- ALL: auth users with no active membership (they see an empty CRM).
+    CASE WHEN to_regclass('public.memberships') IS NOT NULL
+          AND to_regclass('auth.users') IS NOT NULL THEN
+      (xpath('/row/n/text()', query_to_xml(
+        $q$ SELECT count(*) AS n FROM auth.users u
+            WHERE NOT EXISTS (SELECT 1 FROM public.memberships m
+                              WHERE m.user_id = u.id AND m.is_active) $q$,
+        false, true, '')))[1]::text::int
+    END AS users_no_membership,
+
+    CASE WHEN to_regclass('public.memberships') IS NOT NULL
+          AND to_regclass('auth.users') IS NOT NULL THEN
+      (xpath('/row/n/text()', query_to_xml(
+        $q$ SELECT COALESCE(string_agg(email, ', ' ORDER BY created_at), '(none)') AS n
+            FROM (SELECT u.email, u.created_at FROM auth.users u
+                  WHERE NOT EXISTS (SELECT 1 FROM public.memberships m
+                                    WHERE m.user_id = u.id AND m.is_active)
+                  ORDER BY u.created_at LIMIT 25) x $q$,
+        false, true, '')))[1]::text
+    END AS users_no_membership_list,
+
+    -- ALL: profiles with no active membership (022_verify check 2).
+    CASE WHEN to_regclass('public.memberships') IS NOT NULL
+          AND to_regclass('public.profiles') IS NOT NULL THEN
+      (xpath('/row/n/text()', query_to_xml(
+        $q$ SELECT count(*) AS n FROM public.profiles p
+            WHERE NOT EXISTS (SELECT 1 FROM public.memberships m
+                              WHERE m.user_id = p.id AND m.is_active) $q$,
+        false, true, '')))[1]::text::int
+    END AS profiles_no_membership,
+
+    -- 028: the migration's own guard function reports zero defects.
+    CASE WHEN to_regprocedure('public.verify_tenant_isolation()') IS NOT NULL THEN
+      (xpath('/row/n/text()', query_to_xml(
+        $q$ SELECT count(*) AS n FROM public.verify_tenant_isolation() $q$,
+        false, true, '')))[1]::text::int
+    END AS isolation_defects,
+
+    CASE WHEN to_regprocedure('public.verify_tenant_isolation()') IS NOT NULL THEN
+      (xpath('/row/n/text()', query_to_xml(
+        $q$ SELECT COALESCE(string_agg(table_name || ': ' || problem, '; '), '(none)') AS n
+            FROM public.verify_tenant_isolation() $q$,
+        false, true, '')))[1]::text
+    END AS isolation_defect_list,
+
+    -- 025: the UUID-shape CHECKs were added NOT VALID, so existing rows were
+    -- never scanned by the migration. Scan them here.
+    CASE WHEN to_regclass('public.tasks') IS NOT NULL THEN
+      (xpath('/row/n/text()', query_to_xml(
+        $q$ SELECT count(*) AS n FROM public.tasks WHERE related_id IS NOT NULL
+            AND related_id !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' $q$,
+        false, true, '')))[1]::text::int
+    END AS bad_task_related_ids,
+
+    CASE WHEN to_regclass('public.meetings') IS NOT NULL THEN
+      (xpath('/row/n/text()', query_to_xml(
+        $q$ SELECT count(*) AS n FROM public.meetings WHERE related_id IS NOT NULL
+            AND related_id !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' $q$,
+        false, true, '')))[1]::text::int
+    END AS bad_meeting_related_ids,
+
+    -- 028 / 029 check 5: an integration account pointing at no organisation.
+    CASE WHEN to_regclass('public.integration_accounts') IS NOT NULL
+          AND EXISTS (SELECT 1 FROM information_schema.columns
+                      WHERE table_schema = 'public' AND table_name = 'integration_accounts'
+                        AND column_name = 'org_id') THEN
+      (xpath('/row/n/text()', query_to_xml(
+        $q$ SELECT count(*) AS n FROM public.integration_accounts a
+            WHERE NOT EXISTS (SELECT 1 FROM public.organizations o WHERE o.id = a.org_id) $q$,
+        false, true, '')))[1]::text::int
+    END AS orphan_integration_accounts,
+
+    -- 029 check 6: how many people hold more than one membership.
+    CASE WHEN to_regclass('public.memberships') IS NOT NULL THEN
+      (xpath('/row/n/text()', query_to_xml(
+        $q$ SELECT count(*) AS n FROM (SELECT user_id FROM public.memberships
+            WHERE is_active GROUP BY user_id HAVING count(*) > 1) x $q$,
+        false, true, '')))[1]::text::int
+    END AS multi_org_users,
+
+    -- 029 check 7, compressed: organisations and active members.
+    CASE WHEN to_regclass('public.organizations') IS NOT NULL
+          AND to_regclass('public.memberships') IS NOT NULL THEN
+      (xpath('/row/n/text()', query_to_xml(
+        $q$ SELECT COALESCE(string_agg(o.name || ' = ' ||
+              (SELECT count(*) FROM public.memberships m
+               WHERE m.org_id = o.id AND m.is_active) || ' member(s)', '; '
+              ORDER BY o.created_at), '(no organisations)') AS n
+            FROM public.organizations o $q$,
+        false, true, '')))[1]::text
+    END AS org_summary
+),
+
+-- ═══════════════════════════════════════════════════════════════════════════
+checks(mig, what, ok, detail) AS (
+
+  -- ── 001 · control: the profile-creation trigger 024 orders itself after ──
+  SELECT '001', 'trigger on_auth_user_created on auth.users (control)',
+         EXISTS (SELECT 1 FROM pg_trigger tg
+                 WHERE NOT tg.tgisinternal AND tg.tgname = 'on_auth_user_created'
+                   AND tg.tgrelid = to_regclass('auth.users') AND tg.tgenabled <> 'D'),
+         'handle_new_user(); 024 sorts after this one by name'::text
+
+  -- ═══════════════════════ 022 · MULTI-TENANT FOUNDATION ══════════════════
+  UNION ALL
+  SELECT '022', 'table public.' || t, to_regclass('public.' || t) IS NOT NULL, NULL::text
+  FROM (VALUES ('organizations'),('memberships'),('platform_admins'),('platform_access_log')) v(t)
+
+  UNION ALL
+  SELECT '022', format('column %s.%s %s%s%s', tbl, col, dt,
+                       CASE WHEN nn = 'NO' THEN ' NOT NULL' ELSE '' END,
+                       CASE WHEN dflt IS NOT NULL THEN ' (default ' || dflt || ')' ELSE '' END),
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = tbl AND ic.column_name = col
+                   AND ic.data_type = dt
+                   AND (nn IS NULL OR ic.is_nullable = nn)
+                   AND (dflt IS NULL OR ic.column_default LIKE dflt)),
+         NULL
+  FROM (VALUES
+    ('organizations','id','uuid','NO',NULL::text),
+    ('organizations','name','text','NO',NULL),
+    ('organizations','slug','text','NO',NULL),
+    ('organizations','status','text','NO',NULL),
+    ('memberships','user_id','uuid','NO',NULL),
+    ('memberships','org_id','uuid','NO',NULL),
+    ('memberships','role','text','NO',NULL),
+    ('memberships','is_active','boolean','NO',NULL),
+    ('platform_admins','user_id','uuid','NO',NULL),
+    ('platform_access_log','actor_id','uuid','NO',NULL),
+    ('platform_access_log','org_id','uuid','NO',NULL)
+  ) v(tbl, col, dt, nn, dflt)
+
+  UNION ALL   -- org_id uuid NOT NULL DEFAULT current_org_id() on the nine tenant tables
+  SELECT '022', format('column %s.org_id uuid NOT NULL default current_org_id()', t),
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = t
+                   AND ic.column_name = 'org_id' AND ic.data_type = 'uuid'
+                   AND ic.is_nullable = 'NO' AND ic.column_default LIKE '%current_org_id%'),
+         NULL
+  FROM t9
+
+  UNION ALL   -- FK to organizations
+  SELECT '022', format('constraint %s_org_id_fkey', t),
+         EXISTS (SELECT 1 FROM pg_constraint c
+                 WHERE c.contype = 'f' AND c.conname = t || '_org_id_fkey'
+                   AND c.conrelid = to_regclass('public.' || t)),
+         NULL
+  FROM t9
+
+  UNION ALL   -- org_id-leading index on each
+  SELECT '022', format('index %s_org_idx', t),
+         EXISTS (SELECT 1 FROM pg_indexes i WHERE i.schemaname = 'public' AND i.indexname = t || '_org_idx'),
+         NULL
+  FROM t9
+
+  UNION ALL
+  SELECT '022', 'index ' || ix, EXISTS (SELECT 1 FROM pg_indexes i WHERE i.schemaname = 'public' AND i.indexname = ix), NULL
+  FROM (VALUES ('memberships_org_idx'),('memberships_user_idx')) v(ix)
+
+  UNION ALL
+  SELECT '022', 'Accord org row exists (id …0001, slug accord)', d.accord_org = 1,
+         'rows matched = ' || COALESCE(d.accord_org::text, 'table missing')
+  FROM d
+
+  UNION ALL   -- helper functions
+  SELECT mig, 'function public.' || f || '()' || CASE WHEN sd THEN ' [SECURITY DEFINER]' ELSE '' END,
+         EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname = 'public' AND p.proname = f AND (NOT sd OR p.prosecdef)),
+         NULL
+  FROM (VALUES
+    ('022','current_org_id',true),
+    ('022','is_org_member',true),
+    ('022','current_org_role',true),
+    ('022','is_platform_admin',true),
+    ('022','get_visible_profile_ids',true),
+    ('022','custom_access_token_hook',true),
+    ('022','sync_profile_role_from_membership',true),
+    ('022a','org_id_for_user',true),
+    ('022a','fill_org_id',true),
+    ('023a','shares_org_with',true),
+    ('024','accept_invitation_on_signup',true),
+    ('024','provision_organization',true),
+    ('024','my_membership_status',true),
+    ('028','tenant_isolation_excluded',false),
+    ('028','verify_tenant_isolation',true),
+    ('030','resolve_acting_org',true),
+    ('030','set_current_org',true),
+    ('030','my_organizations',true),
+    ('030','my_pending_invitations',true),
+    ('030','accept_invitation',true)
+  ) v(mig, f, sd)
+
+  UNION ALL
+  SELECT '022', 'get_visible_profile_ids() is org-scoped (body uses org_members CTE)',
+         EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname = 'public' AND p.proname = 'get_visible_profile_ids'
+                   AND p.prosrc LIKE '%org_members%'),
+         'a pre-022 version has no org_members CTE and walks across tenants'
+
+  UNION ALL
+  SELECT '022', 'trigger memberships_sync_profile_role on public.memberships',
+         EXISTS (SELECT 1 FROM pg_trigger tg
+                 WHERE NOT tg.tgisinternal AND tg.tgname = 'memberships_sync_profile_role'
+                   AND tg.tgrelid = to_regclass('public.memberships') AND tg.tgenabled <> 'D'),
+         'mirrors Accord-org role onto profiles.role; delete with the column'
+
+  UNION ALL
+  SELECT '022', 'policy ' || pn || ' on ' || tbl,
+         EXISTS (SELECT 1 FROM pg_policies p
+                 WHERE p.schemaname = 'public' AND p.tablename = tbl AND p.policyname = pn),
+         NULL
+  FROM (VALUES
+    ('organizations','Members can read their organizations'),
+    ('memberships','Members can read the roster'),
+    ('memberships','Org admins manage membership')
+  ) v(tbl, pn)
+
+  UNION ALL   -- platform tables: RLS on, ZERO policies, by design
+  SELECT '022', 'platform table ' || tbl || ' has ZERO policies (service-role only)',
+         to_regclass('public.' || tbl) IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = tbl),
+         'a policy here would make Accord staff access ambient'
+  FROM (VALUES ('platform_admins'),('platform_access_log')) v(tbl)
+
+  UNION ALL   -- the JWT hook: present, callable by the auth service, NOT by clients
+  SELECT '022', 'hook: supabase_auth_admin may EXECUTE custom_access_token_hook',
+         COALESCE(has_function_privilege('supabase_auth_admin',
+                  to_regprocedure('public.custom_access_token_hook(jsonb)'), 'EXECUTE'), false),
+         NULL
+  UNION ALL
+  SELECT '022', 'hook: authenticated / anon may NOT execute custom_access_token_hook',
+         to_regprocedure('public.custom_access_token_hook(jsonb)') IS NOT NULL
+           AND NOT has_function_privilege('authenticated', to_regprocedure('public.custom_access_token_hook(jsonb)'), 'EXECUTE')
+           AND NOT has_function_privilege('anon',          to_regprocedure('public.custom_access_token_hook(jsonb)'), 'EXECUTE'),
+         'a client able to call the hook can mint its own org claim'
+  UNION ALL
+  SELECT '022', 'hook: supabase_auth_admin may SELECT ' || tbl,
+         COALESCE(has_table_privilege('supabase_auth_admin', to_regclass('public.' || tbl), 'SELECT'), false),
+         NULL
+  FROM (VALUES ('memberships'),('organizations')) v(tbl)
+
+  -- ═══════════════════════ 022a · SERVICE-ROLE ORG FIX ════════════════════
+  UNION ALL
+  SELECT '022a', format('trigger %s on public.%s', tn, tbl),
+         EXISTS (SELECT 1 FROM pg_trigger tg
+                 WHERE NOT tg.tgisinternal AND tg.tgname = tn
+                   AND tg.tgrelid = to_regclass('public.' || tbl) AND tg.tgenabled <> 'D'),
+         'BEFORE INSERT fill_org_id(); absent = email/calendar sends die on NOT NULL'
+  FROM (VALUES
+    ('email_messages_fill_org','email_messages'),
+    ('meetings_fill_org','meetings'),
+    ('activities_fill_org','activities')
+  ) v(tn, tbl)
+
+  -- ═══════════════════════ 023 · TENANT ISOLATION ═════════════════════════
+  UNION ALL   -- restrictive policy on the nine + company_settings
+  SELECT '023', format('RESTRICTIVE policy %s_tenant_isolation on %s', t, t),
+         EXISTS (SELECT 1 FROM pg_policies p
+                 WHERE p.schemaname = 'public' AND p.tablename = t
+                   AND p.policyname = t || '_tenant_isolation'
+                   AND p.permissive = 'RESTRICTIVE'
+                   AND p.qual LIKE '%current_org_id%' AND p.qual LIKE '%is_org_member%'),
+         'PERMISSIVE here would OR with other policies and isolate nothing'
+  FROM (SELECT t FROM t9 UNION ALL SELECT 'company_settings') x(t)
+
+  -- ═══════════════════════ 023a · PROFILES RECURSION FIX ══════════════════
+  UNION ALL
+  SELECT '023a', 'RESTRICTIVE policy profiles_tenant_isolation uses shares_org_with()',
+         EXISTS (SELECT 1 FROM pg_policies p
+                 WHERE p.schemaname = 'public' AND p.tablename = 'profiles'
+                   AND p.policyname = 'profiles_tenant_isolation'
+                   AND p.permissive = 'RESTRICTIVE'
+                   AND p.qual LIKE '%shares_org_with%'),
+         'the 023 version names profiles inside its own policy: every profile UPDATE fails with infinite recursion'
+
+  -- ═══════════════════════ 024 · ORG ONBOARDING ═══════════════════════════
+  UNION ALL
+  SELECT '024', 'table public.org_invitations', to_regclass('public.org_invitations') IS NOT NULL, NULL::text
+
+  UNION ALL
+  SELECT '024', format('column org_invitations.%s %s', col, dt),
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = 'org_invitations'
+                   AND ic.column_name = col AND ic.data_type = dt),
+         NULL
+  FROM (VALUES
+    ('org_id','uuid'),('email','text'),('role','text'),('status','text'),
+    ('manager_id','uuid'),('department','text'),('invited_by','uuid'),
+    ('expires_at','timestamp with time zone'),('accepted_at','timestamp with time zone')
+  ) v(col, dt)
+
+  UNION ALL
+  SELECT '024', 'org_invitations UNIQUE (org_id, email)',
+         EXISTS (SELECT 1 FROM pg_constraint c
+                 WHERE c.contype = 'u' AND c.conrelid = to_regclass('public.org_invitations')
+                   AND (SELECT array_agg(a.attname::text ORDER BY a.attname)
+                        FROM unnest(c.conkey) k JOIN pg_attribute a
+                          ON a.attrelid = c.conrelid AND a.attnum = k) = ARRAY['email','org_id']),
+         NULL
+
+  UNION ALL
+  SELECT '024', 'policy "Org admins manage invitations" on org_invitations',
+         EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public'
+                 AND p.tablename = 'org_invitations' AND p.policyname = 'Org admins manage invitations'),
+         NULL
+
+  UNION ALL
+  SELECT '024', 'trigger on_auth_user_created_membership on auth.users',
+         EXISTS (SELECT 1 FROM pg_trigger tg
+                 WHERE NOT tg.tgisinternal AND tg.tgname = 'on_auth_user_created_membership'
+                   AND tg.tgrelid = to_regclass('auth.users') AND tg.tgenabled <> 'D'),
+         'absent = signing up with an invited address does not create a membership'
+
+  UNION ALL
+  SELECT '024', 'provision_organization() NOT callable by authenticated / anon',
+         to_regprocedure('public.provision_organization(text,text,text)') IS NOT NULL
+           AND NOT has_function_privilege('authenticated', to_regprocedure('public.provision_organization(text,text,text)'), 'EXECUTE')
+           AND NOT has_function_privilege('anon',          to_regprocedure('public.provision_organization(text,text,text)'), 'EXECUTE'),
+         'if callable, any signed-in user can create a tenant'
+
+  UNION ALL
+  SELECT '024', 'my_membership_status() callable by authenticated',
+         COALESCE(has_function_privilege('authenticated',
+                  to_regprocedure('public.my_membership_status()'), 'EXECUTE'), false),
+         NULL
+
+  UNION ALL
+  SELECT '024', 'index org_invitations_email_idx',
+         EXISTS (SELECT 1 FROM pg_indexes i WHERE i.schemaname = 'public' AND i.indexname = 'org_invitations_email_idx'),
+         NULL
+
+  -- ═══════════════════════ 024a · INVITATION ORG DEFAULT ══════════════════
+  UNION ALL
+  SELECT '024a', 'org_invitations.org_id default current_org_id()',
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = 'org_invitations'
+                   AND ic.column_name = 'org_id' AND ic.column_default LIKE '%current_org_id%'),
+         'absent = inviting anyone fails with a misleading RLS error, even as Admin'
+  UNION ALL
+  SELECT '024a', 'index org_invitations_org_idx',
+         EXISTS (SELECT 1 FROM pg_indexes i WHERE i.schemaname = 'public' AND i.indexname = 'org_invitations_org_idx'),
+         NULL
+
+  -- ═══════════════════════ 025 · POLYMORPHIC LINKS ════════════════════════
+  UNION ALL
+  SELECT '025', 'index ' || ix,
+         EXISTS (SELECT 1 FROM pg_indexes i WHERE i.schemaname = 'public' AND i.indexname = ix),
+         NULL
+  FROM (VALUES ('meetings_related_idx'),('tasks_related_idx')) v(ix)
+
+  UNION ALL
+  SELECT '025', 'constraint ' || cn,
+         EXISTS (SELECT 1 FROM pg_constraint c WHERE c.contype = 'c' AND c.conname = cn),
+         'added NOT VALID, so convalidated = false is expected'
+  FROM (VALUES ('meetings_related_id_is_uuid'),('tasks_related_id_is_uuid')) v(cn)
+
+  UNION ALL
+  SELECT '025', 'domain public.crm_entity_type exists',
+         EXISTS (SELECT 1 FROM pg_type ty JOIN pg_namespace n ON n.oid = ty.typnamespace
+                 WHERE n.nspname = 'public' AND ty.typname = 'crm_entity_type' AND ty.typtype = 'd'),
+         NULL
+
+  UNION ALL   -- the documented landmine: the domain must stay UNATTACHED
+  SELECT '025', 'crm_entity_type is NOT attached to any column (documented landmine)',
+         NOT EXISTS (SELECT 1 FROM pg_attribute a
+                     JOIN pg_type ty ON ty.oid = a.atttypid
+                     JOIN pg_namespace n ON n.oid = ty.typnamespace
+                     WHERE n.nspname = 'public' AND ty.typname = 'crm_entity_type'
+                       AND a.attnum > 0 AND NOT a.attisdropped),
+         'the app writes Lead/Contact/None; attaching a lowercase domain breaks every meeting and task insert'
+
+  UNION ALL
+  SELECT '025', 'no existing tasks.related_id fails the UUID shape',
+         d.bad_task_related_ids = 0, 'bad rows = ' || COALESCE(d.bad_task_related_ids::text, 'table missing')
+  FROM d
+  UNION ALL
+  SELECT '025', 'no existing meetings.related_id fails the UUID shape',
+         d.bad_meeting_related_ids = 0, 'bad rows = ' || COALESCE(d.bad_meeting_related_ids::text, 'table missing')
+  FROM d
+
+  -- ═══════════════════════ 026 · ATTACHMENTS ══════════════════════════════
+  UNION ALL
+  SELECT '026', 'table public.' || t, to_regclass('public.' || t) IS NOT NULL, NULL::text
+  FROM (VALUES ('attachments'),('email_attachments')) v(t)
+
+  UNION ALL
+  SELECT '026', format('column %s.%s %s', tbl, col, dt),
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = tbl
+                   AND ic.column_name = col AND ic.data_type = dt),
+         NULL
+  FROM (VALUES
+    ('attachments','storage_path','text'),('attachments','filename','text'),
+    ('attachments','mime_type','text'),('attachments','size_bytes','bigint'),
+    ('attachments','related_type','text'),('attachments','related_id','uuid'),
+    ('attachments','uploaded_by','uuid'),
+    ('email_attachments','email_message_id','uuid'),('email_attachments','attachment_id','uuid')
+  ) v(tbl, col, dt)
+
+  UNION ALL
+  SELECT '026', 'column attachments.org_id uuid NOT NULL default current_org_id()',
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = 'attachments'
+                   AND ic.column_name = 'org_id' AND ic.is_nullable = 'NO'
+                   AND ic.column_default LIKE '%current_org_id%'),
+         NULL
+
+  UNION ALL
+  SELECT '026', 'index ' || ix, EXISTS (SELECT 1 FROM pg_indexes i WHERE i.schemaname = 'public' AND i.indexname = ix), NULL
+  FROM (VALUES ('attachments_org_idx'),('attachments_related_idx')) v(ix)
+
+  UNION ALL
+  SELECT '026', 'storage bucket "attachments" exists',
+         EXISTS (SELECT 1 FROM storage.buckets b WHERE b.id = 'attachments'), NULL
+  UNION ALL
+  SELECT '026', 'storage bucket "attachments" is PRIVATE',
+         COALESCE((SELECT NOT b.public FROM storage.buckets b WHERE b.id = 'attachments'), false),
+         'a public bucket serves every object with no policy evaluation at all'
+  UNION ALL
+  SELECT '026', 'storage bucket size limit = 25 MB (26214400)',
+         COALESCE((SELECT b.file_size_limit = 26214400 FROM storage.buckets b WHERE b.id = 'attachments'), false),
+         NULL
+
+  UNION ALL
+  SELECT '026', format('policy "%s" on %s.%s', pn, sch, tbl),
+         EXISTS (SELECT 1 FROM pg_policies p
+                 WHERE p.schemaname = sch AND p.tablename = tbl AND p.policyname = pn
+                   AND (perm IS NULL OR p.permissive = perm)),
+         NULL
+  FROM (VALUES
+    ('public','attachments','Org members manage attachments','PERMISSIVE'::text),
+    ('public','attachments','attachments_tenant_isolation','RESTRICTIVE'),
+    ('public','email_attachments','Org members read email attachments','PERMISSIVE'),
+    ('storage','objects','attachments: read own org',NULL),
+    ('storage','objects','attachments: write own org',NULL),
+    ('storage','objects','attachments: delete own org',NULL)
+  ) v(sch, tbl, pn, perm)
+
+  UNION ALL
+  SELECT '026', 'storage.objects has NO UPDATE policy for the attachments bucket (immutable)',
+         NOT EXISTS (SELECT 1 FROM pg_policies p
+                     WHERE p.schemaname = 'storage' AND p.tablename = 'objects'
+                       AND p.policyname LIKE 'attachments:%' AND p.cmd IN ('UPDATE','ALL')),
+         NULL
+
+  UNION ALL
+  SELECT '026', 'trigger attachments_fill_org on public.attachments',
+         EXISTS (SELECT 1 FROM pg_trigger tg
+                 WHERE NOT tg.tgisinternal AND tg.tgname = 'attachments_fill_org'
+                   AND tg.tgrelid = to_regclass('public.attachments') AND tg.tgenabled <> 'D'),
+         'absent = the send-email function cannot insert attachment rows (NOT NULL org_id)'
+
+  -- ═══════════════════════ 027 · leads.contact_id ═════════════════════════
+  UNION ALL
+  SELECT '027', 'column leads.contact_id uuid (nullable)',
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = 'leads'
+                   AND ic.column_name = 'contact_id' AND ic.data_type = 'uuid' AND ic.is_nullable = 'YES'),
+         'absent = the Convert-to-lead button fails with "Could not find the contact_id column"'
+  UNION ALL
+  SELECT '027', 'index leads_contact_id_idx',
+         EXISTS (SELECT 1 FROM pg_indexes i WHERE i.schemaname = 'public' AND i.indexname = 'leads_contact_id_idx'),
+         NULL
+
+  -- ═══════════════════════ 028 · ISOLATION COMPLETED ══════════════════════
+  UNION ALL
+  SELECT '028', format('column %s.org_id uuid NOT NULL default current_org_id()', t),
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = t
+                   AND ic.column_name = 'org_id' AND ic.data_type = 'uuid'
+                   AND ic.is_nullable = 'NO' AND ic.column_default LIKE '%current_org_id%'),
+         'absent = oauth-start / oauth-callback (step065) fail'
+  FROM (VALUES ('integration_accounts'),('integration_oauth_states')) v(t)
+
+  UNION ALL
+  SELECT '028', 'index ' || ix, EXISTS (SELECT 1 FROM pg_indexes i WHERE i.schemaname = 'public' AND i.indexname = ix), NULL
+  FROM (VALUES
+    ('integration_accounts_org_idx'),('integration_oauth_states_org_idx'),
+    ('email_attachments_message_idx')
+  ) v(ix)
+
+  UNION ALL
+  SELECT '028', 'unique index integration_accounts_unique_idx includes org_id',
+         EXISTS (SELECT 1 FROM pg_indexes i
+                 WHERE i.schemaname = 'public' AND i.indexname = 'integration_accounts_unique_idx'
+                   AND i.indexdef LIKE '%UNIQUE%' AND i.indexdef LIKE '%org_id%'),
+         'oauth-callback upserts onConflict org_id,user_id,provider,provider_account_id: with the old 3-column index every reconnect errors'
+
+  UNION ALL
+  SELECT '028', format('RESTRICTIVE policy %s_tenant_isolation on %s', t, t),
+         EXISTS (SELECT 1 FROM pg_policies p
+                 WHERE p.schemaname = 'public' AND p.tablename = t
+                   AND p.policyname = t || '_tenant_isolation' AND p.permissive = 'RESTRICTIVE'),
+         NULL
+  FROM (VALUES
+    ('integration_accounts'),('integration_oauth_states'),
+    ('integration_credentials'),('email_attachments'),('attachments')
+  ) v(t)
+
+  UNION ALL
+  SELECT '028', 'tenant_isolation_excluded() lists memberships, org_invitations, platform_*',
+         COALESCE(public_excluded_ok, false), NULL
+  FROM (SELECT
+          CASE WHEN to_regprocedure('public.tenant_isolation_excluded()') IS NOT NULL THEN
+            (SELECT p.prosrc LIKE '%memberships%' AND p.prosrc LIKE '%org_invitations%'
+                AND p.prosrc LIKE '%platform_admins%' AND p.prosrc LIKE '%platform_access_log%'
+             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+             WHERE n.nspname = 'public' AND p.proname = 'tenant_isolation_excluded')
+          END AS public_excluded_ok) z
+
+  UNION ALL
+  SELECT '028', 'verify_tenant_isolation() returns ZERO defects',
+         d.isolation_defects = 0, 'defects = ' || COALESCE(d.isolation_defects::text, 'function missing')
+                                   || '; ' || COALESCE(d.isolation_defect_list, '')
+  FROM d
+
+  UNION ALL
+  SELECT '028', 'no integration_accounts row points at a missing organisation',
+         d.orphan_integration_accounts = 0,
+         'orphans = ' || COALESCE(d.orphan_integration_accounts::text, 'table/column missing')
+  FROM d
+
+  -- ═══════════════════════ 029 · VERIFY HARNESS (creates nothing) ═════════
+  UNION ALL   -- 029 creates no objects; these re-run its catalogue checks 1 and 3
+  SELECT '029', 'check 1: isolation defects = 0 (same as 028 row above)',
+         d.isolation_defects = 0, NULL::text
+  FROM d
+  UNION ALL
+  SELECT '029', 'check 3: no public table has policies while RLS is OFF',
+         NOT EXISTS (SELECT 1 FROM pg_class cl JOIN pg_namespace ns ON ns.oid = cl.relnamespace
+                     WHERE ns.nspname = 'public' AND cl.relkind = 'r' AND cl.relrowsecurity = false
+                       AND EXISTS (SELECT 1 FROM pg_policies p
+                                   WHERE p.schemaname = 'public' AND p.tablename = cl.relname)),
+         (SELECT COALESCE(string_agg(cl.relname, ', '), '(none)')
+          FROM pg_class cl JOIN pg_namespace ns ON ns.oid = cl.relnamespace
+          WHERE ns.nspname = 'public' AND cl.relkind = 'r' AND cl.relrowsecurity = false
+            AND EXISTS (SELECT 1 FROM pg_policies p
+                        WHERE p.schemaname = 'public' AND p.tablename = cl.relname))
+  UNION ALL
+  SELECT '029', 'check 4: custom_access_token_hook function exists',
+         to_regprocedure('public.custom_access_token_hook(jsonb)') IS NOT NULL,
+         'the dashboard TOGGLE cannot be checked from SQL — see the INFO row'
+
+  -- ═══════════════════════ 030 · ORG SWITCHING ════════════════════════════
+  UNION ALL
+  SELECT '030', 'table public.user_org_selection', to_regclass('public.user_org_selection') IS NOT NULL, NULL::text
+
+  UNION ALL
+  SELECT '030', format('column user_org_selection.%s %s NOT NULL', col, dt),
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = 'user_org_selection'
+                   AND ic.column_name = col AND ic.data_type = dt AND ic.is_nullable = 'NO'),
+         NULL
+  FROM (VALUES ('user_id','uuid'),('org_id','uuid'),('updated_at','timestamp with time zone')) v(col, dt)
+
+  UNION ALL
+  SELECT '030', 'policy "Own selection only" on user_org_selection',
+         EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public'
+                 AND p.tablename = 'user_org_selection' AND p.policyname = 'Own selection only'),
+         NULL
+
+  UNION ALL   -- must NOT be isolated by org: that deadlocks switching
+  SELECT '030', 'user_org_selection has NO *_tenant_isolation policy (would deadlock switching)',
+         to_regclass('public.user_org_selection') IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public'
+                           AND p.tablename = 'user_org_selection'
+                           AND p.policyname = 'user_org_selection_tenant_isolation'),
+         NULL
+
+  UNION ALL
+  SELECT '030', 'tenant_isolation_excluded() includes user_org_selection (030 version)',
+         EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname = 'public' AND p.proname = 'tenant_isolation_excluded'
+                   AND p.prosrc LIKE '%user_org_selection%'),
+         'a 028-era function here means re-running 028 would isolate (and deadlock) the table'
+
+  UNION ALL
+  SELECT '030', 'current_org_id() is the 030 version (falls back via resolve_acting_org)',
+         EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname = 'public' AND p.proname = 'current_org_id'
+                   AND p.prosrc LIKE '%resolve_acting_org%'),
+         '022 version = oldest-membership fallback, no switching'
+
+  UNION ALL
+  SELECT '030', 'custom_access_token_hook() is the 030 version (reads the selection)',
+         EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname = 'public' AND p.proname = 'custom_access_token_hook'
+                   AND p.prosrc LIKE '%resolve_acting_org%'),
+         '022 version = always oldest membership; the org switcher would appear to do nothing'
+
+  UNION ALL
+  SELECT '030', format('%s() callable by authenticated', f),
+         COALESCE(has_function_privilege('authenticated', to_regprocedure(sig), 'EXECUTE'), false),
+         NULL
+  FROM (VALUES
+    ('set_current_org','public.set_current_org(uuid)'),
+    ('my_organizations','public.my_organizations()'),
+    ('my_pending_invitations','public.my_pending_invitations()'),
+    ('accept_invitation','public.accept_invitation(uuid)')
+  ) v(f, sig)
+
+  -- ═══════════════════════ 031 · lead modules + OTC / MMC ═════════════════
+  UNION ALL
+  SELECT '031', format('column leads.%s %s NOT NULL%s', col, dt,
+                       CASE WHEN dflt IS NOT NULL THEN ' (default ' || dflt || ')' ELSE '' END),
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = 'leads'
+                   AND ic.column_name = col AND ic.data_type = dt AND ic.is_nullable = 'NO'
+                   AND ic.column_default LIKE dflt),
+         'absent = saving a lead from the step067 form fails (modules/otc/mmc unknown)'
+  FROM (VALUES
+    ('modules','ARRAY','%{}%'::text),
+    ('otc','numeric','0%'),
+    ('mmc','numeric','0%')
+  ) v(col, dt, dflt)
+
+  UNION ALL
+  SELECT '031', 'GIN index leads_modules_gin_idx',
+         EXISTS (SELECT 1 FROM pg_indexes i WHERE i.schemaname = 'public'
+                 AND i.indexname = 'leads_modules_gin_idx' AND i.indexdef ILIKE '%gin%'),
+         NULL
+
+  -- ═══════════════════════ ALL · not tied to one migration ════════════════
+  UNION ALL   -- RLS enabled on EVERY public table
+  SELECT 'ALL', 'RLS enabled on public.' || c.relname,
+         c.relrowsecurity,
+         CASE WHEN c.relforcerowsecurity THEN 'FORCED (owner is subject too)'
+              ELSE 'enabled, not forced (owner and service role bypass — normal on Supabase)' END
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND c.relkind IN ('r','p')
+
+  UNION ALL   -- the view that would bypass activities RLS
+  SELECT 'ALL', 'view timeline_events has security_invoker = true',
+         COALESCE((SELECT EXISTS (SELECT 1 FROM unnest(c.reloptions) o
+                                  WHERE o IN ('security_invoker=true','security_invoker=on'))
+                   FROM pg_class c WHERE c.oid = to_regclass('public.timeline_events')), false),
+         'without it the view runs as its owner and bypasses RLS on activities'
+
+  UNION ALL   -- every org_id table (bar the exclusion list) carries the policy
+  SELECT 'ALL', 'every public table with org_id (except the 5 excluded) has <table>_tenant_isolation',
+         NOT EXISTS (SELECT 1 FROM information_schema.columns c
+                     JOIN information_schema.tables tb
+                       ON tb.table_schema = c.table_schema AND tb.table_name = c.table_name
+                     WHERE c.table_schema = 'public' AND c.column_name = 'org_id'
+                       AND tb.table_type = 'BASE TABLE'
+                       AND c.table_name NOT IN ('memberships','org_invitations','user_org_selection',
+                                                'platform_admins','platform_access_log')
+                       AND NOT EXISTS (SELECT 1 FROM pg_policies p
+                                       WHERE p.schemaname = 'public' AND p.tablename = c.table_name
+                                         AND p.policyname = c.table_name || '_tenant_isolation')),
+         COALESCE((SELECT string_agg(c.table_name, ', ')
+                   FROM information_schema.columns c
+                   JOIN information_schema.tables tb
+                     ON tb.table_schema = c.table_schema AND tb.table_name = c.table_name
+                   WHERE c.table_schema = 'public' AND c.column_name = 'org_id'
+                     AND tb.table_type = 'BASE TABLE'
+                     AND c.table_name NOT IN ('memberships','org_invitations','user_org_selection',
+                                              'platform_admins','platform_access_log')
+                     AND NOT EXISTS (SELECT 1 FROM pg_policies p
+                                     WHERE p.schemaname = 'public' AND p.tablename = c.table_name
+                                       AND p.policyname = c.table_name || '_tenant_isolation')),
+                  'every org_id table is covered')
+
+  UNION ALL   -- control: the one publication entry that exists (016)
+  SELECT 'ALL', 'publication supabase_realtime contains public.notifications (016, control)',
+         EXISTS (SELECT 1 FROM pg_publication_tables pt
+                 WHERE pt.pubname = 'supabase_realtime' AND pt.schemaname = 'public'
+                   AND pt.tablename = 'notifications'),
+         'no migration 022–031 adds a publication entry'
+
+  UNION ALL
+  SELECT 'ALL', 'every auth user has an active membership',
+         d.users_no_membership = 0,
+         'users without one = ' || COALESCE(d.users_no_membership::text, 'n/a')
+  FROM d
+  UNION ALL
+  SELECT 'ALL', 'every profile has an active membership (022_verify check 2)',
+         d.profiles_no_membership = 0,
+         'profiles without one = ' || COALESCE(d.profiles_no_membership::text, 'n/a')
+  FROM d
+),
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- INFO rows: things to read with your eyes. Never counted as PASS or FAIL.
+infos(mig, what, detail) AS (
+  SELECT 'ALL', 'users WITHOUT a membership (up to 25; empty CRM until invited)',
+         COALESCE(d.users_no_membership_list, 'n/a') FROM d
+  UNION ALL
+  SELECT 'ALL', 'organisations and active members', COALESCE(d.org_summary, 'n/a') FROM d
+  UNION ALL
+  SELECT 'ALL', 'users holding MORE THAN ONE membership (switcher / hook become load-bearing)',
+         COALESCE(d.multi_org_users::text, 'n/a') FROM d
+  UNION ALL
+  SELECT 'ALL', 'tables currently in publication supabase_realtime',
+         COALESCE((SELECT string_agg(pt.schemaname || '.' || pt.tablename, ', ' ORDER BY pt.tablename)
+                   FROM pg_publication_tables pt WHERE pt.pubname = 'supabase_realtime'),
+                  '(none)')
+  UNION ALL
+  SELECT '022', 'ACCESS-TOKEN HOOK TOGGLE — NOT CHECKABLE FROM SQL',
+         'The function above can exist while the dashboard hook is OFF. Authentication → Hooks → '
+         'Customize Access Token (JWT) Claims must point at public.custom_access_token_hook. '
+         'Proof: sign out, sign in, decode the access_token at jwt.io, look for "org_id". '
+         'See VERIFY-CHECKLIST-069.md section C1.'
+  UNION ALL
+  SELECT '030', 'EDGE FUNCTION DEPLOY STATE — NOT CHECKABLE FROM SQL',
+         'step065 edited calendar-sync, integration-disconnect, integration-list, oauth-callback, '
+         'oauth-start, send-email/attachments.ts and added _shared/tenancy.ts. A git push does not '
+         'deploy them. oauth-callback now upserts onConflict org_id,user_id,provider,provider_account_id '
+         'and REQUIRES the 028 unique index above.'
+),
+
+res AS (
+  SELECT mig, what AS "check",
+         CASE WHEN COALESCE(ok, false) THEN 'PASS' ELSE 'FAIL' END AS result,
+         detail
+  FROM checks
+  UNION ALL
+  SELECT mig, what, 'INFO', detail FROM infos
+  UNION ALL
+  SELECT '000', 'SUMMARY — ' || count(*) || ' checks, '
+                || count(*) FILTER (WHERE COALESCE(ok, false)) || ' PASS, '
+                || count(*) FILTER (WHERE NOT COALESCE(ok, false)) || ' FAIL',
+         CASE WHEN count(*) FILTER (WHERE NOT COALESCE(ok, false)) = 0 THEN 'PASS' ELSE 'FAIL' END,
+         'Read every FAIL. INFO rows are not counted.'
+  FROM checks
+)
+SELECT mig AS migration, "check", result, detail
+FROM res
+ORDER BY (mig = 'ALL'),                       -- 'ALL' group last
+         mig,
+         CASE result WHEN 'FAIL' THEN 0 WHEN 'PASS' THEN 1 ELSE 2 END,
+         "check";

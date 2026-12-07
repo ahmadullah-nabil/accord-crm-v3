@@ -55,7 +55,7 @@ export function TaskBreakdownChart({ data, isLoading }) {
       <div className="grid grid-cols-2 gap-6">
         {/* Status donut */}
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-3">By Status</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">By Status</p>
           <div className="flex flex-col items-center">
             <ResponsiveContainer width={100} height={100}>
               <PieChart>
@@ -91,7 +91,7 @@ export function TaskBreakdownChart({ data, isLoading }) {
 
         {/* Priority donut */}
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-3">By Priority</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">By Priority</p>
           <div className="flex flex-col items-center">
             <ResponsiveContainer width={100} height={100}>
               <PieChart>
@@ -129,15 +129,15 @@ export function TaskBreakdownChart({ data, isLoading }) {
       {/* Footer stats */}
       <div className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-3 gap-3 text-center">
         <div>
-          <p className="text-[10px] text-gray-400 uppercase tracking-wider">Total</p>
+          <p className="text-xs text-gray-400 uppercase tracking-wider">Total</p>
           <p className="font-bold text-gray-900 text-sm mt-0.5">{data.totalTasks}</p>
         </div>
         <div>
-          <p className="text-[10px] text-gray-400 uppercase tracking-wider">Completion</p>
+          <p className="text-xs text-gray-400 uppercase tracking-wider">Completion</p>
           <p className="font-bold text-emerald-600 text-sm mt-0.5">{data.completionRate}%</p>
         </div>
         <div>
-          <p className="text-[10px] text-gray-400 uppercase tracking-wider">Overdue</p>
+          <p className="text-xs text-gray-400 uppercase tracking-wider">Overdue</p>
           <p className="font-bold text-red-500 text-sm mt-0.5">{data.overdueCount}</p>
         </div>
       </div>

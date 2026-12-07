@@ -53,7 +53,7 @@ export function OrgSwitcher({ collapsed = false }) {
 
   if (collapsed) {
     return (
-      <div className="px-1 pb-1">
+      <div className="px-3 pb-1">
         <button
           onClick={() => setOpen((v) => !v)}
           title={current?.org_name}
@@ -69,7 +69,7 @@ export function OrgSwitcher({ collapsed = false }) {
   }
 
   return (
-    <div ref={wrapRef} className="relative px-2 pb-2">
+    <div ref={wrapRef} className="relative px-3 pb-2">
       <button
         onClick={() => setOpen((v) => !v)}
         disabled={switchOrg.isPending}
@@ -82,7 +82,7 @@ export function OrgSwitcher({ collapsed = false }) {
       >
         <Building2 size={14} className="text-gray-400 shrink-0" />
         <span className="min-w-0 flex-1 text-left">
-          <span className="block text-[10px] uppercase tracking-wide text-gray-400 leading-none">
+          <span className="block text-xs uppercase tracking-wide text-gray-400 leading-none">
             Workspace
           </span>
           <span className="block text-xs font-medium text-gray-900 truncate mt-0.5">
@@ -97,7 +97,7 @@ export function OrgSwitcher({ collapsed = false }) {
       </button>
 
       {switchOrg.isError && (
-        <p className="text-[11px] text-red-500 mt-1 px-0.5">
+        <p className="text-xs text-red-500 mt-1 px-0.5">
           {switchOrg.error?.message || 'Could not switch workspace.'}
         </p>
       )}
@@ -122,7 +122,7 @@ export function OrgSwitcher({ collapsed = false }) {
               >
                 <span className="min-w-0 flex-1">
                   <span className="block text-xs text-gray-900 truncate">{org.org_name}</span>
-                  <span className="block text-[10px] text-gray-400">{org.org_role}</span>
+                  <span className="block text-xs text-gray-400">{org.org_role}</span>
                 </span>
                 {isCurrent && <Check size={13} className="text-gray-900 shrink-0" />}
               </button>

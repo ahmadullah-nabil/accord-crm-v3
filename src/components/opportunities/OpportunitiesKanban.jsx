@@ -71,7 +71,7 @@ function KanbanColumn({ stage, opps, onCardClick, onDrop }) {
 
   return (
     <div
-      className={`flex-shrink-0 w-[220px] flex flex-col rounded-lg transition-colors duration-120
+      className={`flex-shrink-0 w-[15rem] flex flex-col rounded-lg transition-colors duration-120
         ${dragOver ? 'bg-teal-50/60 ring-2 ring-teal-300 ring-dashed' : 'bg-gray-50'}`}
       onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
       onDragLeave={() => setDragOver(false)}
@@ -86,13 +86,13 @@ function KanbanColumn({ stage, opps, onCardClick, onDrop }) {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${sc.bg}`} />
-            <span className="text-xs font-medium text-gray-700 truncate">{stage}</span>
+            <span className="text-sm font-medium text-gray-700 truncate">{stage}</span>
           </div>
           {/* The count is a fact, not a chip — the pill with its own shadow and
               ring read as a control you could press. */}
           <span className="tnum text-xs text-gray-400 flex-shrink-0">{opps.length}</span>
         </div>
-        <div className="text-[10px] text-gray-400 tnum mt-0.5">
+        <div className="text-xs text-gray-400 tnum mt-0.5">
           {fmt(total)} · {fmt(expRev)} exp.
         </div>
       </div>
@@ -115,19 +115,19 @@ function OppCard({ opp, onClick }) {
       className="bg-white rounded-lg px-2.5 py-2 border border-gray-200 cursor-pointer
         hover:border-gray-300 hover:bg-gray-50 transition-colors duration-120 group"
     >
-      <p className="text-xs font-medium text-gray-900 leading-snug line-clamp-2
+      <p className="text-sm font-medium text-gray-900 leading-snug line-clamp-2
         group-hover:text-teal-700 transition-colors duration-120">
         {opp.title}
       </p>
       {opp.company && (
-        <p className="text-[11px] text-gray-400 truncate mt-0.5">{opp.company}</p>
+        <p className="text-xs text-gray-400 truncate mt-0.5">{opp.company}</p>
       )}
 
-      <div className="flex items-center gap-1.5 mt-1.5">
+      <div className="flex items-center flex-wrap gap-x-1.5 gap-y-1 mt-1.5">
         <span className="text-xs font-medium text-gray-800 tnum">{fmt(opp.value)}</span>
-        <span className="text-[10px] text-gray-400 tnum">{opp.probability}%</span>
+        <span className="text-xs text-gray-400 tnum">{opp.probability}%</span>
         {opp.expectedCloseDate && (
-          <span className="text-[10px] text-gray-400 tnum truncate">
+          <span className="text-xs text-gray-400 tnum truncate">
             · {opp.expectedCloseDate}
           </span>
         )}

@@ -176,7 +176,7 @@ export function GlobalSearch() {
           </button>
         )}
         {!term && (
-          <kbd className="hidden lg:inline-block text-[10px] font-medium text-gray-400
+          <kbd className="hidden lg:inline-block text-xs font-medium text-gray-400
                           bg-white border border-gray-200 rounded px-1.5 py-0.5 leading-none">
             ⌘K
           </kbd>
@@ -198,7 +198,7 @@ export function GlobalSearch() {
               <p className="text-xs text-gray-500">
                 Search leads, contacts, opportunities, meetings and tasks
               </p>
-              <p className="text-[11px] text-gray-400 mt-1">
+              <p className="text-xs text-gray-400 mt-1">
                 Type at least {MIN_QUERY_LENGTH} characters
               </p>
             </div>
@@ -216,7 +216,7 @@ export function GlobalSearch() {
           {!isTooShort && !isSearching && total === 0 && errors.length === 0 && (
             <div className="px-4 py-6 text-center">
               <p className="text-xs font-medium text-gray-700">No results for “{term}”</p>
-              <p className="text-[11px] text-gray-400 mt-1">
+              <p className="text-xs text-gray-400 mt-1">
                 Try a name, company, email or title
               </p>
             </div>
@@ -228,14 +228,14 @@ export function GlobalSearch() {
             return (
               <div key={group.type} className="border-b border-gray-50 last:border-0">
                 <div className="flex items-center justify-between px-3 pt-2.5 pb-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  <span className="text-xs font-bold uppercase tracking-wider text-gray-400">
                     {group.label}
                   </span>
                   <button
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => viewAllIn(group.type)}
-                    className="text-[10px] font-medium text-teal-600 hover:text-teal-700 transition-colors"
+                    className="text-xs font-medium text-teal-600 hover:text-teal-700 transition-colors"
                   >
                     View all
                   </button>
@@ -263,13 +263,13 @@ export function GlobalSearch() {
                           {item.title}
                         </span>
                         {item.subtitle && (
-                          <span className="block text-[11px] text-gray-500 truncate">
+                          <span className="block text-xs text-gray-500 truncate">
                             {item.subtitle}
                           </span>
                         )}
                       </span>
                       {item.meta && (
-                        <span className="text-[10px] text-gray-400 flex-shrink-0 mt-0.5 whitespace-nowrap">
+                        <span className="text-xs text-gray-400 flex-shrink-0 mt-0.5 whitespace-nowrap">
                           {item.meta}
                         </span>
                       )}
@@ -284,7 +284,7 @@ export function GlobalSearch() {
           {!isSearching && errors.length > 0 && (
             <div className="flex items-start gap-2 px-3 py-2.5 bg-gray-50 border-t border-gray-100">
               <AlertCircle size={12} className="text-amber-500 mt-0.5 flex-shrink-0" />
-              <p className="text-[11px] text-gray-500">
+              <p className="text-xs text-gray-500">
                 Could not search {errors.map((e) => e.label).join(', ')}. Other results are shown.
               </p>
             </div>
@@ -293,9 +293,9 @@ export function GlobalSearch() {
           {/* Keyboard hint */}
           {!isSearching && total > 0 && (
             <div className="flex items-center gap-3 px-3 py-1.5 border-t border-gray-50 bg-gray-50/50">
-              <span className="text-[10px] text-gray-400">↑↓ navigate</span>
-              <span className="text-[10px] text-gray-400">↵ open</span>
-              <span className="text-[10px] text-gray-400">esc close</span>
+              <span className="text-xs text-gray-400">↑↓ navigate</span>
+              <span className="text-xs text-gray-400">↵ open</span>
+              <span className="text-xs text-gray-400">esc close</span>
             </div>
           )}
         </div>

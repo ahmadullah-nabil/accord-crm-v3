@@ -121,7 +121,7 @@ export function LeadsTable() {
         <span className="inline-flex flex-col items-end leading-tight">
           <span className="font-medium text-gray-800 tnum">{fmt(l.value)}</span>
           {(l.otc > 0 || l.mmc > 0) && (
-            <span className="text-[10px] text-gray-400 tnum">
+            <span className="text-xs text-gray-400 tnum">
               {l.otc > 0 && fmt(l.otc)}
               {l.otc > 0 && l.mmc > 0 && ' · '}
               {l.mmc > 0 && `${fmt(l.mmc)}/mo`}

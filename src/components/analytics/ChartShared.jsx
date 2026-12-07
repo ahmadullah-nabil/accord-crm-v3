@@ -55,7 +55,7 @@ export function ChartTooltip({ active, payload, label, formatter }) {
   return (
     <div className="bg-white border border-gray-200 rounded-md shadow-sm px-2.5 py-2 min-w-[140px]">
       {label && (
-        <p className="text-[11px] font-medium text-gray-500 mb-1.5">{label}</p>
+        <p className="text-xs font-medium text-gray-500 mb-1.5">{label}</p>
       )}
       {payload.map((p, i) => (
         <div key={i} className="flex items-center justify-between gap-4 text-xs mb-0.5 last:mb-0">
@@ -98,7 +98,7 @@ export function ChartCard({
             {title}
           </h3>
           {subtitle && (
-            <p className="text-[11px] text-gray-400 mt-0.5 truncate">{subtitle}</p>
+            <p className="text-xs text-gray-400 mt-0.5 truncate">{subtitle}</p>
           )}
         </div>
         {action && <div className="shrink-0">{action}</div>}
@@ -130,7 +130,7 @@ export function StatRow({ label, value, pct, color }) {
           <div className="flex items-center gap-2 shrink-0 ml-2">
             <span className="text-xs font-medium text-gray-900 tabular-nums">{value}</span>
             {pct !== undefined && (
-              <span className="text-[10px] text-gray-400 tabular-nums">{pct}%</span>
+              <span className="text-xs text-gray-400 tabular-nums">{pct}%</span>
             )}
           </div>
         </div>
@@ -148,7 +148,7 @@ export function StatRow({ label, value, pct, color }) {
 // ── Axis tick style shared across charts ──────────────────────────────────────
 // See the header block: the font name was dead and the colour was a fixed hex.
 export const AXIS_TICK_STYLE = {
-  fontSize: 11,
+  fontSize: 12,
   fill: 'rgb(var(--c-gray-400))',
   fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
 }

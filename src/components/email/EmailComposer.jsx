@@ -177,7 +177,7 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
               {anchor ? 'Reply' : 'New email'}
             </h2>
             {account && (
-              <p className="text-[11px] text-gray-400 mt-0.5 truncate">
+              <p className="text-xs text-gray-400 mt-0.5 truncate">
                 From {account.account_email}
               </p>
             )}
@@ -260,7 +260,7 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
                         generic failure the user cannot act on is worse than a
                         blunt one they can. */}
                     {error?.message && error.message !== errorText && (
-                      <p className="text-[11px] text-red-500 mt-1 break-words">{error.message}</p>
+                      <p className="text-xs text-red-500 mt-1 break-words">{error.message}</p>
                     )}
                   </div>
                 </div>
@@ -280,7 +280,7 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
               {!showCc ? (
                 <button
                   onClick={() => setShowCc(true)}
-                  className="text-[11px] font-semibold text-gray-400 hover:text-teal-600 transition-colors"
+                  className="text-xs font-semibold text-gray-400 hover:text-teal-600 transition-colors"
                 >
                   Add Cc or Bcc
                 </button>
@@ -322,7 +322,7 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
                     key={token}
                     onClick={() => insertVariable(token)}
                     title={`Insert ${label}`}
-                    className="text-[10px] font-semibold px-2 py-1 rounded-lg text-gray-500 hover:text-teal-700 hover:bg-teal-50 transition-colors"
+                    className="text-xs font-semibold px-2 py-1 rounded-lg text-gray-500 hover:text-teal-700 hover:bg-teal-50 transition-colors"
                   >
                     {label}
                   </button>
@@ -371,7 +371,7 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
               <div className="border border-gray-100 rounded-xl overflow-hidden">
                 <button
                   onClick={() => setSignatureOpen((v) => !v)}
-                  className="w-full flex items-center justify-between px-3 py-2 text-[11px] font-semibold text-gray-500 hover:bg-gray-50 transition-colors"
+                  className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-gray-500 hover:bg-gray-50 transition-colors"
                 >
                   <span className="flex items-center gap-1.5">
                     <PenLine size={11} /> Signature
@@ -392,7 +392,7 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
                         focus:outline-none focus:ring-1 focus:ring-teal-300 placeholder-gray-300"
                     />
                     <div className="flex items-center justify-between">
-                      <p className="text-[10px] text-gray-400">
+                      <p className="text-xs text-gray-400">
                         Basic HTML. Appended to every message you send.
                       </p>
                       <button
@@ -402,7 +402,7 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
                           fromName:         settings?.fromName ?? '',
                         })}
                         disabled={saveSettings.isPending}
-                        className="text-[11px] font-semibold px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50"
+                        className="text-xs font-semibold px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50"
                       >
                         {saveSettings.isPending ? 'Saving…' : 'Save signature'}
                       </button>
@@ -416,13 +416,13 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
             {relatedType && relatedId && (
               <div className="px-6 pt-3 border-t border-gray-100 flex-shrink-0">
                 {recordFiles.length === 0 ? (
-                  <p className="text-[10px] text-gray-400 flex items-center gap-1.5">
+                  <p className="text-xs text-gray-400 flex items-center gap-1.5">
                     <Paperclip size={11} />
                     Upload files in the Files section of this record to attach them.
                   </p>
                 ) : (
                   <>
-                    <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1.5 flex items-center gap-1.5">
+                    <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1.5 flex items-center gap-1.5">
                       <Paperclip size={11} />
                       Attach from this record
                     </p>
@@ -439,7 +439,7 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
                                 : [...prev, file.id],
                             )}
                             title={file.filename}
-                            className={`flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-lg border transition-colors ${
+                            className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border transition-colors ${
                               on
                                 ? 'bg-teal-50 border-teal-200 text-teal-700'
                                 : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300'
@@ -459,7 +459,7 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
 
             {/* Footer */}
             <div className="flex items-center justify-between px-6 py-3.5 border-t border-gray-100 flex-shrink-0">
-              <p className="text-[10px] text-gray-400">
+              <p className="text-xs text-gray-400">
                 {attachIds.length > 0
                   ? `${attachIds.length} file${attachIds.length > 1 ? 's' : ''} attached`
                   : 'Sent from your connected mailbox.'}
@@ -497,7 +497,7 @@ const INPUT =
 function Field({ label, children }) {
   return (
     <div className="flex items-center gap-3">
-      <label className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 w-12 flex-shrink-0">
+      <label className="text-xs font-semibold uppercase tracking-widest text-gray-400 w-12 flex-shrink-0">
         {label}
       </label>
       <div className="flex-1 min-w-0">{children}</div>

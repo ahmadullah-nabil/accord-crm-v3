@@ -139,13 +139,13 @@ export function LeadFields({ lead, assigneeRole }) {
                   <span className="flex flex-wrap gap-1">
                     {known.map((m) => (
                       <span key={m}
-                        className="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-700">
+                        className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-700">
                         {m}
                       </span>
                     ))}
                     {custom.map((m) => (
                       <span key={m}
-                        className="text-[11px] px-1.5 py-0.5 rounded border border-dashed
+                        className="text-xs px-1.5 py-0.5 rounded border border-dashed
                                    border-gray-300 text-gray-500"
                         title="Not a standard module">
                         {m}

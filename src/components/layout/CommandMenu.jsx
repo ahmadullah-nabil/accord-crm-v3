@@ -295,7 +295,7 @@ export function CommandMenu() {
         </div>
 
         {/* ── Footer ───────────────────────────────────────────────────── */}
-        <div className="flex items-center gap-3 px-3 h-8 border-t border-gray-100 bg-gray-50 text-[11px] text-gray-400">
+        <div className="flex items-center gap-3 px-3 h-8 border-t border-gray-100 bg-gray-50 text-xs text-gray-400">
           <span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> move</span>
           <span className="flex items-center gap-1"><Kbd><CornerDownLeft size={9} /></Kbd> open</span>
           <span className="flex items-center gap-1"><Kbd>Esc</Kbd> close</span>
@@ -307,7 +307,7 @@ export function CommandMenu() {
 
 function GroupLabel({ children }) {
   return (
-    <p className="px-3 pt-2 pb-1 text-[11px] font-medium text-gray-400 select-none">
+    <p className="px-3 pt-2 pb-1 text-xs font-medium text-gray-400 select-none">
       {children}
     </p>
   )
@@ -315,7 +315,7 @@ function GroupLabel({ children }) {
 
 function Kbd({ children }) {
   return (
-    <kbd className="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 border border-gray-200 rounded bg-white text-gray-500">
+    <kbd className="inline-flex items-center justify-center min-w-5 h-5 px-1 border border-gray-200 rounded bg-white text-gray-500">
       {children}
     </kbd>
   )

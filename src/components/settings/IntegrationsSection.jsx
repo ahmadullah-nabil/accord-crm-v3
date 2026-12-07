@@ -104,7 +104,7 @@ export function IntegrationsSection() {
               {ERROR_MESSAGES[error?.code] ?? 'Could not load your integrations.'}
             </p>
             {error?.code === 'not_deployed' && (
-              <p className="text-[11px] text-amber-700/80 mt-1">
+              <p className="text-xs text-amber-700/80 mt-1">
                 Deploy them with{' '}
                 <code className="font-mono bg-amber-100/70 rounded px-1 py-0.5">
                   supabase functions deploy
@@ -158,7 +158,7 @@ export function IntegrationsSection() {
               </p>
             </div>
           </div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400
+          <span className="text-xs font-bold uppercase tracking-wider text-gray-400
                            bg-gray-50 border border-gray-200 rounded-full px-2.5 py-1 flex-shrink-0">
             Coming later
           </span>
@@ -177,7 +177,7 @@ function ProviderCard({ provider, accounts, pending, isDisconnecting, disabled, 
       <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-gray-50/60 border-b border-gray-100">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-gray-900">{meta.label}</p>
-          {meta.note && <p className="text-[11px] text-gray-500 mt-0.5">{meta.note}</p>}
+          {meta.note && <p className="text-xs text-gray-500 mt-0.5">{meta.note}</p>}
         </div>
       </div>
 
@@ -199,21 +199,21 @@ function ProviderCard({ provider, accounts, pending, isDisconnecting, disabled, 
                       ?? capability.charAt(0).toUpperCase() + capability.slice(1)}
                   </p>
                   {account ? (
-                    <p className="text-[11px] text-gray-500 truncate">
+                    <p className="text-xs text-gray-500 truncate">
                       {account.account_email || account.account_name || 'Connected account'}
                     </p>
                   ) : (
-                    <p className="text-[11px] text-gray-400">Not connected</p>
+                    <p className="text-xs text-gray-400">Not connected</p>
                   )}
                   {account?.status !== 'connected' && account?.last_error && (
-                    <p className="text-[11px] text-amber-600 mt-0.5 truncate">{account.last_error}</p>
+                    <p className="text-xs text-amber-600 mt-0.5 truncate">{account.last_error}</p>
                   )}
                 </div>
               </div>
 
               <div className="flex items-center gap-2 flex-shrink-0">
                 {status && (
-                  <span className={`text-[10px] font-bold uppercase tracking-wider
+                  <span className={`text-xs font-bold uppercase tracking-wider
                                     border rounded-full px-2 py-0.5 ${status.cls}`}>
                     {status.label}
                   </span>

@@ -193,7 +193,7 @@ function ItemChip({ item, onClick }) {
       <span className={`w-2 h-2 rounded-full shrink-0 ${style.dot}
                         ${done ? 'opacity-40' : ''}`} />
       {item.time && !item.allDay && (
-        <span className="text-[11px] tabular-nums shrink-0 text-gray-400">
+        <span className="text-xs tabular-nums shrink-0 text-gray-400">
           {fmtTime(item.time)}
         </span>
       )}
@@ -267,7 +267,7 @@ function AgendaRail({
                     flex flex-col min-h-0 h-full">
       <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-gray-100
                       shrink-0">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 truncate">
+        <span className="text-xs font-semibold uppercase tracking-wide text-gray-500 truncate">
           {selectedDate
             ? new Date(`${selectedDate}T00:00:00`).toLocaleDateString(undefined, {
                 weekday: 'long', day: 'numeric', month: 'long',
@@ -277,12 +277,12 @@ function AgendaRail({
         {selectedDate
           ? (
             <button type="button" onClick={onClearSelected}
-              className="text-[11px] text-teal-700 hover:text-teal-800 font-medium">
+              className="text-xs text-teal-700 hover:text-teal-800 font-medium">
               Show month
             </button>
           )
           : (
-            <span className="text-[11px] text-gray-400 tabular-nums">
+            <span className="text-xs text-gray-400 tabular-nums">
               {dates.length} day{dates.length === 1 ? '' : 's'}
             </span>
           )}
@@ -315,7 +315,7 @@ function AgendaRail({
                   ${isToday ? 'text-teal-700' : 'text-gray-900'}`}>
                   {d.getDate()}
                 </span>
-                <span className={`text-[10px] uppercase tracking-wide
+                <span className={`text-xs uppercase tracking-wide
                   ${isToday ? 'text-teal-700' : 'text-gray-400'}`}>
                   {d.toLocaleDateString(undefined, { weekday: 'short' })}
                 </span>
@@ -353,7 +353,7 @@ function AgendaRail({
             <div className="space-y-1">
               {allDay.length > 0 && (
                 <div className="space-y-px">
-                  <p className="text-[9px] uppercase tracking-wide text-gray-400 leading-none mb-0.5">
+                  <p className="text-xs uppercase tracking-wide text-gray-400 leading-none mb-0.5">
                     All day
                   </p>
                   {allDay.map((item) => (
@@ -365,7 +365,7 @@ function AgendaRail({
               {timed.length > 0 && (
                 <div className="space-y-px">
                   {allDay.length > 0 && (
-                    <p className="text-[9px] uppercase tracking-wide text-gray-400 leading-none mb-0.5
+                    <p className="text-xs uppercase tracking-wide text-gray-400 leading-none mb-0.5
                                   flex items-center gap-1">
                       <Clock className="w-2.5 h-2.5" /> Scheduled
                     </p>
@@ -374,7 +374,7 @@ function AgendaRail({
                     <div key={item.id} className="flex items-center gap-2">
                       <ItemChip item={item} onClick={onOpen} />
                       {item.syncStatus === 'failed' && (
-                        <span className="text-[10px] text-rose-600 shrink-0">invite failed</span>
+                        <span className="text-xs text-rose-600 shrink-0">invite failed</span>
                       )}
                     </div>
                   ))}
@@ -393,12 +393,12 @@ function AgendaRail({
           inside the month being viewed, and is editable in the modal. */}
       <div className="px-2 py-1.5 flex items-center gap-1.5 border-t border-gray-100 shrink-0">
         <button type="button" onClick={() => onCreateMeeting(defaultDate)}
-          className="flex-1 text-[11px] px-2 py-1 rounded-lg border border-gray-200 text-gray-600
+          className="flex-1 text-sm px-2 min-h-9 rounded-lg border border-gray-200 text-gray-600
                      hover:bg-gray-50 hover:text-gray-900 inline-flex items-center justify-center gap-1">
           <Plus className="w-3 h-3" /> Meeting
         </button>
         <button type="button" onClick={() => onCreateTask(defaultDate)}
-          className="flex-1 text-[11px] px-2 py-1 rounded-lg border border-gray-200 text-gray-600
+          className="flex-1 text-sm px-2 min-h-9 rounded-lg border border-gray-200 text-gray-600
                      hover:bg-gray-50 hover:text-gray-900 inline-flex items-center justify-center gap-1">
           <Plus className="w-3 h-3" /> Task
         </button>
@@ -512,19 +512,19 @@ export function ActivityCalendar({
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => step(-1)}
-            className="p-1 rounded-lg hover:bg-gray-100" aria-label="Previous month">
+            className="w-9 h-9 inline-flex items-center justify-center rounded-lg hover:bg-gray-100" aria-label="Previous month">
             <ChevronLeft className="w-4 h-4 text-gray-500" />
           </button>
-          <h2 className="font-display font-semibold text-gray-900 text-sm min-w-[124px] text-center
+          <h2 className="font-display font-semibold text-gray-900 text-base min-w-[9rem] text-center
                          select-none">
             {MONTH_NAMES[cursor.month]} {cursor.year}
           </h2>
           <button type="button" onClick={() => step(1)}
-            className="p-1 rounded-lg hover:bg-gray-100" aria-label="Next month">
+            className="w-9 h-9 inline-flex items-center justify-center rounded-lg hover:bg-gray-100" aria-label="Next month">
             <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
           <button type="button" onClick={goToday}
-            className="ml-1 text-[11px] px-2 py-1 rounded-lg border border-gray-200 text-gray-600
+            className="ml-1 text-sm px-3 min-h-9 rounded-lg border border-gray-200 text-gray-600
                        hover:bg-gray-50 hover:text-gray-900">
             Today
           </button>
@@ -534,7 +534,7 @@ export function ActivityCalendar({
             not shift as the user narrows the view and stop being a reference. */}
         <div className="flex items-center gap-3">
           {['pending', 'completed', 'overdue', 'cancelled'].map((k) => (
-            <span key={k} className="inline-flex items-center gap-1.5 text-[11px] text-gray-500">
+            <span key={k} className="inline-flex items-center gap-1.5 text-xs text-gray-500">
               <span className={`w-1.5 h-1.5 rounded-full ${STATUS_STYLE[k].dot}`} />
               {k.charAt(0).toUpperCase() + k.slice(1)}
               <span className="tabular-nums font-semibold text-gray-900">{counts[k] ?? 0}</span>
@@ -575,7 +575,7 @@ export function ActivityCalendar({
       {/* The rail is rendered at every width now. On a phone it is the whole
           calendar; on desktop it is the column the day detail used to be a
           block below. */}
-      <div className="w-full sm:w-[276px] sm:flex-shrink-0 min-h-0 sm:h-full">
+      <div className="w-full sm:w-[19rem] sm:flex-shrink-0 min-h-0 sm:h-full">
         <AgendaRail
           dates={agendaDates}
           byDate={byDate}
@@ -596,7 +596,7 @@ export function ActivityCalendar({
         <div className="grid grid-cols-7 border-b border-gray-200 bg-gray-50 shrink-0">
           {WEEKDAYS.map((d) => (
             <div key={d}
-              className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide
+              className="px-2 py-1 text-xs font-semibold uppercase tracking-wide
                          text-gray-400 text-center">
               {d}
             </div>
@@ -626,15 +626,15 @@ export function ActivityCalendar({
                 title={items.length
                   ? `${items.length} item${items.length === 1 ? '' : 's'}`
                   : undefined}
-                className={`relative h-full min-h-[34px] flex flex-col items-center justify-center gap-1
+                className={`relative h-full min-h-[2.25rem] flex flex-col items-center justify-center gap-1
                             border-b border-r border-gray-100 transition
                             ${cell.inMonth ? 'bg-white' : 'bg-gray-50/50'}
                             ${isPicked ? 'ring-1 ring-inset ring-teal-500 bg-teal-50/40'
                                        : 'hover:bg-gray-50'}`}
               >
-                <span className={`text-[11px] tabular-nums leading-none
+                <span className={`text-xs tabular-nums leading-none
                   ${isToday
-                    ? 'w-[18px] h-[18px] rounded-full bg-teal-600 text-white flex items-center justify-center font-semibold'
+                    ? 'w-[22px] h-[22px] rounded-full bg-teal-600 text-white flex items-center justify-center font-semibold'
                     : cell.inMonth ? 'text-gray-700' : 'text-gray-300'}`}>
                   {cell.dayNumber}
                 </span>

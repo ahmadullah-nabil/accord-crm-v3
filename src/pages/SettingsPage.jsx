@@ -118,7 +118,7 @@ export function SettingsPage() {
       <div className="flex-1 min-h-0 flex gap-4">
         {/* Rail: fixed width, full height, its own scroll if the list ever
             outgrows the window. No card — one hairline, not a box. */}
-        <div className="hidden sm:block w-44 shrink-0 border-r border-gray-200 pr-3
+        <div className="hidden sm:block w-52 shrink-0 border-r border-gray-200 pr-3
                         overflow-y-auto">
           <SettingsSidebar visibleSections={Object.keys(visibleSections)} />
         </div>

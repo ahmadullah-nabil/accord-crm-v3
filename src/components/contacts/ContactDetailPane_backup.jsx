@@ -173,7 +173,7 @@ export function ContactDetailPanel() {
 function Section({ title, children }) {
   return (
     <div>
-      <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-2">
+      <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-2">
         {title}
       </p>
       <div className="space-y-1.5">{children}</div>

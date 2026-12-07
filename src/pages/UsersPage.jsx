@@ -250,7 +250,7 @@ export function UsersPage() {
 
             {/* Said plainly rather than implied by a page that looks editable.
                 There is no role editor: role is a field on the member. */}
-            <p className="text-[11px] text-gray-400 mt-2 px-1">
+            <p className="text-xs text-gray-400 mt-2 px-1">
               Roles are assigned per member from Edit user. Access is enforced in the
               database by RLS, not by this list.
             </p>

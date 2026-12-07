@@ -59,10 +59,10 @@ export function LoginPage() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="font-display font-semibold text-gray-900 text-[22px] leading-tight tracking-tight">
+        <h1 className="font-display font-semibold text-gray-900 text-2xl leading-tight tracking-tight">
           Sign in
         </h1>
-        <p className="text-[13px] text-gray-500 mt-1.5">
+        <p className="text-sm text-gray-500 mt-1.5">
           Use the email address your workspace was set up with.
         </p>
       </div>
@@ -88,7 +88,7 @@ export function LoginPage() {
             <label htmlFor="password" className="label-base mb-0">Password</label>
             <Link
               to="/forgot-password"
-              className="text-[11px] text-gray-500 hover:text-gray-900 font-medium"
+              className="text-xs text-gray-500 hover:text-gray-900 font-medium"
             >
               Forgot password?
             </Link>
@@ -113,7 +113,7 @@ export function LoginPage() {
       </form>
 
       {/* See the header: the route was always there, nothing linked to it. */}
-      <p className="text-[13px] text-gray-500 mt-6">
+      <p className="text-sm text-gray-500 mt-6">
         Don&apos;t have an account?{' '}
         <Link to="/signup" className="text-gray-900 font-medium hover:underline">
           Create one

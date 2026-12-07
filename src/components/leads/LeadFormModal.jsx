@@ -363,7 +363,7 @@ export function LeadFormModal() {
                   value={form.customModules}
                   onChange={set('customModules')}
                 />
-                <p className="text-[11px] text-gray-400 mt-1">
+                <p className="text-xs text-gray-400 mt-1">
                   {form.modules.length + parseCustomModules(form.customModules).length} selected
                 </p>
               </div>

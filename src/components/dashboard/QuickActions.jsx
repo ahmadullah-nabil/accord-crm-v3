@@ -54,7 +54,7 @@ export function QuickActions() {
               <div className={`w-8 h-8 rounded-xl bg-white/70 flex items-center justify-center shadow-sm group-hover:shadow transition-shadow`}>
                 <Icon size={15} className={action.color} />
               </div>
-              <span className="text-[10px] font-semibold text-gray-600 text-center leading-tight">
+              <span className="text-xs font-semibold text-gray-600 text-center leading-tight">
                 {action.label}
               </span>
             </button>

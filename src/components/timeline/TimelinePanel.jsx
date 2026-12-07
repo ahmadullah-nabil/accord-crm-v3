@@ -96,21 +96,21 @@ function TimelineEvent({ event, isLast }) {
 
             {/* Follow-up type badge */}
             {meta.followupType && (
-              <span className="inline-flex items-center gap-0.5 mt-0.5 px-1.5 py-0.5 bg-purple-50 text-purple-600 rounded text-[10px] font-semibold">
+              <span className="inline-flex items-center gap-0.5 mt-0.5 px-1.5 py-0.5 bg-purple-50 text-purple-600 rounded text-xs font-semibold">
                 {meta.followupType}
               </span>
             )}
 
             {/* Next follow-up date */}
             {meta.nextFollowupDate && (
-              <p className="text-[10px] text-orange-500 font-medium mt-0.5 flex items-center gap-0.5">
+              <p className="text-xs text-orange-500 font-medium mt-0.5 flex items-center gap-0.5">
                 <Clock size={9} /> Next: {meta.nextFollowupDate}
               </p>
             )}
           </div>
 
           <div className="flex items-center gap-1 flex-shrink-0">
-            <span className="text-[10px] text-gray-300">{relTime(event.occurredAt)}</span>
+            <span className="text-xs text-gray-300">{relTime(event.occurredAt)}</span>
             {hasDetail && (
               <button
                 onClick={() => setExpanded((v) => !v)}
@@ -124,7 +124,7 @@ function TimelineEvent({ event, isLast }) {
 
         {/* Brief detail line (always shown) */}
         {!expanded && event.detail && (
-          <p className="text-[11px] text-gray-400 mt-0.5 truncate">{event.detail}</p>
+          <p className="text-xs text-gray-400 mt-0.5 truncate">{event.detail}</p>
         )}
 
         {/* Expanded body */}
@@ -152,18 +152,18 @@ function TimelineEvent({ event, isLast }) {
               <div className="bg-teal-50 border border-teal-100 rounded-lg p-2.5 space-y-1.5">
                 {meta.to?.length > 0 && (
                   <div>
-                    <p className="text-[10px] font-semibold text-teal-600 uppercase tracking-wide mb-0.5">To</p>
+                    <p className="text-xs font-semibold text-teal-600 uppercase tracking-wide mb-0.5">To</p>
                     <p className="text-xs text-gray-700 break-words">{meta.to.join(', ')}</p>
                   </div>
                 )}
                 {meta.preview && (
                   <div>
-                    <p className="text-[10px] font-semibold text-teal-600 uppercase tracking-wide mb-0.5">Message</p>
+                    <p className="text-xs font-semibold text-teal-600 uppercase tracking-wide mb-0.5">Message</p>
                     <p className="text-xs text-gray-700 leading-relaxed whitespace-pre-wrap">{meta.preview}</p>
                   </div>
                 )}
                 {meta.provider && (
-                  <p className="text-[10px] text-gray-400">Sent via {meta.provider}</p>
+                  <p className="text-xs text-gray-400">Sent via {meta.provider}</p>
                 )}
               </div>
             )}
@@ -172,24 +172,24 @@ function TimelineEvent({ event, isLast }) {
             {meta.summary && (
               <div className="bg-blue-50 border border-blue-100 rounded-lg p-2.5 space-y-2">
                 <div>
-                  <p className="text-[10px] font-semibold text-blue-500 uppercase tracking-wide mb-0.5">Summary</p>
+                  <p className="text-xs font-semibold text-blue-500 uppercase tracking-wide mb-0.5">Summary</p>
                   <p className="text-xs text-gray-700 leading-relaxed whitespace-pre-wrap">{meta.summary}</p>
                 </div>
                 {meta.decisions && (
                   <div>
-                    <p className="text-[10px] font-semibold text-blue-500 uppercase tracking-wide mb-0.5">Decisions</p>
+                    <p className="text-xs font-semibold text-blue-500 uppercase tracking-wide mb-0.5">Decisions</p>
                     <p className="text-xs text-gray-700 leading-relaxed whitespace-pre-wrap">{meta.decisions}</p>
                   </div>
                 )}
                 {meta.nextActions && (
                   <div>
-                    <p className="text-[10px] font-semibold text-blue-500 uppercase tracking-wide mb-0.5">Next Actions</p>
+                    <p className="text-xs font-semibold text-blue-500 uppercase tracking-wide mb-0.5">Next Actions</p>
                     <p className="text-xs text-gray-700 leading-relaxed whitespace-pre-wrap">{meta.nextActions}</p>
                   </div>
                 )}
                 {Array.isArray(meta.attendees) && meta.attendees.length > 0 && (
                   <div>
-                    <p className="text-[10px] font-semibold text-blue-500 uppercase tracking-wide mb-0.5">Attendees</p>
+                    <p className="text-xs font-semibold text-blue-500 uppercase tracking-wide mb-0.5">Attendees</p>
                     <p className="text-xs text-gray-600">{meta.attendees.join(', ')}</p>
                   </div>
                 )}
@@ -234,7 +234,7 @@ export function TimelinePanel({
     <div>
       {/* Header + action tabs */}
       <div className="flex items-center justify-between mb-2">
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 flex items-center gap-1">
+        <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 flex items-center gap-1">
           <Activity size={10} className="text-gray-300" /> Timeline
         </p>
         <div className="flex items-center gap-1">
@@ -242,7 +242,7 @@ export function TimelinePanel({
             <button
               key={id}
               onClick={() => setActiveTab((v) => v === id ? null : id)}
-              className={`flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-lg transition-colors
+              className={`flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-lg transition-colors
                 ${activeTab === id
                   ? 'bg-teal-50 text-teal-700'
                   : 'text-gray-400 hover:text-teal-600 hover:bg-teal-50'
@@ -296,7 +296,7 @@ export function TimelinePanel({
         <div className="text-center py-4 bg-gray-50 rounded-xl mt-2">
           <Activity size={16} className="text-gray-300 mx-auto mb-1.5" />
           <p className="text-xs text-gray-400">No timeline events yet</p>
-          <p className="text-[11px] text-gray-300 mt-0.5">
+          <p className="text-xs text-gray-300 mt-0.5">
             Actions, notes, and follow-ups will appear here
           </p>
         </div>

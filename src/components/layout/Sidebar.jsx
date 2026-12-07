@@ -89,11 +89,11 @@ export function Sidebar() {
         relative flex flex-col h-full flex-shrink-0
         bg-gray-100 border-r border-gray-200
         transition-[width] duration-120 ease-out
-        ${sidebarCollapsed ? 'w-[52px]' : 'w-[228px]'}
+        ${sidebarCollapsed ? 'w-sidebar-collapsed' : 'w-sidebar'}
       `}
     >
       {/* ── Workspace header ─────────────────────────────────────────────── */}
-      <div className={`flex items-center gap-2 h-12 flex-shrink-0 ${sidebarCollapsed ? 'justify-center px-1' : 'px-3'}`}>
+      <div className={`flex items-center gap-2 h-14 flex-shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'px-3'}`}>
         {sidebarCollapsed ? (
           <button
             onClick={toggleSidebar}
@@ -154,7 +154,7 @@ export function Sidebar() {
           Not an input. The field lives inside the command menu now, so there is
           one search surface instead of two competing ones. This button and the
           Ctrl+K shortcut open the same thing. */}
-      <div className={`flex-shrink-0 ${sidebarCollapsed ? 'px-1.5 pb-2' : 'px-2 pb-2'}`}>
+      <div className={`flex-shrink-0 px-3 pb-2`}>
         <button
           onClick={openCommandMenu}
           title={sidebarCollapsed ? 'Search  (Ctrl K)' : undefined}
@@ -163,14 +163,14 @@ export function Sidebar() {
             text-sm text-gray-500 hover:text-gray-900
             bg-white border border-gray-200 hover:border-gray-300
             transition-colors duration-120
-            ${sidebarCollapsed ? 'justify-center py-1.5' : 'px-2 py-1.5'}
+            ${sidebarCollapsed ? 'justify-center' : 'px-3'} min-h-10
           `}
         >
           <Search size={15} className="flex-shrink-0" />
           {!sidebarCollapsed && (
             <>
               <span>Search</span>
-              <kbd className="ml-auto text-[10px] font-medium text-gray-400 border border-gray-200 rounded px-1 py-px">
+              <kbd className="ml-auto text-xs font-medium text-gray-400 border border-gray-200 rounded px-1 py-px">
                 Ctrl K
               </kbd>
             </>
@@ -179,7 +179,7 @@ export function Sidebar() {
       </div>
 
       {/* ── Navigation ───────────────────────────────────────────────────── */}
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-1.5 pb-2 scrollbar-hide">
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-2 scrollbar-hide">
         <SectionLabel collapsed={sidebarCollapsed}>Workspace</SectionLabel>
 
         <div className="space-y-px">
@@ -201,7 +201,7 @@ export function Sidebar() {
       </nav>
 
       {/* ── User ─────────────────────────────────────────────────────────── */}
-      <div className="flex-shrink-0 border-t border-gray-200 p-1.5">
+      <div className="flex-shrink-0 border-t border-gray-200 p-3">
         {sidebarCollapsed ? (
           <div className="flex flex-col items-center gap-1.5">
             <Avatar name={user?.name || 'User'} size="sm" />
@@ -214,7 +214,7 @@ export function Sidebar() {
             </button>
           </div>
         ) : (
-          <div className="flex items-center gap-2 px-1.5 py-1 rounded-lg">
+          <div className="flex items-center gap-2 py-1 rounded-lg">
             <Avatar name={user?.name || 'User'} size="sm" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-gray-900 truncate leading-tight">
@@ -241,9 +241,9 @@ export function Sidebar() {
 function SectionLabel({ children, collapsed }) {
   // Collapsed, a text heading would wrap or clip. A rule carries the same
   // "these are separate groups" information in 52px.
-  if (collapsed) return <div className="my-2 mx-2 border-t border-gray-200" />
+  if (collapsed) return <div className="my-2 mx-3 border-t border-gray-200" />
   return (
-    <p className="text-[11px] font-medium text-gray-400 px-2 pt-3 pb-1 select-none">
+    <p className="text-xs font-medium text-gray-500 px-3 pt-4 pb-1 select-none">
       {children}
     </p>
   )
@@ -255,9 +255,9 @@ function SidebarNavItem({ to, icon: Icon, label, collapsed }) {
       to={to}
       title={collapsed ? label : undefined}
       className={({ isActive }) =>
-        `flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm
+        `flex items-center gap-3 min-h-10 rounded-lg text-sm
          transition-colors duration-120 whitespace-nowrap
-         ${collapsed ? 'justify-center' : ''}
+         ${collapsed ? 'justify-center' : 'px-3'}
          ${isActive
            // Active is a raised white chip against the grey rail, not a colour
            // wash. The accent stays on the icon alone, so a page with several
@@ -269,7 +269,7 @@ function SidebarNavItem({ to, icon: Icon, label, collapsed }) {
     >
       {({ isActive }) => (
         <>
-          <Icon size={16} className={`flex-shrink-0 ${isActive ? 'text-teal-600' : 'text-gray-400'}`} />
+          <Icon size={18} className={`flex-shrink-0 ${isActive ? 'text-teal-600' : 'text-gray-400'}`} />
           {!collapsed && <span className="truncate">{label}</span>}
         </>
       )}

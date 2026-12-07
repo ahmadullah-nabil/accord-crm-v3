@@ -36,7 +36,7 @@ export function NotificationsList({ notifications, isLoading }) {
       {/* Pinned section */}
       {pinned.length > 0 && (
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-2 px-1 flex items-center gap-1.5">
+          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-2 px-1 flex items-center gap-1.5">
             <Pin size={10} /> Pinned
           </p>
           <div className="card overflow-hidden divide-y divide-gray-50">
@@ -55,7 +55,7 @@ export function NotificationsList({ notifications, isLoading }) {
       {regular.length > 0 && (
         <div>
           {pinned.length > 0 && (
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-2 px-1">
+            <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-2 px-1">
               All Notifications
             </p>
           )}
@@ -114,11 +114,11 @@ function NotificationRow({ notification: n, onOpen }) {
 
           <div className="flex items-center gap-2 flex-shrink-0">
             {/* Category badge */}
-            <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full flex-shrink-0 hidden sm:inline
+            <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full flex-shrink-0 hidden sm:inline
               ${catCfg.color}`}>
               {n.category}
             </span>
-            <span className="text-[10px] text-gray-400 whitespace-nowrap">
+            <span className="text-xs text-gray-400 whitespace-nowrap">
               {formatNotifTime(n.createdAt)}
             </span>
           </div>
@@ -129,7 +129,7 @@ function NotificationRow({ notification: n, onOpen }) {
         </p>
 
         {n.actor && n.actor !== 'System' && (
-          <p className="text-[10px] text-gray-400 mt-1">by {n.actor}</p>
+          <p className="text-xs text-gray-400 mt-1">by {n.actor}</p>
         )}
       </div>
 

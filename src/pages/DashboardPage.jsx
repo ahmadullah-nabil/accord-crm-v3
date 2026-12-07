@@ -97,8 +97,8 @@ function FigureStrip({ data, isLoading }) {
         return (
           <div key={f.key}
             className="rounded-xl border border-gray-200 bg-white px-3 py-1.5">
-            <p className="text-[10px] uppercase tracking-wide text-gray-400 leading-none">{f.label}</p>
-            <p className="font-display font-semibold text-gray-900 text-base leading-snug tabular-nums">
+            <p className="text-xs uppercase tracking-wide text-gray-400 leading-none">{f.label}</p>
+            <p className="font-display font-semibold text-gray-900 text-h1 leading-tight tabular-nums">
               {isLoading || !entry
                 ? <span className="text-gray-300">—</span>
                 : f.money ? money(entry.value) : Number(entry.value ?? 0)}
@@ -122,7 +122,7 @@ function PipelineStrip({ data, isLoading, onOpenStage }) {
   return (
     <div className="rounded-xl border border-gray-200 bg-white px-3 py-1
                     flex items-center gap-1 flex-wrap shrink-0">
-      <span className="text-[10px] uppercase tracking-wide text-gray-400 mr-1">Leads</span>
+      <span className="text-xs uppercase tracking-wide text-gray-400 mr-1">Leads</span>
       {isLoading && <span className="text-xs text-gray-400">Loading…</span>}
       {!isLoading && stages.map((s) => (
         <button key={s.stage} type="button" onClick={() => onOpenStage(s.stage)}
@@ -130,14 +130,14 @@ function PipelineStrip({ data, isLoading, onOpenStage }) {
                      hover:bg-gray-50 transition">
           <span className="w-1.5 h-1.5 rounded-full shrink-0"
                 style={{ backgroundColor: s.color }} />
-          <span className="text-[11px] text-gray-600">{s.stage}</span>
-          <span className="text-[11px] font-semibold text-gray-900 tabular-nums">
+          <span className="text-xs text-gray-600">{s.stage}</span>
+          <span className="text-xs font-semibold text-gray-900 tabular-nums">
             {s.count ?? 0}
           </span>
         </button>
       ))}
       {!isLoading && (
-        <span className="ml-auto text-[11px] text-gray-400 tabular-nums">
+        <span className="ml-auto text-xs text-gray-400 tabular-nums">
           {total} total
         </span>
       )}
@@ -158,13 +158,14 @@ function RecentDeals({ rows, isLoading, onOpen }) {
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white overflow-hidden shrink-0
-                    flex flex-col max-h-[168px]">
+                    flex flex-col max-h-[10.5rem]
+                    [@media(max-height:760px)]:hidden">
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-gray-100 shrink-0">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+        <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">
           Recent deals
         </span>
         <button type="button" onClick={() => onOpen(null)}
-          className="text-[11px] text-teal-700 hover:text-teal-800 font-medium
+          className="text-xs text-teal-700 hover:text-teal-800 font-medium
                      inline-flex items-center gap-1">
           All opportunities <ArrowRight className="w-3 h-3" />
         </button>
@@ -197,7 +198,7 @@ function RecentDeals({ rows, isLoading, onOpen }) {
                   {money(o.value)}
                 </td>
                 <td className="px-3 py-1.5 text-right">
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-full
+                  <span className="text-xs px-1.5 py-0.5 rounded-full
                                    border border-gray-200 text-gray-600 whitespace-nowrap">
                     {o.stage}
                   </span>
@@ -243,7 +244,7 @@ export function DashboardPage() {
     <div className="flex flex-col min-h-0 h-full gap-2 max-w-[1600px]">
       {/* One line. The subtitle said what the calendar below it already shows,
           and a second line of greeting is 20px the month grid does not get. */}
-      <h1 className="font-display font-bold text-gray-900 text-base leading-tight shrink-0">
+      <h1 className="font-display font-bold text-gray-900 text-h2 leading-tight shrink-0">
         {user?.name ? `Welcome back, ${user.name.split(' ')[0]}` : 'Dashboard'}
       </h1>
 

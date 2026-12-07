@@ -68,11 +68,11 @@ export function MeetingStatusChart({ data, isLoading }) {
           ))}
           <div className="pt-2 mt-2 border-t border-gray-100 grid grid-cols-2 gap-2 text-center">
             <div>
-              <p className="text-[10px] text-gray-400">Total</p>
+              <p className="text-xs text-gray-400">Total</p>
               <p className="text-sm font-bold text-gray-900">{data.totalMeetings}</p>
             </div>
             <div>
-              <p className="text-[10px] text-gray-400">Avg Duration</p>
+              <p className="text-xs text-gray-400">Avg Duration</p>
               <p className="text-sm font-bold text-gray-900">{data.avgDurationMins}m</p>
             </div>
           </div>
@@ -108,7 +108,7 @@ export function MeetingTypeChart({ data, isLoading }) {
                 className="h-full rounded-full flex items-center justify-end pr-2 transition-all duration-700"
                 style={{ width: `${(d.count / max) * 100}%`, background: d.color }}
               >
-                <span className="text-[10px] font-bold text-white">{d.count}</span>
+                <span className="text-xs font-bold text-white">{d.count}</span>
               </div>
             </div>
           </div>

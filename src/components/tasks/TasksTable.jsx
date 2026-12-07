@@ -164,7 +164,7 @@ export function TasksTable({ tasks, isLoading }) {
         }
         return (
           <span className="flex flex-col min-w-0">
-            <span className={`text-[10px] font-semibold uppercase tracking-wide
+            <span className={`text-xs font-semibold uppercase tracking-wide
               ${RELATED_COLORS[t.relatedType] ?? 'text-gray-400'}`}>
               {t.relatedType}
             </span>
@@ -248,7 +248,7 @@ function DueCell({ task }) {
     <span className="flex flex-col">
       <span className={`tnum ${cls}`}>{label}</span>
       {note && (
-        <span className={`text-[10px] flex items-center gap-0.5
+        <span className={`text-xs flex items-center gap-0.5
           ${days < 0 ? 'text-red-500' : 'text-amber-500'}`}>
           {days < 0 && <AlertCircle size={9} />}
           {note}

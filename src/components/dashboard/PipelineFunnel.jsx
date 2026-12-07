@@ -74,7 +74,7 @@ export function PipelineFunnel({ data = [], isLoading = false }) {
                 {idx > 0 && (
                   <div className="flex items-center gap-2 mb-1.5 pl-1">
                     <div className="w-px h-3 bg-gray-200 ml-1" />
-                    <span className="text-[10px] text-gray-400 font-medium">↓ {dropOff}% drop-off</span>
+                    <span className="text-xs text-gray-400 font-medium">↓ {dropOff}% drop-off</span>
                   </div>
                 )}
 
@@ -94,7 +94,7 @@ export function PipelineFunnel({ data = [], isLoading = false }) {
                         }}
                       >
                         {stage.count > 0 && (
-                          <span className="text-[11px] font-bold text-white whitespace-nowrap">
+                          <span className="text-xs font-bold text-white whitespace-nowrap">
                             {stage.count}
                           </span>
                         )}

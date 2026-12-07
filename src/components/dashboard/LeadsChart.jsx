@@ -62,13 +62,13 @@ export function LeadsChart({ data = [], isLoading = false }) {
         <ResponsiveContainer width="100%" height={200}>
           <BarChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
             <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-            <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#94a3b8', fontFamily: 'DM Sans, sans-serif' }} axisLine={false} tickLine={false} dy={6} />
-            <YAxis tick={{ fontSize: 11, fill: '#94a3b8', fontFamily: 'DM Sans, sans-serif' }} axisLine={false} tickLine={false} width={28} />
+            <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#94a3b8', fontFamily: 'DM Sans, sans-serif' }} axisLine={false} tickLine={false} dy={6} />
+            <YAxis tick={{ fontSize: 12, fill: '#94a3b8', fontFamily: 'DM Sans, sans-serif' }} axisLine={false} tickLine={false} width={28} />
             <Tooltip content={<CustomTooltip />} cursor={{ fill: '#f8fafc', radius: 4 }} />
             <Bar dataKey="new"  name="New"  fill="#6366f1" radius={[3, 3, 0, 0]} />
             <Bar dataKey="won"  name="Won"  fill="#14b8a6" radius={[3, 3, 0, 0]} />
             <Bar dataKey="lost" name="Lost" fill="#f87171" radius={[3, 3, 0, 0]} />
-            <Legend iconType="square" iconSize={8} wrapperStyle={{ fontSize: 11, color: '#64748b', paddingTop: 12 }} />
+            <Legend iconType="square" iconSize={8} wrapperStyle={{ fontSize: 12, color: '#64748b', paddingTop: 12 }} />
           </BarChart>
         </ResponsiveContainer>
       )}

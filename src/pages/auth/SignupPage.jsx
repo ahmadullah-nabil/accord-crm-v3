@@ -63,10 +63,10 @@ export function SignupPage() {
     <div>
       {/* Header */}
       <div className="mb-6">
-        <h1 className="font-display font-semibold text-gray-900 text-[22px] leading-tight tracking-tight">
+        <h1 className="font-display font-semibold text-gray-900 text-2xl leading-tight tracking-tight">
           Create your account
         </h1>
-        <p className="text-[13px] text-gray-500 mt-1.5">
+        <p className="text-sm text-gray-500 mt-1.5">
           Get started with Accord CRM — no credit card required.
         </p>
       </div>
@@ -183,14 +183,14 @@ export function SignupPage() {
           minted). Signing up with any other address creates an account with no
           membership, which lands on the "no organisation" screen. Saying so
           here is cheaper than a support message later. */}
-      <p className="text-[11px] text-gray-400 mt-4 leading-relaxed">
+      <p className="text-xs text-gray-400 mt-4 leading-relaxed">
         Use the address your workspace invited — signing up with a different one
         will not join you to the team.
       </p>
 
       <AuthDivider label="already have an account?" />
 
-      <p className="text-[13px] text-gray-500">
+      <p className="text-sm text-gray-500">
         <Link to="/login" className="text-gray-900 font-medium hover:underline">
           Sign in instead
         </Link>

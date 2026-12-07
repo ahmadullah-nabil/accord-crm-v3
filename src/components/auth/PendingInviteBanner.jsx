@@ -70,7 +70,7 @@ export function PendingInviteBanner() {
       </p>
 
       {accept.isError && (
-        <span className="text-[11px] text-red-500">
+        <span className="text-xs text-red-500">
           {accept.error?.message || 'Could not accept.'}
         </span>
       )}

@@ -46,7 +46,7 @@ function StepBar({ current }) {
               }`}>
               {i < current ? <CheckCircle2 size={14} /> : i + 1}
             </div>
-            <span className={`text-[10px] mt-1 font-medium whitespace-nowrap
+            <span className={`text-xs mt-1 font-medium whitespace-nowrap
               ${i <= current ? 'text-teal-600' : 'text-gray-400'}`}>
               {label}
             </span>
@@ -302,7 +302,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                         </p>
                         <ul className="space-y-0.5">
                           {row.errors.map((e, i) => (
-                            <li key={i} className="text-[11px] text-red-500 flex items-start gap-1">
+                            <li key={i} className="text-xs text-red-500 flex items-start gap-1">
                               <span className="mt-0.5 flex-shrink-0">•</span> {e}
                             </li>
                           ))}
@@ -344,9 +344,9 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                         <div key={i} className="px-4 py-2.5 bg-white flex items-center gap-3">
                           <div className="flex-1 min-w-0">
                             <p className="text-xs font-medium text-gray-700 truncate">{row.name}</p>
-                            <p className="text-[11px] text-gray-400">{row.email || row.phone}</p>
+                            <p className="text-xs text-gray-400">{row.email || row.phone}</p>
                           </div>
-                          <span className="text-[10px] font-semibold px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full flex-shrink-0">
+                          <span className="text-xs font-semibold px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full flex-shrink-0">
                             {matchedOn} match
                           </span>
                         </div>
@@ -405,7 +405,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                   {result.failed.map(({ row, error }, i) => (
                     <div key={i} className="px-4 py-2">
                       <p className="text-xs font-medium text-gray-700">{row.name}</p>
-                      <p className="text-[11px] text-red-500">{error}</p>
+                      <p className="text-xs text-red-500">{error}</p>
                     </div>
                   ))}
                 </div>

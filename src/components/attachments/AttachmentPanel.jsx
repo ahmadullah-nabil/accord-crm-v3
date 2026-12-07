@@ -101,7 +101,7 @@ export function AttachmentPanel({ relatedType, relatedId, compact = false }) {
             <p className="text-sm text-gray-600">
               Drop files here or <span className="text-teal-600 font-medium">browse</span>
             </p>
-            <p className="text-[11px] text-gray-400 mt-0.5">Up to 25 MB each</p>
+            <p className="text-xs text-gray-400 mt-0.5">Up to 25 MB each</p>
           </>
         )}
       </div>
@@ -142,7 +142,7 @@ export function AttachmentPanel({ relatedType, relatedId, compact = false }) {
                 <p className="text-sm text-gray-800 truncate group-hover:text-teal-700 transition-colors">
                   {f.filename}
                 </p>
-                <p className="text-[11px] text-gray-400">{formatBytes(f.sizeBytes)}</p>
+                <p className="text-xs text-gray-400">{formatBytes(f.sizeBytes)}</p>
               </button>
 
               {/* Two-step delete. A file here may be the only copy of a signed

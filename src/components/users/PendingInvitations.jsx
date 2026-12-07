@@ -62,7 +62,7 @@ export function PendingInvitations() {
           <p className="text-sm font-semibold text-gray-900">
             Pending invitations ({pending.length})
           </p>
-          <p className="text-[11px] text-gray-500">
+          <p className="text-xs text-gray-500">
             Invited but not signed up yet — they appear as members once they do
           </p>
         </div>
@@ -82,16 +82,16 @@ export function PendingInvitations() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-gray-900 truncate">{inv.email}</p>
                   <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                    <span className="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">
                       {inv.role}
                     </span>
                     {inv.department && (
-                      <span className="text-[11px] text-gray-400">{inv.department}</span>
+                      <span className="text-xs text-gray-400">{inv.department}</span>
                     )}
                     {/* Expiry is derived from expires_at on every render, never
                         stored — a stored "expired" flag is wrong the moment it
                         is read a day later. Same rule as overdue tasks. */}
-                    <span className={`text-[11px] flex items-center gap-1
+                    <span className={`text-xs flex items-center gap-1
                       ${expired ? 'text-red-500' : left <= 3 ? 'text-amber-600' : 'text-gray-400'}`}>
                       {expired
                         ? <><AlertTriangle size={10} /> Expired</>

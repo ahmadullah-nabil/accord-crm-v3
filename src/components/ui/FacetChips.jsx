@@ -32,7 +32,7 @@ export function FacetChips({ items, value, onChange }) {
             key={item.key}
             onClick={() => onChange(active && item.key !== 'All' ? 'All' : item.key)}
             className={`
-              inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-lg border text-sm
+              inline-flex items-center gap-1.5 pl-2.5 pr-2 min-h-9 rounded-lg border text-sm
               transition-colors duration-120
               ${active
                 ? 'bg-teal-500/10 border-teal-500/40 text-teal-800 font-medium'

@@ -29,7 +29,7 @@ function SectionHead({ icon: Icon, label, count, countColor = 'bg-gray-100 text-
         <Icon size={13} className="text-gray-400" />
         <span className="text-xs font-semibold text-gray-600">{label}</span>
         {count !== undefined && (
-          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${countColor}`}>
+          <span className={`text-xs font-bold px-1.5 py-0.5 rounded-full ${countColor}`}>
             {count}
           </span>
         )}
@@ -37,7 +37,7 @@ function SectionHead({ icon: Icon, label, count, countColor = 'bg-gray-100 text-
       {onNav && (
         <button
           onClick={onNav}
-          className="text-[10px] text-teal-600 hover:text-teal-700 font-medium flex items-center gap-0.5"
+          className="text-xs text-teal-600 hover:text-teal-700 font-medium flex items-center gap-0.5"
         >
           View all <ChevronRight size={10} />
         </button>
@@ -56,7 +56,7 @@ function TaskPill({ task, isOverdue }) {
       />
       <span className="text-xs text-gray-800 flex-1 truncate">{task.title}</span>
       {task.dueDate && (
-        <span className={`text-[10px] font-medium flex-shrink-0 ${isOverdue ? 'text-red-500' : 'text-gray-400'}`}>
+        <span className={`text-xs font-medium flex-shrink-0 ${isOverdue ? 'text-red-500' : 'text-gray-400'}`}>
           {task.dueDate}
         </span>
       )}
@@ -71,7 +71,7 @@ function MeetingPill({ meeting }) {
       <Calendar size={13} className="text-blue-400 flex-shrink-0" />
       <div className="flex-1 min-w-0">
         <p className="text-xs text-gray-800 truncate">{meeting.title}</p>
-        <p className="text-[11px] text-gray-400">
+        <p className="text-xs text-gray-400">
           {formatMeetingDateTime(meeting.scheduledDate, meeting.scheduledTime)}
         </p>
       </div>
@@ -92,7 +92,7 @@ function PipelineStat({ stage, count, value }) {
 
   return (
     <div className="flex items-center justify-between py-1">
-      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${STAGE_COLORS[stage] ?? 'bg-gray-100 text-gray-600'}`}>
+      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${STAGE_COLORS[stage] ?? 'bg-gray-100 text-gray-600'}`}>
         {stage}
       </span>
       <div className="flex items-center gap-3 text-xs text-gray-500">
@@ -159,7 +159,7 @@ export function MyWorkspace({ isLoading: propLoading }) {
                     <TaskPill key={t.id} task={t} isOverdue />
                   ))}
                   {overdue.length > 3 && (
-                    <p className="text-[11px] text-gray-400 px-2 pt-1">
+                    <p className="text-xs text-gray-400 px-2 pt-1">
                       +{overdue.length - 3} more
                     </p>
                   )}
@@ -181,7 +181,7 @@ export function MyWorkspace({ isLoading: propLoading }) {
                   <TaskPill key={t.id} task={t} isOverdue={false} />
                 ))}
                 {upcoming.length > 4 && (
-                  <p className="text-[11px] text-gray-400 px-2 pt-1">
+                  <p className="text-xs text-gray-400 px-2 pt-1">
                     +{upcoming.length - 4} more
                   </p>
                 )}

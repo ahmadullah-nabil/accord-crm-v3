@@ -59,7 +59,7 @@ export function AuthLayout() {
         </div>
 
         <div className="px-6 pb-6 sm:px-10">
-          <p className="text-[11px] text-gray-400">
+          <p className="text-xs text-gray-400">
             © {new Date().getFullYear()} Accord Technologies Limited
           </p>
         </div>
@@ -72,7 +72,7 @@ export function AuthLayout() {
         <Logo on="dark" height={28} />
 
         <div>
-          <p className="font-display font-semibold text-white text-[26px] leading-tight tracking-tight">
+          <p className="font-display font-semibold text-white text-3xl leading-tight tracking-tight">
             The pipeline,
             <br />
             in one place.
@@ -86,13 +86,13 @@ export function AuthLayout() {
             {POINTS.map((point) => (
               <li key={point} className="flex items-start gap-2.5">
                 <span className="w-1 h-1 rounded-full bg-teal-400 mt-[7px] shrink-0" />
-                <span className="text-[13px] text-gray-300 leading-relaxed">{point}</span>
+                <span className="text-sm text-gray-300 leading-relaxed">{point}</span>
               </li>
             ))}
           </ul>
         </div>
 
-        <p className="text-[11px] text-gray-500">
+        <p className="text-xs text-gray-500">
           Accord Technologies Limited · Dhaka, Bangladesh
         </p>
       </div>

@@ -35,7 +35,7 @@ export function AuthField({ label, id, error, hint, children }) {
           ].filter(Boolean).join(' '),
         })}
       </div>
-      {hint  && !error && <p className="text-[11px] text-gray-400 mt-1">{hint}</p>}
+      {hint  && !error && <p className="text-xs text-gray-400 mt-1">{hint}</p>}
       {error && (
         <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
           <AlertCircle size={11} className="flex-shrink-0" />
@@ -79,7 +79,7 @@ export function PasswordField({ label, id, value, onChange, error, placeholder, 
           {show ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>
       </div>
-      {hint  && !error && <p className="text-[11px] text-gray-400 mt-1">{hint}</p>}
+      {hint  && !error && <p className="text-xs text-gray-400 mt-1">{hint}</p>}
       {error && (
         <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
           <AlertCircle size={11} className="flex-shrink-0" />
@@ -192,7 +192,7 @@ export function PasswordStrengthMeter({ password }) {
         ))}
       </div>
       {label && (
-        <p className={`text-[11px] font-medium ${textColor}`}>{label}</p>
+        <p className={`text-xs font-medium ${textColor}`}>{label}</p>
       )}
     </div>
   )

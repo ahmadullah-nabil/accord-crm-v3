@@ -70,7 +70,7 @@ export function ViewHeader({
               value={search.value}
               onChange={(e) => search.onChange(e.target.value)}
               placeholder={search.placeholder || 'Search'}
-              className="w-[200px] pl-7 pr-6 py-1 bg-white border border-gray-200 rounded-lg text-sm
+              className="w-[13rem] pl-7 pr-6 min-h-9 bg-white border border-gray-200 rounded-lg text-sm
                          text-gray-900 placeholder-gray-400 outline-none
                          transition-colors duration-120 focus:border-teal-500"
             />
@@ -98,7 +98,7 @@ export function ViewHeader({
         {hasFilters && onClearFilters && (
           <button
             onClick={onClearFilters}
-            className="flex items-center gap-1 px-1.5 py-1 text-xs font-medium text-gray-500
+            className="flex items-center gap-1 px-2 min-h-9 text-sm font-medium text-gray-500
                        hover:text-gray-900 rounded-md hover:bg-gray-100 transition-colors duration-120"
           >
             <X size={11} /> Clear
@@ -118,7 +118,7 @@ function FilterSelect({ label, value, onChange, options }) {
       value={value}
       onChange={(e) => onChange(e.target.value)}
       aria-label={label}
-      className={`text-sm rounded-lg px-1.5 py-1 border outline-none cursor-pointer
+      className={`text-sm rounded-lg px-2 min-h-9 border outline-none cursor-pointer
         transition-colors duration-120
         ${set
           ? 'bg-teal-500/10 border-teal-500/40 text-teal-700 font-medium'

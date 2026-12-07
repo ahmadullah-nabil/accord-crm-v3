@@ -43,7 +43,7 @@ import { fmtCurrency } from '../../lib/analyticsData.js'
 
 function LegendSwatch({ color, label, dashed = false }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-[11px] text-gray-500">
+    <span className="inline-flex items-center gap-1.5 text-xs text-gray-500">
       <span
         className="w-3 h-px shrink-0"
         style={{

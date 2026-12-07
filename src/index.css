@@ -52,9 +52,9 @@
   --c-gray-100: 244 244 242;   /* hairline dividers               */
   --c-gray-200: 231 231 228;   /* borders                         */
   --c-gray-300: 214 214 210;
-  --c-gray-400: 163 163 158;   /* placeholder, disabled text      */
-  --c-gray-500: 115 115 110;   /* secondary text                  */
-  --c-gray-600: 87 87 83;
+  --c-gray-400: 108 108 105;   /* placeholder, secondary (step070: 4.78:1 on gray-100, was 2.30:1) */
+  --c-gray-500: 92 92 89;      /* secondary text (step070: 6.09:1 on gray-100, was 4.32:1) */
+  --c-gray-600: 80 80 76;
   --c-gray-700: 64 64 61;      /* body text                       */
   --c-gray-800: 41 41 39;
   --c-gray-900: 24 24 23;      /* primary text, headings          */
@@ -91,7 +91,13 @@
      15px default, down from 16px. Tailwind's scale is rem-based, so this one
      value tightens every size in the app proportionally — the single biggest
      density lever available without touching a component. */
-  --app-font-size: 15px;
+  --app-font-size: 16px;
+
+  /* step070 — sidebar width, ONE token pair. Sidebar.jsx is the only consumer
+     (AppLayout is a flex row with no content offset). rem, so it follows the
+     Display size setting. */
+  --sidebar-w: 15rem;            /* 240px at 16px root */
+  --sidebar-w-collapsed: 4rem;   /* 64px at 16px root  */
 
   /* ── Table density ─────────────────────────────────────────────────────
      Horizontal padding is now tokenised too. The old rule set only py, so
@@ -203,9 +209,9 @@ html.dark {
   --c-gray-100: 45 45 42;      /* hairline dividers               */
   --c-gray-200: 64 64 60;      /* borders                         */
   --c-gray-300: 74 74 70;
-  --c-gray-400: 122 122 116;
-  --c-gray-500: 150 150 144;
-  --c-gray-600: 176 176 170;
+  --c-gray-400: 150 150 144;   /* step070: 4.64:1 on gray-100, was 3.21:1 */
+  --c-gray-500: 166 166 160;   /* step070: 5.65:1 on gray-100, was 4.65:1 */
+  --c-gray-600: 182 182 176;
   --c-gray-700: 202 202 197;
   --c-gray-800: 226 226 222;
   --c-gray-900: 242 242 240;   /* primary text                    */
@@ -389,9 +395,9 @@ html.dark[data-accent="orange"] { --c-accent-500: 251 146 60;  --c-accent-600: 2
    All three steps drop 1px in step033. "Medium" is now 15px, which is the
    size the density work is tuned against; 16px users who preferred the old
    feel land on "large". */
-html[data-font-size="small"]  { --app-font-size: 13px; }
-html[data-font-size="medium"] { --app-font-size: 15px; }
-html[data-font-size="large"]  { --app-font-size: 17px; }
+html[data-font-size="small"]  { --app-font-size: 14px; }
+html[data-font-size="medium"] { --app-font-size: 16px; }
+html[data-font-size="large"]  { --app-font-size: 18px; }
 
 /* ═══ TABLE DENSITY ════════════════════════════════════════════════════════
    Applied globally to every data table. The table components each use
@@ -401,9 +407,9 @@ html[data-font-size="large"]  { --app-font-size: 17px; }
    Values tightened in step033 and horizontal padding added. At 15px root and
    "comfortable", a row lands near 34px — dense enough to see a working set of
    leads without scrolling, loose enough to hit a row on a laptop trackpad. */
-html[data-density="compact"]     { --table-cell-py: 0.3125rem; --table-cell-px: 0.625rem; }
-html[data-density="comfortable"] { --table-cell-py: 0.5rem;    --table-cell-px: 0.75rem;  }
-html[data-density="spacious"]    { --table-cell-py: 0.875rem;  --table-cell-px: 1rem;     }
+html[data-density="compact"]     { --table-cell-py: 0.375rem;  --table-cell-px: 0.75rem;  }
+html[data-density="comfortable"] { --table-cell-py: 0.5625rem; --table-cell-px: 0.875rem; }
+html[data-density="spacious"]    { --table-cell-py: 0.9375rem; --table-cell-px: 1rem;     }
 
 html[data-density] table th,
 html[data-density] table td {
@@ -462,7 +468,7 @@ html[data-animations="off"] *:not(.animate-spin)::after {
     -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
     /* Drives the Small / Medium / Large appearance setting */
-    font-size: var(--app-font-size, 15px);
+    font-size: var(--app-font-size, 16px);
   }
 
   body {
@@ -532,20 +538,20 @@ html[data-animations="off"] *:not(.animate-spin)::after {
      Tighter radius, no active scale bounce, no glow. Height comes from the
      rem cascade, so these shrink with the font-size setting. */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-3 py-1.5 bg-teal-600 hover:bg-teal-700
+    @apply inline-flex items-center justify-center gap-2 px-3 py-1.5 bg-teal-600 min-h-9 hover:bg-teal-700
            text-white font-medium text-sm rounded-lg transition-colors duration-120
            disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-teal-600;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-3 py-1.5 bg-white hover:bg-gray-100
+    @apply inline-flex items-center justify-center gap-2 px-3 py-1.5 bg-white min-h-9 hover:bg-gray-100
            text-gray-700 font-medium text-sm rounded-lg border border-gray-200
            transition-colors duration-120
            disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 px-2.5 py-1.5 text-gray-600
+    @apply inline-flex items-center justify-center gap-2 px-2.5 py-1.5 text-gray-600 min-h-9
            hover:text-gray-900 hover:bg-gray-100 font-medium text-sm rounded-lg
            transition-colors duration-120;
   }
@@ -555,7 +561,7 @@ html[data-animations="off"] *:not(.animate-spin)::after {
      global focus outline. Two focus treatments stacked on one field read as
      a halo. */
   .input-base {
-    @apply w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-sm
+    @apply w-full px-2.5 py-1.5 bg-white border min-h-9 border-gray-200 rounded-lg text-sm
            text-gray-900 placeholder-gray-400 outline-none
            transition-colors duration-120
            focus:border-teal-500
@@ -576,7 +582,7 @@ html[data-animations="off"] *:not(.animate-spin)::after {
   /* ── Sidebar navigation ────────────────────────────────────────────────
      Retuned only. The rail is rebuilt in the shell batch. */
   .nav-item {
-    @apply flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-sm font-medium
+    @apply flex items-center gap-2.5 px-3 min-h-10 rounded-lg text-sm font-medium
            text-sidebar-text transition-colors duration-120 cursor-pointer
            hover:bg-sidebar-hover hover:text-white;
   }

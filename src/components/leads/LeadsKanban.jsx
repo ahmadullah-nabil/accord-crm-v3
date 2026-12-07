@@ -53,7 +53,7 @@ function KanbanColumn({ stage, leads, onCardClick, onDrop }) {
 
   return (
     <div
-      className={`flex-shrink-0 w-[220px] flex flex-col rounded-lg transition-colors duration-120
+      className={`flex-shrink-0 w-[15rem] flex flex-col rounded-lg transition-colors duration-120
         ${dragOver ? 'bg-teal-50/60 ring-2 ring-teal-300 ring-dashed' : 'bg-gray-50'}`}
       onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
       onDragLeave={() => setDragOver(false)}
@@ -69,12 +69,12 @@ function KanbanColumn({ stage, leads, onCardClick, onDrop }) {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${sc.bg}`} />
-            <span className="text-xs font-medium text-gray-700 truncate">{stage}</span>
+            <span className="text-sm font-medium text-gray-700 truncate">{stage}</span>
           </div>
           <span className="tnum text-xs text-gray-400 flex-shrink-0">{leads.length}</span>
         </div>
         {leads.length > 0 && (
-          <p className="text-[10px] text-gray-400 tnum mt-0.5">{fmt(total)}</p>
+          <p className="text-xs text-gray-400 tnum mt-0.5">{fmt(total)}</p>
         )}
       </div>
 
@@ -86,7 +86,7 @@ function KanbanColumn({ stage, leads, onCardClick, onDrop }) {
 
         {leads.length === 0 && (
           <div className="flex-1 flex items-center justify-center min-h-[60px]">
-            <p className="text-[11px] text-gray-300 text-center">Drop here</p>
+            <p className="text-xs text-gray-300 text-center">Drop here</p>
           </div>
         )}
       </div>
@@ -108,26 +108,26 @@ function KanbanCard({ lead, onClick }) {
       {/* step067 — company first, contact underneath. Same swap as the table;
           a card that leads with the person while the table leads with the
           company would make Table and Kanban look like different data. */}
-      <p className="text-xs font-medium text-gray-900 leading-snug truncate
+      <p className="text-sm font-medium text-gray-900 leading-snug truncate
         group-hover:text-teal-700 transition-colors duration-120">
         {lead.company || lead.name}
       </p>
       {lead.company && (
-        <p className="text-[11px] text-gray-400 truncate mt-0.5">{lead.name}</p>
+        <p className="text-xs text-gray-400 truncate mt-0.5">{lead.name}</p>
       )}
 
-      <div className="flex items-center gap-1.5 mt-1.5">
-        <span className={`text-[10px] font-medium px-1 py-0.5 rounded ${pc}`}>
+      <div className="flex items-center flex-wrap gap-x-1.5 gap-y-1 mt-1.5">
+        <span className={`text-xs font-medium px-1 py-0.5 rounded ${pc}`}>
           {lead.priority}
         </span>
         <span className="text-xs font-medium text-gray-800 tnum">{fmt(lead.value)}</span>
         {/* step067 — the recurring half, only when there is one. A card is
             three lines; a permanent "৳0/mo" on every one of them is noise. */}
         {lead.mmc > 0 && (
-          <span className="text-[10px] text-gray-400 tnum">{fmt(lead.mmc)}/mo</span>
+          <span className="text-xs text-gray-400 tnum">{fmt(lead.mmc)}/mo</span>
         )}
         {lead.source && (
-          <span className="text-[10px] text-gray-400 truncate">· {lead.source}</span>
+          <span className="text-xs text-gray-400 truncate">· {lead.source}</span>
         )}
         {lead.assignee && (
           <span className="ml-auto flex-shrink-0" title={lead.assignee}>

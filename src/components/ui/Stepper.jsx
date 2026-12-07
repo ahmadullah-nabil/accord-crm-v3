@@ -57,7 +57,7 @@ export function Stepper({ steps, current, onStepClick, allowForward = false }) {
             >
               <span
                 className="w-[26px] h-[26px] rounded-full flex items-center justify-center
-                           text-[11px] font-semibold transition-all duration-200"
+                           text-xs font-semibold transition-all duration-200"
                 style={{
                   background: done || isCurrent ? 'rgb(var(--c-accent-500))' : 'rgb(var(--c-gray-50))',
                   color:      done || isCurrent ? '#fff' : 'rgb(var(--c-gray-400))',
@@ -69,7 +69,7 @@ export function Stepper({ steps, current, onStepClick, allowForward = false }) {
               </span>
 
               <span
-                className={`text-[11px] leading-tight text-center
+                className={`text-xs leading-tight text-center
                   ${isCurrent ? 'font-medium text-gray-900' : 'text-gray-400'}`}
               >
                 {step.label}
@@ -88,11 +88,11 @@ export function Stepper({ steps, current, onStepClick, allowForward = false }) {
 export function StepHeading({ title, description }) {
   return (
     <div className="mb-3">
-      <h3 className="font-display font-semibold text-gray-900 text-[13px] leading-tight">
+      <h3 className="font-display font-semibold text-gray-900 text-sm leading-tight">
         {title}
       </h3>
       {description && (
-        <p className="text-[11px] text-gray-400 mt-0.5">{description}</p>
+        <p className="text-xs text-gray-400 mt-0.5">{description}</p>
       )}
     </div>
   )

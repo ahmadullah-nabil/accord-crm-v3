@@ -27,7 +27,7 @@ export function LeadStatsChart({ data, isLoading }) {
           <Legend
             iconType="square"
             iconSize={8}
-            wrapperStyle={{ fontSize: 11, color: '#64748b', paddingTop: 12 }}
+            wrapperStyle={{ fontSize: 12, color: '#64748b', paddingTop: 12 }}
           />
         </BarChart>
       </ResponsiveContainer>

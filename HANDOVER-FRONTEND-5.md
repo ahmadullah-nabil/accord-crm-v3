@@ -1,0 +1,444 @@
+# Accord CRM — Handover #5 (steps 057–068, and the verification baseline)
+
+**Written 17 Aug 2026, step 069.** Continues `HANDOVER-FRONTEND-4.md`
+(step050–056). `HANDOVER-FRONTEND-3.md` and `HANDOVER.md` (backend, database,
+Edge Functions, integrations) still apply except where §6 below says otherwise.
+
+**How this was written, and how far to trust it.** Every claim is tagged:
+
+- **[diff]** — read from the commit's actual code diff.
+- **[sql]** — read from the migration file itself.
+- **[subject]** — inferred from the commit subject and `git show --stat` only.
+  The diff body was not read. Treat as a lead, not a fact.
+- **[unrun]** — a statement about the *live* system. **Nothing here was run
+  against Supabase, Vercel or a provider.** The author had no live session.
+  Every "applied" below is therefore *unknown* until
+  `supabase/verification/069_migration_state.sql` has been run.
+
+Companion files created in step 069:
+`supabase/verification/069_migration_state.sql`, `VERIFY-CHECKLIST-069.md`.
+
+If you are an assistant picking this up cold: read this, then **read the code**.
+Every earlier handover contained claims that were wrong when checked.
+
+---
+
+## 1. Where things stand
+
+| Item | State |
+|---|---|
+| Last commit | `3f251a7` step068, 17 Aug 2026 |
+| `git status` at the start of step 069 | clean |
+| Migrations in the repo | 001–031 (see §3). Which are *applied* is **unknown [unrun]** |
+| Frontend redesign | complete since step049 (`HANDOVER-FRONTEND-3.md`); step057–063 are polish and primitives, not new modules |
+| Verification baseline | **never taken.** The five VERIFY checks and the two-tenant runbook test are still unrun |
+| Open since earlier handovers, unchanged | OAuth secrets unrotated; Google OAuth in Testing mode; RLS/permissions batch for Contacts and Tasks; 17 open write policies; `crm_entity_type` casing decision; dashboard 5-vs-6-row grid |
+
+### Verification baseline results — *fill in*
+
+Left blank on purpose. Use the table at the end of `VERIFY-CHECKLIST-069.md`.
+
+| Check | Result | Date | First error verbatim |
+|---|---|---|---|
+| SQL script FAIL count | | | |
+| B1–B5 (five VERIFY checks) | | | |
+| C1 JWT carries `org_id` | | | |
+| 4.1–4.7 | | | |
+| D1–D8 | | | |
+
+---
+
+## 2. What each step did
+
+Dates are commit dates. `Files` lists what `git show --stat` reports.
+
+### step057 — Analytics fits the viewport · `bdaa371` · 14 Aug
+- **Changed [diff, header comments only]:** the eight KPI tiles (≈150 px each,
+  ~330 px of the Overview section) became a 46 px figure strip matching the
+  Dashboard's. Removed per-tile icon chips, hover-scale, `TrendBadge`,
+  "vs previous period" text and the accent bar. The stated reason: every
+  `trend` from `getKpiSummary` is hardcoded `0`, so the badges and bar widths
+  encoded nothing. Chart chrome made flat ("Twenty-style"). "Funnel arithmetic
+  fixes" — **[subject]**, not examined.
+- **Files:** `AnalyticsKpiGrid.jsx`, `AnalyticsPipelineChart.jsx`,
+  `AnalyticsRevenueChart.jsx`, `ChartShared.jsx`, `AnalyticsPage.jsx`.
+- **Migrations:** none.
+- **Undocumented:** handover #4 listed "analytics chart components have not been
+  through the redesign" as open item 14. step057 did that for four of them. The
+  item is now partly stale.
+
+### step058 — Members as tabs, Settings two-pane · `ec5958a` · 14 Aug
+- **Changed [diff, header comment]:** the flat list of seven Settings sections
+  became **two named groups, YOU and WORKSPACE** (`WORKSPACE_IDS = {company,
+  integrations}`; everything else is "You"). The grouping is derived, so a new
+  section appears under "You" instead of vanishing. Settings becomes a
+  full-height two-pane shell. "Members as tabs" **[subject]** — `UsersPage.jsx`
+  rewritten (+334/−…); not read.
+- **Files:** `SettingsSidebar.jsx`, `SettingsPage.jsx`, `UsersPage.jsx`.
+- **Migrations:** none.
+
+### step059 — shared Modal + FormKit, four dialogs migrated · `ddc1505` · 14 Aug
+- **[subject + stat]:** new `ui/Modal.jsx` (142 lines) and `ui/FormKit.jsx` (98
+  lines); `ContactFormModal`, `LeadFormModal`, `OppFormModal`, `TaskFormModal`
+  moved onto them. Net −100 lines across those four.
+- **Migrations:** none.
+
+### step060 — three-step stepper on create dialogs · `38f7da1` · 14 Aug
+- **[subject + stat]:** new `ui/Stepper.jsx` (101 lines); the same four dialogs
+  become three-step (the "Summary" step is the third). `FormKit.jsx` +15,
+  `Modal.jsx` +22.
+- **Migrations:** none.
+
+### step061 — Continue no longer skips Summary · `7657121` · 14 Aug
+- **Changed [diff, comment]:** a real bug. The footer rendered
+  `{isLast ? <button type="submit"> : <button type="button">}`; React reuses one
+  DOM `<button>`, so mid-click the button became `type="submit"` and the browser
+  submitted the form instead of advancing. Second path: Enter in any field
+  submitted from any step. **Fix:** the primary button is *always*
+  `type="submit"`; only its label changes; every submit goes through
+  `onFormSubmit`, which advances unless on the last step.
+- **Rule to keep:** never swap a button's `type` across steps. `UserCreateModal`
+  (step062) carries the same warning.
+- **Files:** the four form modals. **Migrations:** none.
+
+### step062 — `leads.contact_id`, flat timeline forms, logo links home, invite wizard · `21ec124` · 14 Aug
+- **`027_leads_contact_id.sql` [sql]:** adds `leads.contact_id UUID` (nullable,
+  no FK, partial index `leads_contact_id_idx`). Fixes the **Convert contact →
+  lead** button, which wrote a column that never existed
+  (`Could not find the 'contact_id' column of 'leads' in the schema cache`).
+  `leadsService.convertContactToLead` had always written it. **[unrun] whether
+  027 was applied.**
+- **`UserCreateModal.jsx` [diff]:** the invite dialog moved onto
+  `Modal`/`Stepper`/`FormKit`: **Person → Role → Access**, with a separate
+  success screen with one action (Done) and no stepper.
+- **[subject + stat]:** `FollowUpForm`, `MeetingNoteForm`, `NoteForm` flattened;
+  `Sidebar.jsx` logo now links home.
+- **Undocumented:** the migration says "RUN THIS IN THE SUPABASE SQL EDITOR. It
+  does NOT arrive via git push." — the commit alone does not fix Convert.
+
+### step063 — semantic ramps inverted in dark mode · `a0e26b0` · 14 Aug
+- **Changed [diff]:** `tailwind.config.js` now routes `red, amber, emerald,
+  blue, purple, orange` through CSS variables (via `ramp()`), so
+  `bg-red-50 text-red-700` etc. **invert in dark mode like `gray` already did**
+  — 352 usages with no component edits. New `text-onfill` token (`#ffffff`,
+  never remapped) for text on saturated fills: `white` is a *surface* token and
+  was rendering near-black on red buttons in dark mode.
+- **[diff, header comment]** `AppearanceSection` rebuilt: theme tiles now render
+  a miniature of the app in that theme's own colours with **fixed literals** —
+  the one place a hardcoded colour is correct, because `bg-gray-900` is not dark
+  in dark mode (handover #4 invariant 3). System tile is split down the middle.
+- **[subject + stat]** `SettingsShared.jsx` (+240), `index.css` (+199,
+  not read), `AttachmentPanel.jsx` and `PendingInvitations.jsx` one-line edits.
+- **Supersedes handover #3 invariant 5** ("`slate-*` is NOT themed. Use
+  `gray-*`"): that still holds, but the semantic colours are **no longer
+  "fixed"**. #3 said *"Semantic colours (rose/red for errors, emerald for done,
+  amber for warning) stay fixed"* — `red`, `amber`, `emerald`, `blue`,
+  `purple`, `orange` now do remap. `rose` is **not** in that list; check before
+  assuming it flips.
+- **Migrations:** none.
+
+### step064 — complete tenant isolation, harness, runbook · `f4aac8c` · 14 Aug
+Three files, all new. **No frontend.** All **[sql]**; applied-state **[unrun]**.
+- **`028_tenant_isolation_completion.sql`:** 023 isolated nine tables from a
+  hardcoded array; the DB has more. 028:
+  - adds `org_id` to `integration_accounts` and `integration_oauth_states`
+    (backfilled from owner's oldest active membership; **raises** if an
+    `integration_accounts` row has an owner with no membership; deletes orphan
+    OAuth states), `NOT NULL`, `DEFAULT current_org_id()`, indexed;
+  - **widens** the unique index to
+    `(org_id, user_id, provider, provider_account_id)` — the same Gmail
+    connected in two orgs is two rows;
+  - child tables `integration_credentials` and `email_attachments` isolate
+    **through their parent** with RESTRICTIVE EXISTS policies;
+  - replaces the hardcoded array with a scan of `information_schema` — every
+    public table with `org_id` gets `<table>_tenant_isolation` (RESTRICTIVE)
+    **except** `tenant_isolation_excluded()`
+    (`memberships, org_invitations, platform_admins, platform_access_log`);
+  - adds `verify_tenant_isolation()` — returns one row per defect, empty = pass
+    — and **fails the migration** if any remain.
+- **`029_verify_tenant_isolation.sql`:** read-only, eight checks. Creates no
+  objects. Proves the *schema*, not isolation (runs as superuser).
+- **`MULTI-TENANT-RUNBOOK.md`:** hook proof (Part 1) + the two-tenant test
+  (Part 2, checks 4.1–4.7).
+- **Undocumented:** 028 and 030 each **redefine `tenant_isolation_excluded()`**.
+  028's has four entries, 030's five. Re-running 028 after 030 would put
+  `user_org_selection` under the isolation policy and **deadlock org
+  switching**. 030 drops the policy defensively, but the order matters: never
+  re-run 028 after 030.
+
+### step065/066 — org switching, invitation acceptance, Edge Function tenant boundary · `25a77ed` · 16 Aug
+One commit, two step numbers. Largest backend change since 023.
+- **`030_org_switching.sql` [sql]:**
+  - `user_org_selection (user_id PK, org_id, updated_at)`, own-row-only policy.
+    **Must never carry the tenant-isolation policy** (switching *into* B needs a
+    write while your claim still says A).
+  - `resolve_acting_org(user_id)` — selection if still a live membership, else
+    oldest active membership. Now used by **both** the JWT hook and
+    `current_org_id()`'s fallback so they cannot disagree.
+  - `custom_access_token_hook()` **redefined** to read the selection;
+    `current_org_id()` **redefined**.
+  - `set_current_org(uuid)`, `my_organizations()`, `my_pending_invitations()`,
+    `accept_invitation(uuid)`. Accepting adds a membership but **does not switch
+    you** into the org. All four `GRANT … TO authenticated`.
+  - `accept_invitation` returns one generic error for wrong-email / used /
+    expired / nonexistent (no enumeration oracle).
+- **Frontend [diff]:** `hooks/useOrganizations.js` (new);
+  `components/layout/OrgSwitcher.jsx` (new, 137 lines; **renders nothing for a
+  single-org user**; mounted in `Sidebar.jsx` above Search);
+  `components/auth/PendingInviteBanner.jsx` (new; mounted in `AppLayout.jsx`
+  under `<Navbar/>`, renders null when nothing is pending).
+  Switching = `set_current_org` **then** `supabase.auth.refreshSession()`, then
+  `queryClient.clear()` (not invalidate — a cross-tenant flash otherwise).
+  If the refresh fails the user is told to sign out and in.
+- **Edge Functions [diff]:** new `_shared/tenancy.ts` with `activeOrgIds`,
+  `assertOrgAccess`, `callerOrgId` (service-role-safe; calls
+  `resolve_acting_org`, **never** `current_org_id()`). Wired into:
+  `calendar-sync` (`assertOrgAccess` on the meeting's `org_id`),
+  `integration-disconnect` (account's `org_id`), `integration-list` (filters
+  `user_id` **and** `org_id`), `oauth-start` (stamps `org_id` on the state row),
+  `oauth-callback` (reads it back; **upsert `onConflict` changed to
+  `org_id,user_id,provider,provider_account_id`**), and `send-email/attachments.ts`
+  (private `assertOwnership()` deleted, replaced by `assertOrgAccess`).
+  Cross-tenant refusals return **404 "no longer exists"**, never 403.
+- **⚠ Deployment dependency [unrun]:** a git push **does not** deploy these six
+  functions. And `oauth-callback` **requires 028's widened unique index**: new
+  function + old index = every reconnect fails with *"no unique or exclusion
+  constraint matching the ON CONFLICT specification"*. Deploy functions only
+  after 028 and 030.
+- **`send-email/index.ts` itself was not changed.** It never calls
+  `callerOrgId`; its org comes from the `fill_org_id` trigger (022a), which
+  resolves "oldest active membership" for the service role — **not** the
+  user's *selected* org. See §5 open question 1.
+
+### step067 — lead modules + OTC/MMC pricing · `4a8ebc4` · 16 Aug
+- **`031_leads_modules.sql` [sql]:** `leads.modules TEXT[] NOT NULL DEFAULT '{}'`
+  (GIN index `leads_modules_gin_idx`), `leads.otc NUMERIC NOT NULL DEFAULT 0`
+  (one-time cost), `leads.mmc NUMERIC NOT NULL DEFAULT 0` (monthly **rate**,
+  annualise at point of use). `leads.value` deliberately untouched — it feeds
+  `getKpiSummary`, the funnel, the pipeline strip, Kanban totals. **[unrun]
+  whether 031 was applied; until it is, saving a lead from the new form fails.**
+- **[diff]:** new `lib/modules.js` (the 15 canonical module names + helpers;
+  free text allowed, so no DB CHECK); `leadsService.js` `toApp()`/`toDb()` carry
+  `modules`, `otc`, `mmc`; `exportService.js` gains a per-field `format()` and
+  three new CSV columns (OTC, MMC (monthly), Modules joined with `;`);
+  `LeadRecordPage.jsx` — **company is now the record title, contact name the
+  subtitle** (falls back to name when no company).
+- **[subject + stat]:** `LeadFormModal` (+111), `LeadRecordContent` (+48),
+  `LeadsTable` (+49), `LeadsKanban`, `LeadDetailPanel` — modules/pricing UI and
+  company-as-label. Not read.
+- **⚠ Undocumented, and almost certainly accidental:** this commit
+  **re-created three files step050 had deleted** — `components/layout/GlobalSearch.jsx`,
+  `components/contacts/ContactDetailPane_backup.jsx`,
+  `hooks/useMeetings_backup.js` (`git show --summary 4a8ebc4` shows
+  `create mode` for all three). They are **byte-identical** to their pre-step050
+  versions and **imported by nothing** (`useGlobalSearch.js` *is* live — it is
+  used by `CommandMenu.jsx`; only `GlobalSearch.jsx` is dead). Most likely cause:
+  a zip built from an older working tree. See §6.
+
+### step068 — auth revamp · `3f251a7` · 17 Aug
+- **Changed [diff]:** `authStore.js` gets **`isBootstrapping`** (starts `true`,
+  cleared only by `initialize()`) separate from `isLoading` (form actions).
+  `GuestRoute` and the new `ProtectedRoute` guard read `isBootstrapping`. This
+  fixes "reset email sent, then the form comes back": `GuestRoute` was swapping
+  its subtree for a spinner whenever *any* auth action set `isLoading`,
+  unmounting the page mid-request so `submitted` was set on a dead component
+  (signup's "check your email" had it too). `ProtectedRoute` previously never
+  waited for the session restore at all and only *looked* fine because
+  `GuestRoute` bounced the user back.
+  **Rule:** nothing but `initialize()` may write `isBootstrapping`.
+- `SignupPage` loses its card/icons, gains one line: *"Use the address your
+  workspace invited — signing up with a different one will not join you to the
+  team."*
+- **[subject + stat]:** `AuthShared`, `AuthLayout` (+105), `LoginPage`,
+  `ForgotPasswordPage` restyled. Not read.
+- **Undocumented tension [diff, unchanged context line]:** `SignupPage` still
+  says *"Get started with Accord CRM — no credit card required."* and still
+  asks for an optional **Company name**, while the product is invite-only
+  (`024_org_onboarding.sql`: no invitation ⇒ an account with no organisation).
+  The new helper line half-addresses it. The Company-name field is not wired to
+  any organisation.
+- **Migrations:** none.
+
+---
+
+## 3. Migrations — what exists, in order
+
+| File | Purpose | Introduced by |
+|---|---|---|
+| `022_multi_tenant_foundation.sql` | organizations, memberships, platform_*, helpers, hook, `org_id` on 9 tables | pre-step057 (`HANDOVER.md`) |
+| `022a_service_role_org_fix.sql` | `fill_org_id` trigger on `email_messages`, `meetings`, `activities` | pre-step057 |
+| `023_tenant_isolation.sql` | RESTRICTIVE policies on 9 tables + `company_settings` + `profiles` | pre-step057 |
+| `023a_fix_profiles_recursion.sql` | `shares_org_with()`; fixes profile-UPDATE recursion | pre-step057 |
+| `024_org_onboarding.sql` | `org_invitations`, signup trigger, `provision_organization`, `my_membership_status` | pre-step057 |
+| `024a_invitation_org_default.sql` | `org_invitations.org_id DEFAULT current_org_id()` | pre-step057 |
+| `025_polymorphic_links.sql` | link indexes, UUID-shape CHECKs (`NOT VALID`), `crm_entity_type` domain (unattached) | pre-step057 |
+| `026_attachments.sql` | private `attachments` bucket, metadata table, org-prefixed Storage RLS, `email_attachments` | pre-step057 |
+| **`027_leads_contact_id.sql`** | `leads.contact_id` | **step062** |
+| **`028_tenant_isolation_completion.sql`** | integration tables org-scoped; derived isolation set; `verify_tenant_isolation()` | **step064** |
+| **`029_verify_tenant_isolation.sql`** | read-only harness | **step064** |
+| **`030_org_switching.sql`** | selection table, `resolve_acting_org`, switch/accept RPCs | **step065/066** |
+| **`031_leads_modules.sql`** | `leads.modules / otc / mmc` | **step067** |
+
+`supabase/verification/069_migration_state.sql` checks tables, columns,
+functions, triggers, policies, indexes, constraints, the Storage bucket and
+policies for 022–031. **No migration from 022–031 creates a publication entry.**
+The only one in the install is `notifications` in `supabase_realtime` (016).
+
+Run order dependencies worth knowing: 023a immediately after 023; 024a after
+024; 028 before 030 (030 calls `verify_tenant_isolation()` and redefines
+`tenant_isolation_excluded()`); **never re-run 028 after 030**.
+
+---
+
+## 4. Undocumented behaviour, collected
+
+1. **step067 resurrected three deleted dead files** (§2).
+2. **028/030 both own `tenant_isolation_excluded()`** — order-sensitive (§2).
+3. **`oauth-callback` ↔ 028 coupling** — function and index must ship together (§2).
+4. **`send-email` was not given `callerOrgId`** (§5 Q1).
+5. **`SignupPage` still markets self-serve signup** in an invite-only product (§2).
+6. **step063 changed the colour rules** in handover #3/#4 (§2).
+7. **Several create dialogs now depend on one footer trap** — step061's
+   always-`type="submit"` rule is documented only in code comments
+   (the four form modals and `UserCreateModal`).
+8. **`OrgSwitcher` and `PendingInviteBanner` are invisible by design** for
+   single-org users; "I can't see the switcher" is expected until a second
+   membership exists.
+9. **Unnumbered work before step033** (e.g. `e99ae5a` "Attachments phase 1b: send
+   path across Gmail, Graph and Zoho", `49f3df1` "Files on contacts,
+   opportunities, tasks and meetings", `28fb499` 026) shipped on 13 Aug.
+   `HANDOVER.md`'s roadmap still lists **R14 Attachments** under "Then" — it is
+   built (live behaviour **[unrun]**; see `VERIFY-CHECKLIST-069.md` B5).
+
+---
+
+## 5. Open questions this exposed (decisions, not fixes)
+
+1. **Which org does `send-email` file a message under for a user in two orgs?**
+   `fill_org_id` (022a) falls back to `org_id_for_user()` = *oldest* active
+   membership, not `resolve_acting_org()`. A multi-org user who has switched to
+   org B and sends mail may get the `email_messages` row stamped with org A.
+   The sending *account* is correct (integrations are per-org since 028 and
+   `integration-list` filters by org) but the log row's org may not be.
+   **Partly verified:** `grep org_id` over `send-email/index.ts` and
+   `compose.ts` finds nothing, so the function never names an org and the
+   trigger decides. Whether the *selected* org is ever honoured on that path was
+   not tested. Single-org users are unaffected, which is everyone today.
+2. `accept_invitation_on_signup()` (024) still takes the newest pending
+   invitation only; 030's `accept_invitation()` covers invitations that arrive
+   *after* signup. Two orgs inviting the same address *before* signup: only the
+   newest is auto-accepted; the other appears in the banner. Probably acceptable
+   — worth a conscious yes.
+3. **Handover #4's frontend list is still open**: inline field editing; filter
+   state in URL; Leads on React Query; `localISODate` duplicates; dead dashboard
+   components (still unimported — `LeadOverview`, `KpiCard`, `RevenueChart`,
+   `PipelineFunnel`, `ActivityTimeline`, `TopPerformers`, `LeadsChart`,
+   `MyWorkspace`, `QuickActions`; **not re-verified in step 069**).
+
+---
+
+## 6. Where the older documents are now wrong
+
+| Document | Says | Actually |
+|---|---|---|
+| `MULTI-TENANT-RUNBOOK.md` §"What this still does not cover" | **Org switcher** — "nothing in `src/stores` or `src/hooks` reads `my_membership_status().org_count`, so a user holding two memberships has no way to choose" | **Stale.** step065/066 built `OrgSwitcher.jsx`, `useOrganizations.js`, `030_org_switching.sql`. (It reads `my_organizations()`, not `org_count`, so the literal sentence may still be true — the *conclusion* is not.) |
+| same | **`accept_invitation_on_signup()` takes the newest only … needs an accept flow for invitations that arrive after an account exists** | **Stale.** `accept_invitation()` + `PendingInviteBanner` (step066). The signup-time trigger itself is unchanged. |
+| same | **Edge Functions — "The only tenant boundary in that layer is `assertOwnership()` in `send-email/attachments.ts`"** | **Stale.** `assertOwnership()` was **deleted** in step065; the boundary is now `_shared/tenancy.ts` (`assertOrgAccess`, `callerOrgId`) used by six functions. `029_verify_tenant_isolation.sql` check 8 prints the same stale sentence. |
+| same, 4.7 | integrations isolation | Now enforced in two places: RLS (028) **and** `integration-list` (`org_id` filter). Both need to be live. |
+| `HANDOVER-FRONTEND-4.md` table | **step056 "pending"** | **Stale.** Commit `e161393` ("step056 … handover #4") exists, and that commit *contains* `HANDOVER-FRONTEND-4.md`. The status line was written before the commit. Whether Vercel deployed it **[unrun]** is the only open part. |
+| `HANDOVER-FRONTEND-4.md` table | step050 "delete three dead files" | The deletion happened (`92a152a`: `ContactDetailPane_backup.jsx`, `GlobalSearch.jsx`, `useMeetings_backup.js`, −729 lines). **step067 re-added all three, byte-identical.** `HANDOVER-FRONTEND-3.md` items 9–10 ("safe to delete") are therefore **true again**. |
+| `HANDOVER-FRONTEND-4.md` item 14 | analytics chart components "have not been through the redesign" | **Partly stale** — step057 restyled the KPI grid, pipeline chart, revenue chart and `ChartShared`. |
+| `HANDOVER-FRONTEND-3.md` invariant 5 | semantic colours "stay fixed" | **Stale** after step063 (§2). |
+| `HANDOVER.md` roadmap | R14 Attachments / R15–R16 "Then"; "No org switcher"; "No platform-support functions" | R14 built (§4 item 9). Switcher built (step066). Platform-support functions still **not** built (`platform_admins` referenced by nothing). |
+| `HANDOVER.md` §DB state | "022a and 023 — NOT confirmed run" | Still unconfirmed in any document. 023a, 024, 024a, 025, 026, 028, 030 depend on them; the SQL script is the first thing that can settle it. |
+| `HANDOVER.md`, `HANDOVER-FRONTEND-3.md` | local path `…\Downloads\accord-crm-complete\accord-crm-main` | This checkout is `c:\dev\accord-crm-v3`. |
+| `HANDOVER-FRONTEND-3.md` header | references `HANDOVER-FRONTEND.md` and `HANDOVER-FRONTEND-2.md` | **Neither file is in the repository.** (`git ls-files` finds only `HANDOVER.md`, `-3`, `-4`, and the runbook.) Their content is lost to anyone without the original chat. |
+| `SUPABASE_MIGRATION.md` | pre-RBAC schema, `TEXT` ids, `FOR ALL USING (auth.role()='authenticated')`, no `org_id`, `VITE_USE_REAL_BACKEND` | Not a valid install guide. The authoritative install is `supabase/clean-install/`. |
+| `PHASE1_SEND_EMAIL.md` | "built, not yet run against a live provider" | Still true as far as any document says. |
+| `HANDOVER.md` / `PHASE1_SEND_EMAIL.md` | "send path from step 14 phase 1b" in "Phase 1b is unblocked" | Built (commit `e99ae5a`); the doc was not updated. |
+
+---
+
+## 7. What to do first (in this order)
+
+1. Run `supabase/verification/069_migration_state.sql`. Paste the FAIL rows back.
+2. Apply whatever it says is missing, **in order**, never re-running 028 after 030.
+3. Deploy the six Edge Functions if their *Last updated* date predates 16 Aug.
+4. Work through `VERIFY-CHECKLIST-069.md` A → B → C → D.
+5. Fill in §1's results table. Only then start the RLS/permissions batch for
+   Contacts and Tasks — a failure after it must be attributable.
+
+---
+
+## 8. Working method — unchanged
+
+Everything in handovers #2–#4 still applies: flat filenames plus a name→path
+map; paste-ready PowerShell; `git log origin/main`, **not** `git log`; **pushed
+is not deployed** (now also true of SQL migrations and Edge Functions — the
+migration headers say so, and §2/step065 shows the cost). The recurring lesson
+holds: *"the page loads", "the feature works", "the migration ran" and "the
+function is deployed" are four different claims.* Test a **write**, not just a
+read.
+
+---
+
+## 9. step070 — text size, sidebar and visual scale (UI only)
+
+Status: **built (`npm run build` passes), not committed, not looked at in a browser.** No Supabase, auth, permissions or business logic touched. Manual screen checklist: `VERIFY-CHECKLIST-070-TEXT-SIZE.md`.
+
+### What changed
+
+| Area | Change | Where |
+|---|---|---|
+| Root size | 15px → **16px**. Display size: Compact 14 / Default 16 / Large 18 px. Stored values still `small` / `medium` / `large`, so saved preferences keep working. Label "Font size" → "Display size". | `src/index.css`, `AppearanceSection.jsx` |
+| Type scale | `fontSize` overridden in Tailwind. Floor is `text-xs` = 12px; `text-sm` = 14px is body. Named aliases added: `caption`, `small`, `body`, `label`, `h4`–`h1`, `stat`. | `tailwind.config.js` |
+| Arbitrary sizes | 233 `text-[Npx]` replaced: 9/10/11px → `text-xs`; 13px → `text-sm`; 15px → `text-base`; 22px → `text-2xl`; 26px → `text-3xl`. Inline chart `fontSize: 11` → 12. Zero `text-[…px]` left. | ~57 files |
+| Controls | 36px minimum (`min-h-9`) on `.btn-*`, `.input-base`, FacetChips, ViewHeader buttons/selects, calendar filter chips, Today/prev/next, Agenda footer buttons. | `index.css`, those components |
+| Table rows | Cell padding: compact 0.375rem, comfortable 0.5625rem, spacious 0.9375rem (was .3125/.5/.875); horizontal also +0.125rem. Comfortable row ≈ 38px. | `index.css` |
+| Contrast | gray-400/500/600 retuned in light and dark (table below). | `index.css` |
+| Sidebar | One token pair `--sidebar-w` / `--sidebar-w-collapsed`, exposed as `w-sidebar` / `w-sidebar-collapsed`. Consumer: `Sidebar.jsx` only (AppLayout has no content offset). Items 40px tall, `px-3` on header, org switcher, search, nav, footer. | `index.css`, `tailwind.config.js`, `Sidebar.jsx`, `OrgSwitcher.jsx` |
+| Settings | Secondary column `w-44` → `w-52` (176 → 208px at 16px root). It was already narrower than the 200–220 target. | `SettingsPage.jsx` |
+| By hand | ActivityCalendar (nav buttons, today circle, cell floor, Agenda rail width 276px → 19rem), Kanban columns (220px → 15rem, meta row wraps), calendar filter chips, command-menu `kbd`, ViewHeader search width, dashboard stat tiles (`text-h1`, 24px). | see commit diff |
+
+### Before / after
+
+| | Before | After |
+|---|---|---|
+| Root font size (Default) | 15px | 16px |
+| Compact / Large | 13 / 17px | 14 / 18px |
+| `text-xs` | 11.25px | 12px |
+| `text-sm` | 13.1px | 14px |
+| `text-base` | 15px | 16px |
+| Smallest text anywhere | 9px (2 uses), 10px (101), 11px (108) | 12px |
+| Dashboard stat number | `text-base` ≈ 15px | 24px |
+| Sidebar expanded | 228px (`w-[228px]`) | 240px (`15rem`) |
+| Sidebar collapsed | 52px | 64px (`4rem`) |
+| Nav item height | ≈ 31px | 40px |
+| Button / input / chip height | ≈ 30–32px | ≥ 36px |
+| Settings secondary column | 165px at 15px root | 208px at 16px root |
+| Agenda rail | 276px | 304px |
+| Kanban column | 220px | 240px |
+
+### Contrast (WCAG ratios, computed, not eyeballed)
+
+| Token | Theme | Value | On card/white | On page (gray-50) | On gray-100 (sidebar, chips) |
+|---|---|---|---|---|---|
+| gray-400 | light | 163 → 108 | 2.53 → **5.27** | 2.42 → **5.04** | 2.30 → **4.78** |
+| gray-500 | light | 115 → 92 | 4.75 → **6.71** | 4.55 → **6.42** | 4.32 → **6.09** |
+| gray-600 | light | 87 → 80 | 7.2 → 8.09 | 6.9 → 7.75 | 6.6 → 7.35 |
+| gray-400 | dark | 122 → 150 | 3.79 → **5.49** | 4.46 → **6.45** | 3.21 → **4.64** |
+| gray-500 | dark | 150 → 166 | 5.50 → **6.67** | 6.47 → **7.84** | 4.65 → **5.65** |
+| gray-600 | dark | 176 → 182 | 7.5 → 8.01 | 8.8 → 9.41 | 6.35 → 6.78 |
+
+Computed with the WCAG relative-luminance formula using the real channel values from src/index.css (each token's blue channel is 3 lower than red/green). Surfaces: light card 255, page 250, gray-100 244; dark card 32, page 15, gray-100 45. The darkest dark surface, gray-200 (64), was not a text background and is not covered: gray-400 on it is ≈ 3.5:1. Re-measure after any palette edit.
+
+Side effect to know about: light gray-400 is also used for disabled text, icons and `bg-gray-400` scrollbar thumbs. Those got darker. Disabled text is exempt from AA, but hierarchy between 400 and 500 is now narrower (5.04 vs 6.42 on the page background).
+
+### Could not be fixed centrally
+
+- **Chart text** (Recharts) uses hard-coded colours (`#94a3b8` ticks, `#64748b` legends) in LeadsChart, RevenueChart, ChartShared and the analytics charts. `#94a3b8` is ≈ 2.6:1 on white and does not follow the theme. Left alone: changing chart colours is a separate decision.
+- **`MyWorkspace`, `LeadOverview`, `QuickActions`** are unimported (dashboard comment, DashboardPage.jsx:11). They got the mechanical size change only.
+- **Inline-styled and `text-gray-300` text** (empty-state "—", past-month day numbers) is below 4.5:1 by design (decorative/disabled). Not changed.
+- **Dashboard vertical budget at short windows.** Not measured. To protect the calendar's weeks, *Recent deals* is hidden when the viewport is under 760px tall (`[@media(max-height:760px)]:hidden`) and capped at 10.5rem otherwise. If you would rather keep Recent deals on a 1366×768 laptop, remove that variant and check the calendar for a scrollbar.
+- **Sidebar "dead space"** was judged from source, not seen. Width was 228px against ≤ 13-character labels; now 240px with full-width items. If it still looks wide, lower `--sidebar-w` in one place.
+- **Dense spots I did not verify** (timeline rows, badges, calendar chips, composer): sizes grew 9–11 → 12px, so wrapping is possible. They are on the checklist.

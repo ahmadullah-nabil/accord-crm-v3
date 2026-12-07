@@ -47,7 +47,7 @@ function RepRow({ rep, rank }) {
               style={{ width: `${rep.quota}%`, background: quotaColor }}
             />
           </div>
-          <span className="text-[10px] font-medium" style={{ color: quotaColor }}>
+          <span className="text-xs font-medium" style={{ color: quotaColor }}>
             {rep.quota}% quota
           </span>
         </div>
@@ -57,15 +57,15 @@ function RepRow({ rep, rank }) {
       <div className="flex items-center gap-4 flex-shrink-0 text-right">
         <div>
           <p className="text-xs font-bold text-gray-900">{rep.deals}</p>
-          <p className="text-[10px] text-gray-400">deals</p>
+          <p className="text-xs text-gray-400">deals</p>
         </div>
         <div>
           <p className="text-xs font-bold text-gray-900">{fmtCurrency(rep.revenue)}</p>
-          <p className="text-[10px] text-gray-400">revenue</p>
+          <p className="text-xs text-gray-400">revenue</p>
         </div>
         <div>
           <p className="text-xs font-bold text-gray-900">{rep.meetings}</p>
-          <p className="text-[10px] text-gray-400">meetings</p>
+          <p className="text-xs text-gray-400">meetings</p>
         </div>
       </div>
     </div>

@@ -44,14 +44,14 @@ export function ForgotPasswordPage() {
         <div className="w-10 h-10 rounded-lg border border-gray-200 flex items-center justify-center mb-4">
           <CheckCircle size={18} className="text-emerald-600" />
         </div>
-        <h1 className="font-display font-semibold text-gray-900 text-[22px] leading-tight tracking-tight">
+        <h1 className="font-display font-semibold text-gray-900 text-2xl leading-tight tracking-tight">
           Check your inbox
         </h1>
-        <p className="text-[13px] text-gray-500 mt-1.5 leading-relaxed">
+        <p className="text-sm text-gray-500 mt-1.5 leading-relaxed">
           If an account exists for <span className="text-gray-900 font-medium">{email}</span>,
           a password reset link is on its way. It expires in one hour.
         </p>
-        <p className="text-[11px] text-gray-400 mt-3 leading-relaxed">
+        <p className="text-xs text-gray-400 mt-3 leading-relaxed">
           Nothing after a few minutes? Check spam, and confirm the address is
           the one your workspace was set up with.
         </p>
@@ -78,10 +78,10 @@ export function ForgotPasswordPage() {
     <div>
       {/* Heading */}
       <div className="mb-6">
-        <h1 className="font-display font-semibold text-gray-900 text-[22px] leading-tight tracking-tight">
+        <h1 className="font-display font-semibold text-gray-900 text-2xl leading-tight tracking-tight">
           Reset your password
         </h1>
-        <p className="text-[13px] text-gray-500 mt-1.5">
+        <p className="text-sm text-gray-500 mt-1.5">
           Enter your work email and we&apos;ll send you a reset link.
         </p>
       </div>
@@ -114,7 +114,7 @@ export function ForgotPasswordPage() {
       <div className="mt-6">
         <Link
           to="/login"
-          className="inline-flex items-center gap-1.5 text-[13px] text-gray-500 hover:text-gray-900 font-medium"
+          className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-900 font-medium"
         >
           <ArrowLeft size={14} />
           Back to sign in

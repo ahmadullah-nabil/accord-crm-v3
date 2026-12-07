@@ -97,7 +97,7 @@ export function UserEditModal({ user, allUsers, onClose }) {
                 <option key={r} value={r}>{r}</option>
               ))}
             </select>
-            <p className="text-[11px] text-gray-400 mt-1">
+            <p className="text-xs text-gray-400 mt-1">
               Changing role immediately affects visibility and RBAC permissions.
             </p>
           </div>
@@ -140,7 +140,7 @@ export function UserEditModal({ user, allUsers, onClose }) {
 
           {/* Read-only info */}
           <div className="bg-gray-50 rounded-xl p-3 space-y-2">
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-2">
+            <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-2">
               Account info
             </p>
             <InfoRow label="User ID"  value={user.id.slice(0, 8) + '…'} />

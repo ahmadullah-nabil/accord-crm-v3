@@ -77,8 +77,8 @@ function ThemePreview({ value }) {
 }
 
 const FONT_SIZES = [
-  { value: 'small',  label: 'Small' },
-  { value: 'medium', label: 'Medium' },
+  { value: 'small',  label: 'Compact' },
+  { value: 'medium', label: 'Default' },
   { value: 'large',  label: 'Large' },
 ]
 
@@ -184,7 +184,7 @@ export function AppearanceSection() {
               style={{ background: ac.hex }}
             />
           ))}
-          <span className="text-[11px] text-gray-400 ml-1">
+          <span className="text-xs text-gray-400 ml-1">
             {ACCENT_COLORS.find((a) => a.value === form.accentColor)?.label}
           </span>
         </div>
@@ -193,11 +193,11 @@ export function AppearanceSection() {
       <SettingsBlock title="Layout" description="Information density and text size.">
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-4 flex-wrap">
-            <span className="text-[13px] text-gray-900">Font size</span>
+            <span className="text-sm text-gray-900">Display size</span>
             <PillRow options={FONT_SIZES} value={form.fontSize} onChange={(v) => set('fontSize', v)} />
           </div>
           <div className="flex items-center justify-between gap-4 flex-wrap">
-            <span className="text-[13px] text-gray-900">Table density</span>
+            <span className="text-sm text-gray-900">Table density</span>
             <PillRow options={DENSITIES} value={form.density} onChange={(v) => set('density', v)} />
           </div>
         </div>

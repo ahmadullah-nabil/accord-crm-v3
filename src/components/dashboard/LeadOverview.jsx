@@ -110,7 +110,7 @@ export function LeadOverview({ owner = 'all', onSetOwner = () => {} }) {
           </div>
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-gray-900 leading-tight">Lead pipeline</h2>
-            <p className="text-[11px] text-gray-500 truncate">
+            <p className="text-xs text-gray-500 truncate">
               {owner === 'all' ? 'Everyone' : owner} · click a stage to open it in Leads
             </p>
           </div>
@@ -158,7 +158,7 @@ export function LeadOverview({ owner = 'all', onSetOwner = () => {} }) {
                              hover:bg-gray-50 flex items-center justify-between gap-2"
                 >
                   <span className="truncate">{owner}</span>
-                  <span className="text-[10px] text-gray-400 shrink-0">unknown user</span>
+                  <span className="text-xs text-gray-400 shrink-0">unknown user</span>
                 </button>
               )}
 
@@ -173,13 +173,13 @@ export function LeadOverview({ owner = 'all', onSetOwner = () => {} }) {
                 >
                   <span className="truncate">{o.name}</span>
                   {o.note && (
-                    <span className="text-[10px] text-gray-400 shrink-0">{o.note}</span>
+                    <span className="text-xs text-gray-400 shrink-0">{o.note}</span>
                   )}
                 </button>
               ))}
 
               {visibleOptions.length === 0 && (
-                <p className="px-3 py-2 text-[11px] text-gray-400">No match.</p>
+                <p className="px-3 py-2 text-xs text-gray-400">No match.</p>
               )}
             </div>
           </FilterPopover>
@@ -239,7 +239,7 @@ export function LeadOverview({ owner = 'all', onSetOwner = () => {} }) {
               >
                 <span className="flex items-center gap-1.5 mb-1">
                   <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} />
-                  <span className="text-[11px] text-gray-500 truncate">{stage}</span>
+                  <span className="text-xs text-gray-500 truncate">{stage}</span>
                 </span>
                 <span className={`block text-lg font-bold tabular-nums leading-none
                                   ${count === 0 ? 'text-gray-300' : 'text-gray-900'}`}>
@@ -263,7 +263,7 @@ export function LeadOverview({ owner = 'all', onSetOwner = () => {} }) {
             >
               <span className="flex items-center gap-1.5 mb-1">
                 <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-gray-400" />
-                <span className="text-[11px] text-gray-500 truncate">Other</span>
+                <span className="text-xs text-gray-500 truncate">Other</span>
               </span>
               <span className="block text-lg font-bold tabular-nums leading-none text-gray-500">
                 {other}
@@ -277,7 +277,7 @@ export function LeadOverview({ owner = 'all', onSetOwner = () => {} }) {
           fix is different: one needs leads created, the other needs the filter
           cleared. Same reasoning as the calendar's two empty states. */}
       {!isLoading && !isError && total === 0 && (
-        <p className="text-[11px] text-gray-400 mt-2.5">
+        <p className="text-xs text-gray-400 mt-2.5">
           {owner === 'all'
             ? 'No leads yet.'
             : (

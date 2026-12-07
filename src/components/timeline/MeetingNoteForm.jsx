@@ -3,7 +3,7 @@
 // step062. Blue tinted panel → flat white, matching NoteForm and FollowUpForm.
 // See NoteForm's header for why the three colours went.
 //
-// The three field labels were `text-[10px] font-semibold text-blue-600`, a
+// The three field labels were `text-xs font-semibold text-blue-600`, a
 // fourth label style in an app that already has `label-base`. They use it now,
 // so the required marker on Summary looks like every other required marker.
 //
@@ -30,7 +30,7 @@ export function MeetingNoteForm({ meetingId, meetingTitle, onClose }) {
   return (
     <div className="mb-3 bg-white border border-gray-200 rounded-lg p-3">
       <div className="flex items-center justify-between mb-2.5">
-        <span className="text-[10px] uppercase tracking-wide text-gray-400">Meeting notes</span>
+        <span className="text-xs uppercase tracking-wide text-gray-400">Meeting notes</span>
         <button
           onClick={onClose}
           aria-label="Close"
@@ -79,7 +79,7 @@ export function MeetingNoteForm({ meetingId, meetingTitle, onClose }) {
       </div>
 
       {mutation.isError && (
-        <p className="text-[11px] text-red-500 mt-2">
+        <p className="text-xs text-red-500 mt-2">
           {mutation.error?.message || 'Could not save the meeting notes.'}
         </p>
       )}

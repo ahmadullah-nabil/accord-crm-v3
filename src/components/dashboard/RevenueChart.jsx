@@ -118,12 +118,12 @@ export function RevenueChart({ data = [], isLoading = false }) {
 
             <XAxis
               dataKey="month"
-              tick={{ fontSize: 11, fill: '#94a3b8', fontFamily: 'DM Sans, sans-serif' }}
+              tick={{ fontSize: 12, fill: '#94a3b8', fontFamily: 'DM Sans, sans-serif' }}
               axisLine={false} tickLine={false} dy={8}
             />
             <YAxis
               tickFormatter={formatCurrency}
-              tick={{ fontSize: 11, fill: '#94a3b8', fontFamily: 'DM Sans, sans-serif' }}
+              tick={{ fontSize: 12, fill: '#94a3b8', fontFamily: 'DM Sans, sans-serif' }}
               axisLine={false} tickLine={false} width={52}
             />
 

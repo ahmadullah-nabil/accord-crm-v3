@@ -175,7 +175,7 @@ export function AttendeePicker({ attendees = [], onChange, disabled = false }) {
                   <span className="block text-xs text-gray-500 truncate">{a.email}</span>
                 )}
               </span>
-              <span className="text-[11px] uppercase tracking-wide text-gray-400 shrink-0">
+              <span className="text-xs uppercase tracking-wide text-gray-400 shrink-0">
                 {SOURCE_LABEL[a.source] ?? 'Typed'}
               </span>
               <button
