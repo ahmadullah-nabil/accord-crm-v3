@@ -29,6 +29,7 @@
 // policies do their job.
 
 import { supabase } from '../lib/supabaseClient.js'
+import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
 
 /** Max rows fetched per entity. Keeps the dropdown fast and the payload small. */
 export const SEARCH_LIMIT = 5
@@ -74,7 +75,7 @@ const ENTITIES = [
       type:      'lead',
       title:     r.name || 'Untitled lead',
       subtitle:  [r.company, r.email].filter(Boolean).join(' · '),
-      meta:      r.stage || '',
+      meta:      LEADS_STAGE_ENABLED ? (r.stage || '') : '',   // step076: no stage labels while stages are off
     }),
   },
   {

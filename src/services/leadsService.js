@@ -58,6 +58,9 @@ function toApp(row) {
     recurringType: row.recurring_type === 'amc' ? 'amc' : 'mmc',
     scopeOfCustomization: row.scope_of_customization ?? '',
     sourceOther:  row.source_other  ?? '',
+    designation:  row.designation   ?? '',   // step076
+    // step078: whole number or null (null = not entered, NOT 0).
+    headcount:    row.headcount === null || row.headcount === undefined ? null : Number(row.headcount),
     createdAt:    row.created_at    ?? '',
     lastActivity: row.last_activity ?? '',
     // Ownership fields (nullable — not present on rows created before the patch)
@@ -65,6 +68,14 @@ function toApp(row) {
     ownerId:      row.owner_id      ?? null,
     contactId:    row.contact_id    ?? null,   // UUID of originating contact (if converted)
   }
+}
+
+/** step078: '' / null / unparseable / negative → null, else a whole number. */
+export function toHeadcount(v) {
+  if (v === null || v === undefined) return null
+  const s = String(v).replace(/[,\s]/g, '')
+  if (!/^\d+$/.test(s)) return null
+  return parseInt(s, 10)
 }
 
 /** App lead payload → Supabase column names (snake_case) */
@@ -93,6 +104,11 @@ function toDb(payload) {
   if (payload.recurringType !== undefined) row.recurring_type = payload.recurringType === 'amc' ? 'amc' : 'mmc'
   if (payload.scopeOfCustomization !== undefined) {
     row.scope_of_customization = String(payload.scopeOfCustomization ?? '').trim() || null
+  }
+  // step078: blank → NULL; otherwise a whole number >= 0 (the column CHECKs it).
+  if (payload.headcount !== undefined) row.headcount = toHeadcount(payload.headcount)
+  if (payload.designation !== undefined) {
+    row.designation = String(payload.designation ?? '').trim() || null
   }
   if (payload.sourceOther !== undefined) {
     row.source_other = String(payload.sourceOther ?? '').trim() || null
@@ -267,6 +283,7 @@ export async function convertContactToLead(contact, user) {
       company:       contact.company  ?? '',
       email:         (contact.email || '').trim() || null,   // step072: optional, null not ''
       phone:         contact.phone    ?? '',
+      designation:   (contact.designation || '').trim() || null,   // step076: carried across
       stage:         'New',
       priority:      'Medium',
       source:        '',

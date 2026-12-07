@@ -30,19 +30,13 @@
 
 import React, { useEffect, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { Target, Mail, TrendingUp, Pencil, Trash2, RefreshCw } from 'lucide-react'
+import { Target, RefreshCw } from 'lucide-react'
 
 import { useLeadsStore }         from '../stores/leadsStore.js'
 import { useOpportunitiesStore } from '../stores/opportunitiesStore.js'
 import { useLeadPermissions }    from '../hooks/usePermissions.js'
-import { useAssignableMembers }  from '../hooks/useTeam.js'
-import { Avatar }                from '../components/ui/Avatar.jsx'
-import { RecordShell }           from '../components/ui/RecordShell.jsx'
-import { ConvertToClientButton } from '../components/clients/ConvertToClientButton.jsx'
 import { EmailComposer }         from '../components/email/EmailComposer.jsx'
-import {
-  LeadFields, LeadBadges, useLeadTabs,
-} from '../components/leads/LeadRecordContent.jsx'
+import { LeadWorkspace, useRecordKeys } from '../components/leads/LeadWorkspace.jsx'
 
 // Modals live here too, because they are opened from the tabs on this page and a
 // modal whose page never mounted it simply does not appear.
@@ -68,10 +62,6 @@ export function LeadRecordPage() {
 
   const lead  = leads.find((l) => l.id === id) ?? null
   const perms = useLeadPermissions(lead)
-  const tabs  = useLeadTabs(lead, perms)
-
-  const { members = [] } = useAssignableMembers()
-  const assigneeRole = members.find((m) => m.name === lead?.assignee)?.role ?? null
 
   const [composerOpen, setComposerOpen] = React.useState(false)
 
@@ -88,6 +78,9 @@ export function LeadRecordPage() {
       onNext: () => index < ordered.length - 1 && navigate(`/leads/${ordered[index + 1].id}`),
     }
   }, [ordered, id, navigate])
+
+  // Hook order: this must stay above the early returns below.
+  useRecordKeys({ active: Boolean(lead) && !composerOpen, onPrev: nav?.onPrev, onNext: nav?.onNext })
 
   const handleConvert = () => {
     if (!lead) return
@@ -142,66 +135,31 @@ export function LeadRecordPage() {
 
   return (
     <>
-      <RecordShell
-        variant="page"
-        breadcrumb="Leads"
-        onBack={() => navigate('/leads')}
-        isLoading={!lead}
-        avatar={lead ? <Avatar name={lead.company || lead.name} size="md" /> : null}
-        // step067 — company is the record's title, contact the subtitle.
-        title={lead ? (lead.company || lead.name) : 'Loading…'}
-        subtitle={lead?.company ? lead.name : undefined}
-        badges={lead ? <LeadBadges lead={lead} /> : null}
-        nav={nav}
-        actions={lead ? (
-          <>
-            <button
-              onClick={() => setComposerOpen(true)}
-              disabled={!lead.email}
-              title={lead.email ? `Email ${lead.name || lead.company}` : 'This lead has no email address'}
-              className="p-1.5 rounded-md text-gray-400 hover:text-teal-600 hover:bg-teal-50
-                         transition-colors duration-120 disabled:opacity-30
-                         disabled:hover:bg-transparent disabled:hover:text-gray-400"
-            >
-              <Mail size={15} />
-            </button>
-            {perms.canConvert && (
-              <button
-                onClick={handleConvert}
-                title="Convert to opportunity"
-                className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium
-                           bg-teal-50 text-teal-700 hover:bg-teal-100
-                           transition-colors duration-120"
-              >
-                <TrendingUp size={12} /> Convert
-              </button>
-            )}
-            {perms.canConvert && <ConvertToClientButton lead={lead} onNavigate={undefined} />}
-            {perms.canEdit && (
-              <button
-                onClick={() => openEditModal(lead.id)}
-                title="Edit lead"
-                className="p-1.5 rounded-md text-gray-400 hover:text-teal-600 hover:bg-teal-50
-                           transition-colors duration-120"
-              >
-                <Pencil size={15} />
-              </button>
-            )}
-            {perms.canDelete && (
-              <button
-                onClick={handleDelete}
-                title="Delete lead"
-                className="p-1.5 rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50
-                           transition-colors duration-120"
-              >
-                <Trash2 size={15} />
-              </button>
-            )}
-          </>
-        ) : null}
-        fields={<LeadFields lead={lead} assigneeRole={assigneeRole} />}
-        tabs={tabs}
-      />
+      {/* step076: full width — compact info grid on top, activity area below,
+          no side rail. Same LeadWorkspace the side panel renders. */}
+      <div className="flex flex-col h-[calc(100vh-96px)] bg-white border border-gray-200
+                      rounded-xl overflow-hidden">
+        {lead ? (
+          <LeadWorkspace
+            variant="page"
+            lead={lead}
+            perms={perms}
+            nav={nav}
+            onBack={() => navigate('/leads')}
+            onEmail={() => setComposerOpen(true)}
+            onConvert={handleConvert}
+            onEdit={() => openEditModal(lead.id)}
+            onDelete={handleDelete}
+          />
+        ) : (
+          <div className="flex-1 p-4 space-y-2">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="h-4 bg-gray-100 rounded animate-pulse"
+                   style={{ width: `${60 + (i % 3) * 12}%` }} />
+            ))}
+          </div>
+        )}
+      </div>
 
       <EmailComposer
         open={composerOpen && Boolean(lead)}

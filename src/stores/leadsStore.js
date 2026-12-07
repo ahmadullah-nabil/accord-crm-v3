@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { LEAD_SOURCES } from '../lib/leadSources.js'
 import { useAuthStore } from './authStore.js'
 import {
   getLeads,
@@ -353,7 +354,7 @@ export const useLeadsStore = create((set, get) => ({
 
 export const STAGES     = ['New', 'Contacted', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost']
 export const PRIORITIES = ['High', 'Medium', 'Low']
-export const SOURCES    = ['Referral', 'Website', 'Cold Call', 'LinkedIn', 'Partner', 'Trade Show', 'Tender', 'Other']
+export const SOURCES    = LEAD_SOURCES   // step076: Web Search / Social Media / Outreach / Recommendation / Tender / Other
 // Derived from the central team registry in lib/users.js
 export const ASSIGNEES  = TEAM_MEMBER_NAMES
 

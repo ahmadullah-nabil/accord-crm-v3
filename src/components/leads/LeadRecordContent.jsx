@@ -52,6 +52,7 @@ import { Avatar }            from '../ui/Avatar.jsx'
 import { FieldGroup, RecordField } from '../ui/FieldGroup.jsx'
 import { splitModules } from '../../lib/modules.js'
 import { sourceText } from '../../lib/leadValue.js'
+import { LEADS_STAGE_ENABLED } from '../../lib/leadsConfig.js'
 import { TimelinePanel }     from '../timeline/TimelinePanel.jsx'
 import { AttachmentPanel }   from '../attachments/AttachmentPanel.jsx'
 import { RelatedList, EmptyBlock } from '../ui/RelatedList.jsx'
@@ -67,9 +68,11 @@ export function LeadBadges({ lead }) {
   if (!lead) return null
   return (
     <div className="flex items-center gap-2 flex-wrap">
+      {LEADS_STAGE_ENABLED && (
       <span className={`badge ${STAGE_COLORS[lead.stage]?.light || 'bg-gray-100 text-gray-600'}`}>
         {lead.stage}
       </span>
+      )}
       <span className={`badge ${PRIORITY_COLORS[lead.priority] || 'bg-gray-100 text-gray-600'}`}>
         {lead.priority} priority
       </span>

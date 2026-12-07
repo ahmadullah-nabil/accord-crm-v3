@@ -23,6 +23,7 @@ import { LeadsKanban }      from '../components/leads/LeadsKanban.jsx'
 import { LeadDetailPanel }  from '../components/leads/LeadDetailPanel.jsx'
 import { LeadFormModal }    from '../components/leads/LeadFormModal.jsx'
 import { useLeadsStore }    from '../stores/leadsStore.js'
+import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
 // Meeting modals are mounted here so they work when triggered from the lead panel
 import { MeetingFormModal }   from '../components/meetings/MeetingFormModal.jsx'
 import { MeetingDetailPanel } from '../components/meetings/MeetingDetailPanel.jsx'
@@ -62,7 +63,8 @@ export function LeadsPage() {
       <div className="space-y-2 max-w-[1600px]">
         <LeadsSummaryBar />
         <LeadsToolbar total={leads.length} filtered={getFilteredLeads().length} />
-        {viewMode === 'table' ? <LeadsTable /> : <LeadsKanban />}
+        {/* Kanban is stage-based; with stages off the table is the only view. */}
+        {viewMode === 'table' || !LEADS_STAGE_ENABLED ? <LeadsTable /> : <LeadsKanban />}
       </div>
 
       {/* Detail slide-in panel */}

@@ -22,6 +22,8 @@
 // the same number. 033 also adds a trigger so a writer that is NOT this app
 // cannot let the column drift.
 
+import { formatSource } from './leadSources.js'
+
 export const MONTHS_PER_YEAR = 12
 
 /** Label for this figure everywhere the UI names it. */
@@ -54,10 +56,9 @@ export function recurringText(lead, fmt) {
   return toAmount(lead?.mmc) > 0 ? `${fmt(toAmount(lead.mmc))}/mo (MMC)` : null
 }
 
-/** "Other: <text>" for source = Other, else the source. */
+/** "Other: <text>" / "Recommendation: <text>", else the plain source. */
 export function sourceText(lead) {
-  if (!lead?.source) return ''
-  return lead.source === 'Other' && lead.sourceOther ? `Other: ${lead.sourceOther}` : lead.source
+  return formatSource(lead?.source, lead?.sourceOther)
 }
 
 /** True when the lead carries any OTC/MMC pricing. */

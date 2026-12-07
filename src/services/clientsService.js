@@ -218,8 +218,8 @@ export async function removeClient(id) {
  *
  * Copies: company (falling back to the contact name) → name, modules,
  * assignee, contact_id, otc, and leads.mmc → fixed_fee with the 'fixed' model.
- * leads.mmc is a single monthly figure, which IS the fixed model; the headcount
- * and employees-covered are unknown, so they stay blank. Everything stays
+ * leads.mmc is a single monthly figure, which IS the fixed model. step078: the
+ * lead's headcount is copied; employees-covered is unknown, so it stays blank. Everything stays
  * editable and nothing is required.
  *
  * Refuses to create a second client for the same lead.
@@ -250,6 +250,7 @@ export async function convertLeadToClient(lead, user) {
     leadId:       lead.id,
     status:       'Active',
     currency:     'BDT',
+    headcount:    lead.headcount ?? null,   // step078
     pricingModel: mmc > 0 ? 'fixed' : null,
     fixedFee:     mmc > 0 ? mmc : null,
     otc:          otc > 0 ? otc : null,

@@ -37,6 +37,7 @@ import { ImportModal }   from '../import-export/ImportModal.jsx'
 import { ExportButton }  from '../import-export/ExportButton.jsx'
 import { ViewHeader }    from '../ui/ViewHeader.jsx'
 import { Segmented, SegButton } from '../ui/Segmented.jsx'
+import { LEADS_STAGE_ENABLED } from '../../lib/leadsConfig.js'
 
 export function LeadsToolbar({ total, filtered }) {
   const {
@@ -85,6 +86,8 @@ export function LeadsToolbar({ total, filtered }) {
               </SegButton>
             </Segmented>
 
+            {/* Kanban is stage-based: the toggle only exists with stages on. */}
+            {LEADS_STAGE_ENABLED && (
             <Segmented>
               <SegButton active={viewMode === 'table'} onClick={() => setViewMode('table')}>
                 <LayoutList size={12} /> Table
@@ -93,6 +96,7 @@ export function LeadsToolbar({ total, filtered }) {
                 <Kanban size={12} /> Kanban
               </SegButton>
             </Segmented>
+            )}
           </>
         }
         search={{
@@ -101,7 +105,9 @@ export function LeadsToolbar({ total, filtered }) {
           placeholder: 'Search leads',
         }}
         filters={[
-          { label: 'Stage',    value: stageFilter,    onChange: setStageFilter,    options: STAGES },
+          ...(LEADS_STAGE_ENABLED
+            ? [{ label: 'Stage', value: stageFilter, onChange: setStageFilter, options: STAGES }]
+            : []),
           { label: 'Priority', value: priorityFilter, onChange: setPriorityFilter, options: PRIORITIES },
           { label: 'Source',   value: sourceFilter,   onChange: setSourceFilter,   options: SOURCES },
           { label: 'Assignee', value: assigneeFilter, onChange: setAssigneeFilter, options: assigneeNames },

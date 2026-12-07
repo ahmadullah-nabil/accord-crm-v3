@@ -235,8 +235,8 @@ export async function getLeadFunnel(range) {
 export async function getLeadsBySource(range) {
   const dateFrom = rangeToDate(range)
   const SOURCE_COLORS = {
-    Referral: '#14b8a6', Website: '#6366f1', LinkedIn: '#0ea5e9',
-    'Cold Call': '#f59e0b', Partner: '#8b5cf6', 'Trade Show': '#f97316',
+    'Web Search': '#6366f1', 'Social Media': '#0ea5e9', Outreach: '#f59e0b',
+    Recommendation: '#14b8a6', Tender: '#8b5cf6', Other: '#94a3b8',   // step076
   }
 
   try {

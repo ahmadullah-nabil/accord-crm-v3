@@ -18,9 +18,12 @@ import { useLogFollowUp, useScheduleFollowUp } from '../../hooks/useTimeline.js'
 import { FOLLOWUP_TYPES } from '../../services/timelineService.js'
 import { Segmented, SegButton } from '../ui/Segmented.jsx'
 
-export function FollowUpForm({ entityType, entityId, entityLabel, onClose }) {
-  const [mode, setMode]                   = useState('log')  // 'log' | 'schedule'
-  const [followupType, setFollowupType]   = useState('Call')
+// step076: `initialMode` / `initialType` let the lead action bar open this as
+// "Add follow-up" (schedule) or "Log call" (log + Call). Defaults are unchanged.
+export function FollowUpForm({ entityType, entityId, entityLabel, onClose,
+                               initialMode = 'log', initialType = 'Call' }) {
+  const [mode, setMode]                   = useState(initialMode)  // 'log' | 'schedule'
+  const [followupType, setFollowupType]   = useState(initialType)
   const [outcome, setOutcome]             = useState('')
   const [nextDate, setNextDate]           = useState('')
   const [scheduledDate, setScheduledDate] = useState('')

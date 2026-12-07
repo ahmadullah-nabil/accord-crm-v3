@@ -22,12 +22,14 @@
 import Papa        from 'papaparse'
 import { supabase } from '../lib/supabaseClient.js'
 import { logActivity, ACTIVITY_TYPES } from './activityService.js'
-import { insertLead }     from './leadsService.js'
+import { insertLead, toHeadcount } from './leadsService.js'
 import { insertContact }  from './contactsService.js'
 import { ownershipStamp } from '../lib/users.js'
 import { parseMoney, parseModules } from './clientImport.js'
 import { HRM_MODULES } from '../lib/modules.js'
 import { computeLeadValue } from '../lib/leadValue.js'
+import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
+import { mapSourceText } from '../lib/leadSources.js'
 import {
   STAGES, PRIORITIES, SOURCES,
 } from '../stores/leadsStore.js'
@@ -37,22 +39,28 @@ import {
 
 // ── Field definitions ─────────────────────────────────────────────────────────
 
+// step076: Stage is only a field while LEADS_STAGE_ENABLED. With it off a
+// "Stage" column in the CSV is simply unmapped and ignored (no error). Source is
+// NOT enum-validated any more: free text is mapped onto the six sources by
+// mapSourceText, and rows that fell back to "Other" are reported.
 export const LEAD_IMPORT_FIELDS = [
-  { key: 'name',     label: 'Name',     required: true  },
-  { key: 'company',  label: 'Company',  required: false },
-  { key: 'email',    label: 'Email',    required: false },
-  { key: 'phone',    label: 'Phone',    required: false },
-  { key: 'stage',    label: 'Stage',    required: false, allowed: STAGES     },
-  { key: 'priority', label: 'Priority', required: false, allowed: PRIORITIES },
-  { key: 'source',   label: 'Source',   required: false, allowed: SOURCES    },
+  { key: 'name',        label: 'Name',        required: true  },
+  { key: 'designation', label: 'Designation', required: false },
+  { key: 'company',     label: 'Company',     required: false },
+  { key: 'headcount',   label: 'Headcount',   required: false },   // step078
+  { key: 'email',       label: 'Email',       required: false },
+  { key: 'phone',       label: 'Phone',       required: false },
+  ...(LEADS_STAGE_ENABLED ? [{ key: 'stage', label: 'Stage', required: false, allowed: STAGES }] : []),
+  { key: 'priority',    label: 'Priority',    required: false, allowed: PRIORITIES },
+  { key: 'source',      label: 'Source',      required: false },
   // step072: Value is a LEGACY column. It is used only when the row has neither
   // OTC nor MMC; otherwise the lead's value is derived as OTC + 12 × MMC.
-  { key: 'value',    label: 'Value',    required: false },
-  { key: 'otc',      label: 'OTC',      required: false },
-  { key: 'mmc',      label: 'MMC',      required: false },
-  { key: 'modules',  label: 'Modules',  required: false },
-  { key: 'assignee', label: 'Assignee', required: false },
-  { key: 'notes',    label: 'Notes',    required: false },
+  { key: 'value',       label: 'Value',       required: false },
+  { key: 'otc',         label: 'OTC',         required: false },
+  { key: 'mmc',         label: 'MMC',         required: false },
+  { key: 'modules',     label: 'Modules',     required: false },
+  { key: 'assignee',    label: 'Assignee',    required: false },
+  { key: 'notes',       label: 'Notes',       required: false },
 ]
 
 export const CONTACT_IMPORT_FIELDS = [
@@ -280,6 +288,17 @@ export function validateLeadRows(rawRows, columnMap, importFields, validAssignee
       mapped.value = null
     }
 
+    // step078: headcount — whole number >= 0. Unparseable → null + note (the
+    // row is still imported).
+    if ('headcount' in mapped) {
+      if (blank(mapped.headcount)) mapped.headcount = null
+      else {
+        const hc = toHeadcount(mapped.headcount)
+        if (hc === null) note('Headcount', `"${mapped.headcount}" is not a whole number — left blank`)
+        mapped.headcount = hc
+      }
+    }
+
     // Modules
     const pm = parseModules(mapped.modules)
     mapped.modules = pm.value
@@ -287,8 +306,17 @@ export function validateLeadRows(rawRows, columnMap, importFields, validAssignee
       if (!canonModules.has(m.toLowerCase())) note('Modules', `"${m}" is not a known module — kept as typed`)
     }
 
+    // Source: free text → one of the six. A row that matched nothing goes to
+    // "Other" with its text as the detail, and is reported.
+    if (!blank(mapped.source)) {
+      const m = mapSourceText(mapped.source)
+      if (m.fallback) note('Source', `"${m.detail}" matched no source — set to Other (text kept as detail)`)
+      mapped.source = m.source
+      mapped.sourceOther = m.detail
+    } else { mapped.source = null; mapped.sourceOther = null }
+
     // Blank optional text → null, never ''.
-    for (const k of ['company', 'phone', 'source', 'notes']) {
+    for (const k of ['company', 'phone', 'notes', 'designation']) {
       mapped[k] = blank(mapped[k]) ? null : mapped[k].toString().trim()
     }
 
@@ -385,6 +413,9 @@ export async function importLeads(rows, user) {
           stage:     row.stage    ?? 'New',
           priority:  row.priority ?? 'Medium',
           source:    row.source   ?? null,
+          sourceOther: row.sourceOther ?? null,
+          designation: row.designation ?? null,
+          headcount: row.headcount ?? null,
           assignee:  row.assignee ?? null,
           notes:     row.notes    ?? null,
           modules:   row.modules  ?? [],
@@ -466,9 +497,16 @@ export async function importContacts(rows, user) {
 export function downloadTemplate(entityType) {
   const fields = entityType === 'lead' ? LEAD_IMPORT_FIELDS : CONTACT_IMPORT_FIELDS
   const headers = fields.map((f) => f.label)
+  // Example values by KEY, so the template stays aligned when fields come and go
+  // (Stage appears only while LEADS_STAGE_ENABLED).
+  const leadExample = {
+    name: 'Farhan Hossain', designation: 'Head of HR', company: 'GreenTech BD', headcount: '120',
+    email: 'farhan@greentech.io', phone: '+8801711000001', stage: 'New',
+    priority: 'Medium', source: 'Recommendation', value: '', otc: '50000', mmc: '300',
+    modules: '"Payroll, Attendance"', assignee: 'Rezwan Ahmed', notes: '',
+  }
   const exampleRow = {
-    lead: ['Farhan Hossain', 'GreenTech BD', 'farhan@greentech.io', '+8801711000001',
-           'New', 'Medium', 'Referral', '', '50000', '300', '"Payroll, Attendance"', 'Rezwan Ahmed', ''],
+    lead: fields.map((f) => leadExample[f.key] ?? ''),
     contact: ['Tanvir Ahmed', 'Apex Corp', 'Sales Manager', 'tanvir@apex.io',
               '+8801711000002', 'Prospect', 'Active', 'Rezwan Ahmed', 'Dhaka, BD', '', ''],
   }

@@ -62,6 +62,7 @@ import { useAuthStore }      from '../stores/authStore.js'
 import { ActivityCalendar }  from '../components/dashboard/ActivityCalendar.jsx'
 import { useCalendarFilters } from '../hooks/useCalendarFilters.js'
 import { useDashboardKpi, useDashboardPipeline } from '../hooks/useDashboard.js'
+import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
 import { useOpportunities }  from '../hooks/useOpportunities.js'
 import { useLeadsStore }     from '../stores/leadsStore.js'
 // Mounted here so clicking a date can CREATE without navigating away — leaving
@@ -118,6 +119,26 @@ function FigureStrip({ data, isLoading }) {
 function PipelineStrip({ data, isLoading, onOpenStage }) {
   const stages = Array.isArray(data) ? data : []
   const total  = stages.reduce((sum, s) => sum + Number(s.count ?? 0), 0)
+
+  // step076: with lead stages off the strip is just "Total leads" (the same
+  // per-stage query is summed, so it still counts every lead).
+  if (!LEADS_STAGE_ENABLED) {
+    return (
+      <div className="rounded-xl border border-gray-200 bg-white px-3 py-1.5
+                      flex items-center gap-2 shrink-0">
+        <span className="text-xs uppercase tracking-wide text-gray-400">Total leads</span>
+        {isLoading
+          ? <span className="text-xs text-gray-400">Loading…</span>
+          : (
+            <button type="button" onClick={() => onOpenStage()}
+              className="text-sm font-semibold text-gray-900 tabular-nums hover:text-teal-700"
+              title="Open Leads">
+              {total}
+            </button>
+          )}
+      </div>
+    )
+  }
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white px-3 py-1

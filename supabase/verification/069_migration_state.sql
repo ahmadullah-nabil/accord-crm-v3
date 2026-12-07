@@ -938,6 +938,43 @@ checks(mig, what, ok, detail) AS (
                    AND p.prosrc LIKE '%amc%'),
          '033 version = MMC only; an AMC lead would get the wrong value'
 
+  -- ═══════════════════════ 035 · leads designation + new source list ══════
+  UNION ALL
+  SELECT '035', 'column leads.designation (text, nullable)',
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = 'leads'
+                   AND ic.column_name = 'designation' AND ic.data_type = 'text'
+                   AND ic.is_nullable = 'YES'),
+         'absent = saving a lead from the step076 form fails'
+
+  UNION ALL
+  SELECT '035', 'no lead has a source outside the six options',
+         to_regclass('public.leads') IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM public.leads
+                           WHERE source IS NOT NULL AND btrim(source) <> ''
+                             AND source NOT IN ('Web Search','Social Media','Outreach',
+                                                'Recommendation','Tender','Other')),
+         COALESCE((SELECT string_agg(DISTINCT source, ', ') FROM public.leads
+                   WHERE source IS NOT NULL AND btrim(source) <> ''
+                     AND source NOT IN ('Web Search','Social Media','Outreach',
+                                        'Recommendation','Tender','Other')), 'none')
+
+  -- ═══════════════════════ 036 · leads headcount ═══════════════════════════
+  UNION ALL
+  SELECT '036', 'column leads.headcount (integer, nullable)',
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = 'leads'
+                   AND ic.column_name = 'headcount' AND ic.data_type = 'integer'
+                   AND ic.is_nullable = 'YES'),
+         'absent = saving a lead from the step078 form fails'
+
+  UNION ALL
+  SELECT '036', 'leads.headcount has a CHECK (>= 0)',
+         EXISTS (SELECT 1 FROM pg_constraint
+                 WHERE conrelid = to_regclass('public.leads')
+                   AND conname = 'leads_headcount_nonneg'),
+         'absent = a negative headcount could be stored'
+
   -- ═══════════════════════ ALL · not tied to one migration ════════════════
   UNION ALL   -- RLS enabled on EVERY public table
   SELECT 'ALL', 'RLS enabled on public.' || c.relname,
@@ -984,7 +1021,7 @@ checks(mig, what, ok, detail) AS (
          EXISTS (SELECT 1 FROM pg_publication_tables pt
                  WHERE pt.pubname = 'supabase_realtime' AND pt.schemaname = 'public'
                    AND pt.tablename = 'notifications'),
-         'no migration 022–034 adds a publication entry'
+         'no migration 022–036 adds a publication entry'
 
   UNION ALL
   SELECT 'ALL', 'every auth user has an active membership',

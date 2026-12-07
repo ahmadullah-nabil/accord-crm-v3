@@ -15,6 +15,8 @@ import { getOpportunities } from './opportunitiesService.js'
 import { getClients }       from './clientsService.js'
 import { monthlyAmount } from '../lib/clientPricing.js'
 import { todayLocal } from '../lib/dates.js'
+import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
+import { sourceText } from '../lib/leadValue.js'
 
 // ── CSV builder ───────────────────────────────────────────────────────────────
 
@@ -63,12 +65,15 @@ function triggerDownload(csvString, filename) {
 
 const LEAD_EXPORT_FIELDS = [
   { key: 'name',         header: 'Name'          },
+  { key: 'designation',  header: 'Designation'    },   // step076
   { key: 'company',      header: 'Company'        },
+  { key: 'headcount',    header: 'Headcount'      },   // step078
   { key: 'email',        header: 'Email'          },
   { key: 'phone',        header: 'Phone'          },
-  { key: 'stage',        header: 'Stage'          },
+  // step076: no Stage column while LEADS_STAGE_ENABLED is false.
+  ...(LEADS_STAGE_ENABLED ? [{ key: 'stage', header: 'Stage' }] : []),
   { key: 'priority',     header: 'Priority'       },
-  { key: 'source',       header: 'Source'         },
+  { key: 'source',       header: 'Source'         },   // "Recommendation: text" / "Other: text"
   { key: 'value',        header: 'Est. value'     },   // step072: derived, OTC + 12 × MMC
   // step067 — three money columns, deliberately. Value is the pipeline figure;
   // OTC and MMC are what was actually quoted. A spreadsheet that collapses
@@ -161,7 +166,7 @@ function filename(entity) {
 export async function exportLeads(records = null) {
   // If records are provided (e.g. pre-filtered from the page), use them.
   // Otherwise fetch fresh from Supabase (RLS scoped).
-  const data = records ?? await getLeads()
+  const data = (records ?? await getLeads()).map((l) => ({ ...l, source: sourceText(l) }))
   const csv  = buildCsvString(LEAD_EXPORT_FIELDS, data)
   triggerDownload(csv, filename('leads'))
   return data.length

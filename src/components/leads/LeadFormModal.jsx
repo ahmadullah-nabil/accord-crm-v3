@@ -1,59 +1,107 @@
 // ─── LeadFormModal ────────────────────────────────────────────────────────────
 //
-// step060. Three steps — Contact → Deal → Summary — on the shared `Stepper`.
-// The store actions, the validation rules and the payload shape are UNCHANGED.
+// step078. ONE compact page for both Create and Edit (the three-step stepper —
+// Contact, Deal, Summary — is gone, along with Continue/Back and the Summary
+// review).
 //
-// Per-step validation via `STEP_FIELDS`, and a failed final submit jumps back
-// to the step that owns the offending field. See OppFormModal's header for the
-// full reasoning; it is the same machinery in all four dialogs.
+//   Contact   Full name * | Designation · Company * | Headcount · Email | Phone
+//   Deal      Source | Priority · Assignee * | Modules · OTC | MMC/AMC + amount
+//             (live Est. value hint, only when above 0)
+//   Details   Scope of customization
+//
+// Not in the form any more: Tags and Notes. They are still columns, and an edit
+// keeps whatever the lead already has (the payload spreads the existing lead).
+// Stage is hidden behind LEADS_STAGE_ENABLED (new leads get 'New').
+//
+// Required: Full name, Company, Assignee. Email is optional but format-checked
+// when typed. Headcount is optional, whole numbers only. Blank saves null (0 for
+// amounts). The value is derived (lib/leadValue.js), as before.
+//
+// Keyboard: Enter in a single-line input does NOT submit; Ctrl/Cmd+Enter does;
+// Esc closes (asking first only if something changed). The first invalid field
+// takes focus.
 //
 // `addLead` / `updateLead` are Zustand actions and return nothing, so there is
-// still no pending or error state to render — Leads is the last module on a
-// Zustand array (backlog item 10). When it moves to React Query, add the
-// `FormError` banner and a disabled submit the way Contact and Opportunity
-// have them.
+// still no pending/error state to render (backlog item 10).
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { useLeadsStore, STAGES, PRIORITIES, SOURCES } from '../../stores/leadsStore.js'
+import { useAuthStore } from '../../stores/authStore.js'
+import { LEADS_STAGE_ENABLED } from '../../lib/leadsConfig.js'
+import { SOURCE_DETAIL_LABELS, sourceHasDetail } from '../../lib/leadSources.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { Modal, ModalBody }     from '../ui/Modal.jsx'
-import { Stepper, StepHeading } from '../ui/Stepper.jsx'
-import { FormSection, FormRow, FormField, ReviewRow } from '../ui/FormKit.jsx'
+import { FormSection, FormRow, FormField } from '../ui/FormKit.jsx'
 import { HRM_MODULES, splitModules, parseCustomModules } from '../../lib/modules.js'
 import { computeLeadValue, valueForSave, LEAD_VALUE_LABEL, LEAD_VALUE_FORMULA } from '../../lib/leadValue.js'
 
 // step072: email is OPTIONAL. An empty email is always valid; a typed one must
 // still look like an address.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const WHOLE_RE = /^\d+$/
 
 const EMPTY = {
-  name: '', company: '', email: '', phone: '',
+  name: '', designation: '', company: '', headcount: '', email: '', phone: '',
   stage: 'New', priority: 'Medium',
-  source: 'Website', assignee: '', notes: '', tags: '',
-  // step067 — the form holds these SPLIT, the database holds them JOINED.
-  // `modules` is the checkbox set; `customModules` is the free-text box. They
-  // are concatenated into one TEXT[] on submit and split apart again on load,
-  // because a checkbox cannot represent "whatever the user typed" and a text
-  // box cannot represent "one of sixteen known values" without reinventing
-  // both. See lib/modules.js.
+  source: 'Web Search', sourceOther: '', assignee: '',
+  // step067 — the form holds modules SPLIT, the database holds them JOINED.
   modules: [], customModules: '',
   otc: '', mmc: '',
   // step074: recurring fee is monthly (mmc) or annual (amc); one box edits the chosen one.
   recurringType: 'mmc', amc: '',
-  scopeOfCustomization: '', sourceOther: '',
+  scopeOfCustomization: '',
+  // Not rendered. Kept so a create sends the same shape it always did.
+  notes: '', tags: [],
 }
 
-const STEPS = [
-  { id: 'contact', label: 'Contact' },
-  { id: 'deal',    label: 'Deal'    },
-  { id: 'summary', label: 'Summary' },
-]
+// Order focus moves in when validation fails.
+const FIELD_ORDER = ['name', 'company', 'email', 'headcount', 'assignee']
 
-const STEP_FIELDS = [
-  ['name', 'company', 'email'],
-  ['assignee'],
-  [],
-]
+/** Multi-select of the module list, as a dropdown (16 checkboxes inline would
+ *  make the form three screens tall). A free-text box at the bottom keeps the
+ *  "anything else" modules the importer and old leads can carry. */
+function ModulePicker({ selected, custom, onToggle, onCustom }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+
+  useEffect(() => {
+    if (!open) return undefined
+    const away = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
+    document.addEventListener('mousedown', away)
+    return () => document.removeEventListener('mousedown', away)
+  }, [open])
+
+  const count = selected.length + parseCustomModules(custom).length
+
+  return (
+    <div className="relative" ref={ref}
+         onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false) } }}>
+      <button type="button" id="lead-modules" onClick={() => setOpen((o) => !o)}
+              aria-expanded={open}
+              className={`input-base flex items-center justify-between text-left
+                          ${count ? 'text-gray-900' : 'text-gray-400'}`}>
+        <span className="truncate">{count ? `${count} selected` : 'Select modules'}</span>
+        <ChevronDown size={14} className="text-gray-400 flex-shrink-0" />
+      </button>
+
+      {open && (
+        <div className="absolute left-0 right-0 top-full mt-1 z-20 bg-white border border-gray-200
+                        rounded-lg shadow-card-md p-2 max-h-64 overflow-y-auto">
+          {HRM_MODULES.map((m) => (
+            <label key={m} className="flex items-center gap-2 px-1.5 py-1 rounded-md text-sm text-gray-700
+                                      cursor-pointer hover:bg-gray-50">
+              <input type="checkbox" checked={selected.includes(m)} onChange={() => onToggle(m)} />
+              <span className="truncate">{m}</span>
+            </label>
+          ))}
+          <input className="input-base mt-2" placeholder="Anything else — comma-separated"
+                 value={custom} onChange={onCustom} />
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function LeadFormModal() {
   const {
@@ -62,6 +110,7 @@ export function LeadFormModal() {
   } = useLeadsStore()
 
   const { names: assigneeNames } = useAssignableMembers()
+  const meName = useAuthStore((s) => s.user?.name) ?? ''
 
   const isOpen = addModalOpen || editModalOpen
   const isEdit = editModalOpen
@@ -69,77 +118,80 @@ export function LeadFormModal() {
 
   const [form, setForm]     = useState(EMPTY)
   const [errors, setErrors] = useState({})
-  const [step, setStep]     = useState(0)
+  const initial = useRef(JSON.stringify(EMPTY))   // for "has anything changed?"
 
   useEffect(() => {
     if (isOpen) {
+      let next = EMPTY
       if (isEdit && existingLead) {
         const { known, custom } = splitModules(existingLead.modules || [])
-        setForm({
+        next = {
           ...existingLead,
-          tags: (existingLead.tags || []).join(', '),
           modules: known,
           customModules: custom.join(', '),
           otc: String(existingLead.otc ?? ''),
           mmc: String(existingLead.mmc ?? ''),
           amc: String(existingLead.amc ?? ''),
+          // null after an optimistic save (the payload carries nulls); the form wants strings.
+          email: existingLead.email ?? '',
+          designation: existingLead.designation ?? '',
+          headcount: existingLead.headcount == null ? '' : String(existingLead.headcount),
+          sourceOther: existingLead.sourceOther ?? '',
+          scopeOfCustomization: existingLead.scopeOfCustomization ?? '',
           recurringType: existingLead.recurringType === 'amc' ? 'amc' : 'mmc',
-        })
-      } else {
-        setForm(EMPTY)
+        }
       }
+      setForm(next)
+      initial.current = JSON.stringify(next)
       setErrors({})
-      setStep(0)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, isEdit, existingLead?.id])
 
+  // Default assignee = me, once the assignable list is known (it can load after
+  // the modal opens). Only on create, and only while the field is still blank.
+  useEffect(() => {
+    if (!isOpen || isEdit || form.assignee || !meName || !assigneeNames.includes(meName)) return
+    setForm((f) => (f.assignee ? f : { ...f, assignee: meName }))
+    initial.current = JSON.stringify({ ...JSON.parse(initial.current), assignee: meName })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, isEdit, meName, assigneeNames.length])
+
+  const dirty = JSON.stringify(form) !== initial.current
+
   const close = () => { isEdit ? closeEditModal() : closeAddModal() }
+  // Esc, the X and a backdrop click all land here.
+  const requestClose = () => {
+    if (dirty && !window.confirm('Discard your changes?')) return
+    close()
+  }
 
   const validate = () => {
     const e = {}
     if (!form.name.trim())    e.name     = 'Name is required'
     if (!form.company.trim()) e.company  = 'Company is required'
     if (form.email.trim() && !EMAIL_RE.test(form.email.trim())) e.email = 'Enter a valid email address'
+    if (form.headcount.trim() && !WHOLE_RE.test(form.headcount.trim())) e.headcount = 'Whole numbers only'
     if (!form.assignee)       e.assignee = 'Assignee is required'
     return e
   }
 
-  const errorsForStep = (i) => {
-    const all = validate()
-    return Object.fromEntries(
-      Object.entries(all).filter(([k]) => STEP_FIELDS[i].includes(k))
-    )
-  }
-
-  const next = () => {
-    const errs = errorsForStep(step)
-    if (Object.keys(errs).length) { setErrors(errs); return }
-    setErrors({})
-    setStep((s) => Math.min(s + 1, STEPS.length - 1))
-  }
-
-  const back = () => setStep((s) => Math.max(s - 1, 0))
-
   const handleSubmit = (e) => {
-    e.preventDefault()
+    e?.preventDefault?.()
     const errs = validate()
     if (Object.keys(errs).length) {
       setErrors(errs)
-      const bad = STEP_FIELDS.findIndex((fields) => fields.some((f) => errs[f]))
-      if (bad >= 0) setStep(bad)
+      const first = FIELD_ORDER.find((k) => errs[k])
+      if (first) document.getElementById(`lead-${first}`)?.focus()
       return
     }
 
     const payload = {
       ...form,
-      // step072: derived from OTC/MMC; no value input exists any more.
+      // step072: derived from OTC/MMC; no value input exists.
       value: valueForSave(form, existingLead),
       email: form.email.trim() || null,
-      tags: form.tags ? form.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
-      // Checked boxes first, then anything typed. Deduped, because a user who
-      // types "Payroll" into the custom box after ticking it should not create
-      // two entries the reporting query then counts twice.
+      // Checked boxes first, then anything typed. Deduped.
       modules: Array.from(new Set([
         ...form.modules,
         ...parseCustomModules(form.customModules),
@@ -149,7 +201,9 @@ export function LeadFormModal() {
       mmc: form.recurringType === 'amc' ? 0 : Number(form.mmc) || 0,
       amc: form.recurringType === 'amc' ? Number(form.amc) || 0 : 0,
       scopeOfCustomization: form.scopeOfCustomization.trim() || null,
-      sourceOther: form.source === 'Other' ? form.sourceOther.trim() || null : null,
+      sourceOther: sourceHasDetail(form.source) ? form.sourceOther.trim() || null : null,
+      designation: form.designation.trim() || null,
+      headcount: form.headcount.trim() ? parseInt(form.headcount.trim(), 10) : null,
     }
     delete payload.customModules   // form-only field; there is no such column
 
@@ -165,283 +219,167 @@ export function LeadFormModal() {
     setErrors((err) => { const next = { ...err }; delete next[field]; return next })
   }
 
-  // The live Est. value shown under the pricing inputs. Same helper the save uses.
+  // Enter in a single-line input must not submit by accident; Ctrl/Cmd+Enter does.
+  const onKeyDown = (e) => {
+    if (e.key !== 'Enter') return
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); handleSubmit(); return }
+    if (e.target.tagName === 'INPUT') e.preventDefault()
+  }
+
+  // The live Est. value hint. Same helper the save uses.
   const annualised = computeLeadValue(form)
   const isAmc = form.recurringType === 'amc'
-
-  const isLast = step === STEPS.length - 1
-
-  // ── WHY THE PRIMARY BUTTON IS ALWAYS type="submit" ────────────────────────
-  //
-  // step061 fixes a bug that skipped the Summary step entirely: clicking
-  // Continue on step 2 saved the record instead of advancing to step 3.
-  //
-  // The cause was DOM NODE REUSE. The footer rendered
-  //   {isLast ? <button type="submit" form="..."> : <button type="button">}
-  // and React reconciles those two as the SAME <button> element — same tag,
-  // same position — so it patches the attributes rather than replacing the
-  // node. The click handler ran, `next()` set step to the last one, React
-  // flushed that update synchronously (a click is a discrete event), and by
-  // the time the browser got round to performing the click's DEFAULT ACTION
-  // the very button that had just been clicked was now `type="submit"`
-  // pointing at the form. The browser submitted it. One physical button,
-  // mutated mid-click.
-  //
-  // A second, independent path to the same symptom: pressing Enter in ANY
-  // field fired the form's onSubmit from ANY step, which ran the full
-  // validate() and saved.
-  //
-  // BOTH ARE CLOSED BY THE SAME CHANGE. The button never changes type — only
-  // its label — so there is nothing to mutate mid-click, and every submit
-  // (button or Enter) is routed through `onFormSubmit`, which advances the
-  // step unless this is the last one. Enter now means Continue, which is what
-  // a person expects it to mean.
-  //
-  // Do not "tidy" this back into a ternary that swaps the element type.
-  const onFormSubmit = (e) => {
-    e.preventDefault()
-    if (!isLast) { next(); return }
-    handleSubmit(e)
-  }
 
   return (
     <Modal
       open={isOpen}
-      onClose={close}
+      onClose={requestClose}
       title={isEdit ? 'Edit lead' : 'Create new lead'}
-      size="md"
-      toolbar={
-        <Stepper steps={STEPS} current={step} onStepClick={setStep} allowForward={isEdit} />
-      }
+      size="lg"
       footer={
         <>
-          {step > 0 && (
-            <button type="button" onClick={back} className="btn-secondary mr-auto">Back</button>
-          )}
-          <button
-            type="button"
-            onClick={close}
-            className={`btn-secondary ${step === 0 ? 'mr-auto' : ''}`}
-          >
-            Cancel
-          </button>
+          <button type="button" onClick={requestClose} className="btn-secondary mr-auto">Cancel</button>
           <button type="submit" form="lead-form" className="btn-primary">
-            {isLast ? (isEdit ? 'Save changes' : 'Create lead') : 'Continue'}
+            {isEdit ? 'Save changes' : 'Create lead'}
           </button>
         </>
       }
     >
-      <form id="lead-form" onSubmit={onFormSubmit} className="flex-1 min-h-0 flex flex-col">
+      <form id="lead-form" noValidate onSubmit={handleSubmit} onKeyDown={onKeyDown}
+            className="flex-1 min-h-0 flex flex-col">
         <ModalBody>
-          {step === 0 && (
-            <FormSection first>
-              <StepHeading
-                title="Contact"
-                description="Who the lead is and how to reach them."
-              />
+          <FormSection label="Contact" first>
+            <FormRow>
+              <FormField label="Full name" error={errors.name} required>
+                <input id="lead-name" className="input-base" placeholder="Farhan Hossain"
+                       value={form.name} onChange={set('name')} />
+              </FormField>
+              <FormField label="Designation">
+                <input className="input-base" placeholder="Head of HR"
+                       value={form.designation} onChange={set('designation')} />
+              </FormField>
+            </FormRow>
+            <FormRow>
+              <FormField label="Company" error={errors.company} required>
+                <input id="lead-company" className="input-base" placeholder="GreenTech BD"
+                       value={form.company} onChange={set('company')} />
+              </FormField>
+              <FormField label="Headcount" error={errors.headcount}>
+                <input id="lead-headcount" type="number" min="0" step="1" inputMode="numeric"
+                       className="input-base tabular-nums" placeholder="Employees"
+                       value={form.headcount} onChange={set('headcount')} />
+              </FormField>
+            </FormRow>
+            <FormRow>
+              <FormField label="Email" error={errors.email}>
+                <input id="lead-email" type="email" className="input-base" placeholder="name@company.com"
+                       value={form.email} onChange={set('email')} />
+              </FormField>
+              <FormField label="Phone">
+                <input type="tel" className="input-base" placeholder="+880 17XX-XXXXXX"
+                       value={form.phone} onChange={set('phone')} />
+              </FormField>
+            </FormRow>
+          </FormSection>
 
-              <FormRow>
-                <FormField label="Full name" error={errors.name} required>
-                  <input className="input-base" placeholder="Farhan Hossain"
-                         value={form.name} onChange={set('name')} />
-                </FormField>
-                <FormField label="Company" error={errors.company} required>
-                  <input className="input-base" placeholder="GreenTech BD"
-                         value={form.company} onChange={set('company')} />
-                </FormField>
-              </FormRow>
+          <FormSection label="Deal">
+            <FormRow>
+              <FormField label="Source">
+                <select className="input-base" value={form.source} onChange={set('source')}>
+                  {/* A source from before the list changed still shows, so an
+                      edit does not silently swap it for the first option. */}
+                  {(SOURCES.includes(form.source) || !form.source ? SOURCES : [...SOURCES, form.source])
+                    .map((s) => <option key={s}>{s}</option>)}
+                </select>
+              </FormField>
+              <FormField label="Priority">
+                <select className="input-base" value={form.priority} onChange={set('priority')}>
+                  {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
+                </select>
+              </FormField>
+            </FormRow>
 
-              <FormRow>
-                <FormField label="Email" error={errors.email}>
-                  <input type="email" className="input-base" placeholder="name@company.com"
-                         value={form.email} onChange={set('email')} />
-                </FormField>
-                <FormField label="Phone">
-                  <input type="tel" className="input-base" placeholder="+880 17XX-XXXXXX"
-                         value={form.phone} onChange={set('phone')} />
-                </FormField>
-              </FormRow>
-            </FormSection>
-          )}
+            {sourceHasDetail(form.source) && (
+              <FormField label={SOURCE_DETAIL_LABELS[form.source]} hint="Optional">
+                <input className="input-base" value={form.sourceOther} onChange={set('sourceOther')} />
+              </FormField>
+            )}
 
-          {step === 1 && (
-            <FormSection first>
-              <StepHeading
-                title="Deal"
-                description="Where this sits in the pipeline, and who owns it."
-              />
+            {/* Stage: hidden while LEADS_STAGE_ENABLED is false. */}
+            {LEADS_STAGE_ENABLED && (
+              <FormField label="Stage">
+                <select className="input-base" value={form.stage} onChange={set('stage')}>
+                  {STAGES.map((s) => <option key={s}>{s}</option>)}
+                </select>
+              </FormField>
+            )}
 
-              <FormRow cols={3}>
-                <FormField label="Stage">
-                  <select className="input-base" value={form.stage} onChange={set('stage')}>
-                    {STAGES.map((s) => <option key={s}>{s}</option>)}
-                  </select>
-                </FormField>
-                <FormField label="Priority">
-                  <select className="input-base" value={form.priority} onChange={set('priority')}>
-                    {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
-                  </select>
-                </FormField>
-                <FormField label="Source">
-                  <select className="input-base" value={form.source} onChange={set('source')}>
-                    {SOURCES.map((s) => <option key={s}>{s}</option>)}
-                  </select>
-                </FormField>
-              </FormRow>
-
+            <FormRow>
               <FormField label="Assignee" error={errors.assignee} required>
-                <select className="input-base" value={form.assignee} onChange={set('assignee')}>
+                <select id="lead-assignee" className="input-base" value={form.assignee} onChange={set('assignee')}>
                   <option value="">Select assignee…</option>
                   {assigneeNames.map((a) => <option key={a}>{a}</option>)}
                 </select>
               </FormField>
+              <FormField label="Modules">
+                {/* className is explicit: FormField would otherwise give this wrapper `input-base`. */}
+                <div className="w-full">
+                  <ModulePicker
+                    selected={form.modules}
+                    custom={form.customModules}
+                    onCustom={set('customModules')}
+                    onToggle={(m) => setForm((f) => ({
+                      ...f,
+                      modules: f.modules.includes(m) ? f.modules.filter((x) => x !== m) : [...f.modules, m],
+                    }))}
+                  />
+                </div>
+              </FormField>
+            </FormRow>
 
-              {/* ── Pricing ──────────────────────────────────────────────────
-                  Two parts, because an AccordHRM deal is priced in two parts:
-                  what it costs to stand up once, and what it costs every month
-                  after. Both are optional; blank counts as 0.
-
-                  There is NO deal-value input (step072). The lead's value is
-                  derived — OTC + 12 × MMC, lib/leadValue.js — and the hint
-                  under the pair shows it live. */}
-              {form.source === 'Other' && (
-                <FormField label="Specify source">
-                  <input className="input-base" placeholder="Where did this lead come from?"
-                         value={form.sourceOther} onChange={set('sourceOther')} />
-                </FormField>
-              )}
-
-              <FormRow>
-                <FormField label="One-time cost — OTC (BDT)" hint="Setup / implementation">
-                  <input type="number" min="0" className="input-base tabular-nums"
-                         placeholder="0" value={form.otc} onChange={set('otc')} />
-                </FormField>
-                <FormField
-                  label={isAmc ? 'Annual maintenance — AMC (BDT/yr)' : 'Monthly maintenance — MMC (BDT/mo)'}
-                  hint={
-                    <span className="inline-flex gap-1">
-                      {[['mmc', 'MMC (monthly)'], ['amc', 'AMC (annual)']].map(([v, l]) => (
-                        <button
-                          key={v} type="button"
-                          onClick={() => setForm((f) => ({ ...f, recurringType: v }))}
-                          className={`px-1.5 rounded border text-xs ${form.recurringType === v
-                            ? 'bg-teal-50 border-teal-300 text-teal-700 font-medium'
-                            : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}
-                        >{l}</button>
-                      ))}
-                    </span>
-                  }
-                >
-                  <input type="number" min="0" className="input-base tabular-nums"
+            {/* Pricing. No deal-value input (step072): the value is OTC + 12 × MMC
+                (or OTC + AMC) and is shown live below. */}
+            <FormRow>
+              <FormField label="One-time cost — OTC (BDT)">
+                <input type="number" min="0" className="input-base tabular-nums"
+                       placeholder="0" value={form.otc} onChange={set('otc')} />
+              </FormField>
+              <FormField label={isAmc ? 'AMC — annual (BDT/yr)' : 'MMC — monthly (BDT/mo)'}>
+                <div className="flex items-stretch gap-1.5">
+                  <div className="flex rounded-lg border border-gray-200 overflow-hidden flex-shrink-0">
+                    {[['mmc', 'MMC'], ['amc', 'AMC']].map(([v, l]) => (
+                      <button key={v} type="button" aria-pressed={form.recurringType === v}
+                        onClick={() => setForm((f) => ({ ...f, recurringType: v }))}
+                        className={`px-2 text-xs font-medium transition-colors duration-120 ${
+                          form.recurringType === v
+                            ? 'bg-teal-50 text-teal-700'
+                            : 'bg-white text-gray-500 hover:bg-gray-50'}`}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                  <input type="number" min="0" className="input-base tabular-nums min-w-0 flex-1"
                          placeholder="0"
                          value={isAmc ? form.amc : form.mmc}
                          onChange={set(isAmc ? 'amc' : 'mmc')} />
-                </FormField>
-              </FormRow>
-              <p className="text-xs text-gray-500 -mt-2">
-                {LEAD_VALUE_LABEL} ({LEAD_VALUE_FORMULA}):{' '}
-                <span className="tnum font-medium text-gray-700">
-                  {annualised ? `৳${annualised.toLocaleString('en-BD')}` : '—'}
-                </span>
-              </p>
-
-              <FormField label="Scope of customization" hint="Optional">
-                <textarea className="input-base resize-none" rows={3}
-                          placeholder="Custom work the client has asked for…"
-                          value={form.scopeOfCustomization} onChange={set('scopeOfCustomization')} />
-              </FormField>
-
-              <FormField label="Tags" hint="Comma-separated">
-                <input className="input-base" placeholder="Enterprise, Q2, Healthcare"
-                       value={form.tags} onChange={set('tags')} />
-              </FormField>
-
-              {/* ── Modules ──────────────────────────────────────────────────
-                  Which parts of AccordHRM this lead is actually asking about.
-                  Checkboxes, not a multi-select: at sixteen options a native
-                  multi-select needs ctrl-click to add a second one and shows
-                  three rows at a time, and this is a field where picking five
-                  is normal. Every option is visible and one click each.
-
-                  Deliberately NOT required. A lead that comes in before anyone
-                  knows what they want is still a lead, and a required field
-                  here would push people to tick something to get past it. */}
-              <div>
-                <label className="label-base">Modules of interest</label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1.5
-                                border border-gray-200 rounded-md p-2.5">
-                  {HRM_MODULES.map((m) => {
-                    const checked = form.modules.includes(m)
-                    return (
-                      <label key={m} className="flex items-center gap-1.5 cursor-pointer min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => setForm((f) => ({
-                            ...f,
-                            modules: checked
-                              ? f.modules.filter((x) => x !== m)
-                              : [...f.modules, m],
-                          }))}
-                          className="shrink-0"
-                        />
-                        <span className="text-xs text-gray-700 truncate" title={m}>{m}</span>
-                      </label>
-                    )
-                  })}
                 </div>
-
-                <input
-                  className="input-base mt-2"
-                  placeholder="Anything else — comma-separated"
-                  value={form.customModules}
-                  onChange={set('customModules')}
-                />
-                <p className="text-xs text-gray-400 mt-1">
-                  {form.modules.length + parseCustomModules(form.customModules).length} selected
-                </p>
-              </div>
-            </FormSection>
-          )}
-
-          {step === 2 && (
-            <FormSection first>
-              <StepHeading
-                title="Summary"
-                description="Check this over, then create the lead."
-              />
-
-              <div className="rounded-md border border-gray-200 px-3 py-1">
-                <ReviewRow label="Full name"  value={form.name} />
-                <ReviewRow label="Company"    value={form.company} />
-                <ReviewRow label="Email"      value={form.email} />
-                <ReviewRow label="Phone"      value={form.phone} />
-                <ReviewRow label="Stage"      value={form.stage} />
-                <ReviewRow label="Priority"   value={form.priority} />
-                <ReviewRow label="Source"     value={form.source === 'Other' && form.sourceOther.trim() ? `Other: ${form.sourceOther.trim()}` : form.source} />
-                <ReviewRow label={LEAD_VALUE_LABEL} value={annualised ? `৳${annualised.toLocaleString('en-BD')}` : ''} />
-                <ReviewRow label="OTC"        value={form.otc ? `৳${form.otc}` : ''} />
-                <ReviewRow label={isAmc ? 'AMC' : 'MMC'}
-                           value={isAmc ? (form.amc ? `৳${form.amc}/yr` : '') : (form.mmc ? `৳${form.mmc}/mo` : '')} />
-                <ReviewRow label="Assignee"   value={form.assignee} />
-                <ReviewRow label="Tags"       value={form.tags} />
-                <ReviewRow
-                  label="Modules"
-                  value={[...form.modules, ...parseCustomModules(form.customModules)].join(', ')}
-                />
-              </div>
-
-              <FormField label="Notes">
-                <textarea
-                  className="input-base resize-none"
-                  rows={4}
-                  placeholder="Any relevant context about this lead…"
-                  value={form.notes}
-                  onChange={set('notes')}
-                />
               </FormField>
-            </FormSection>
-          )}
+            </FormRow>
+            {annualised > 0 && (
+              <p className="text-xs text-gray-500 -mt-1">
+                {LEAD_VALUE_LABEL} ({LEAD_VALUE_FORMULA}):{' '}
+                <span className="tnum font-medium text-gray-700">৳{annualised.toLocaleString('en-BD')}</span>
+              </p>
+            )}
+          </FormSection>
+
+          <FormSection label="Details">
+            <FormField label="Scope of customization">
+              <textarea className="input-base resize-none" rows={2}
+                        placeholder="Custom work the client has asked for…"
+                        value={form.scopeOfCustomization} onChange={set('scopeOfCustomization')} />
+            </FormField>
+          </FormSection>
         </ModalBody>
       </form>
     </Modal>

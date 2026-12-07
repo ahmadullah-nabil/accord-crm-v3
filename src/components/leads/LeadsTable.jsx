@@ -33,6 +33,7 @@ import { useMeetingsStore }         from '../../stores/meetingsStore.js'
 import { useBatchLeadPermissions }  from '../../hooks/usePermissions.js'
 import { Avatar }    from '../ui/Avatar.jsx'
 import { sourceText } from '../../lib/leadValue.js'
+import { LEADS_STAGE_ENABLED } from '../../lib/leadsConfig.js'
 import { DataTable } from '../ui/DataTable.jsx'
 
 const fmt = (n) =>
@@ -72,16 +73,27 @@ export function LeadsTable() {
       icon: Building2,
       sortable: true,
       width: '260px',
-      render: (l) => (
-        <div className="flex items-center gap-2">
-          <Avatar name={l.company || l.name} size="xs" />
-          <span className="font-medium text-gray-900 truncate">
-            {l.company || <span className="text-gray-400 italic">No company</span>}
-          </span>
-          {l.name && <span className="text-gray-400 truncate">· {l.name}</span>}
-        </div>
-      ),
+      // step076 — the person goes on a SECOND LINE under the company (muted,
+      // smaller), with the designation after a middle dot. Truncated to one
+      // line so the column does not grow and the row stays two lines high.
+      render: (l) => {
+        // No company yet: the person becomes the primary label.
+        const primary = l.company || l.name
+        const sub = [l.company ? l.name : '', l.designation].filter(Boolean).join(' · ')
+        return (
+          <div className="flex items-center gap-2 min-w-0">
+            <Avatar name={l.company || l.name} size="xs" />
+            <div className="min-w-0 leading-tight">
+              <p className="font-medium text-gray-900 truncate">
+                {primary || <span className="text-gray-400 italic">Unnamed lead</span>}
+              </p>
+              {sub && <p className="text-xs text-gray-500 truncate" title={sub}>{sub}</p>}
+            </div>
+          </div>
+        )
+      },
     },
+    ...(LEADS_STAGE_ENABLED ? [
     {
       key: 'stage',
       label: 'Stage',
@@ -105,6 +117,7 @@ export function LeadsTable() {
         </div>
       ),
     },
+    ] : []),
     {
       // step075 — the single Est. value column became two: what is paid once,
       // and what is paid on a schedule. Est. value (OTC + 12 × MMC / OTC + AMC)
@@ -239,7 +252,7 @@ export function LeadsTable() {
         { label: 'Total OTC', value: fmt(totalOtc) },
         { label: 'Total MMC', value: `${fmt(totalMmc)}/mo` },
         ...(totalAmc > 0 ? [{ label: 'Total AMC', value: `${fmt(totalAmc)}/yr` }] : []),
-        { label: 'Won',      value: won },
+        ...(LEADS_STAGE_ENABLED ? [{ label: 'Won', value: won }] : []),
       ]}
       empty={{
         icon: Target,

@@ -27,9 +27,12 @@
 import React from 'react'
 import { useLeadsStore, STAGES, STAGE_COLORS } from '../../stores/leadsStore.js'
 import { FacetChips } from '../ui/FacetChips.jsx'
+import { LEADS_STAGE_ENABLED } from '../../lib/leadsConfig.js'
 
 export function LeadsSummaryBar() {
   const { leads, stageFilter, setStageFilter } = useLeadsStore()
+  // step076: the chip row and win rate are stage-based; hidden with stages off.
+  if (!LEADS_STAGE_ENABLED) return null
 
   const total     = leads.length
   const wonCount  = leads.filter((l) => l.stage === 'Won').length
