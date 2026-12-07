@@ -97,7 +97,7 @@ export function Sidebar() {
       `}
     >
       {/* ── Workspace header ─────────────────────────────────────────────── */}
-      <div className={`flex items-center gap-2 h-14 flex-shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'px-3'}`}>
+      <div className={`flex items-center gap-2 h-14 flex-shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'px-2'}`}>
         {sidebarCollapsed ? (
           <button
             onClick={toggleSidebar}
@@ -134,7 +134,7 @@ export function Sidebar() {
           Not an input. The field lives inside the command menu now, so there is
           one search surface instead of two competing ones. This button and the
           Ctrl+K shortcut open the same thing. */}
-      <div className={`flex-shrink-0 px-3 pb-2`}>
+      <div className="flex-shrink-0 px-2 pb-2">
         <button
           onClick={openCommandMenu}
           title={sidebarCollapsed ? 'Search  (Ctrl K)' : undefined}
@@ -159,7 +159,7 @@ export function Sidebar() {
       </div>
 
       {/* ── Navigation ───────────────────────────────────────────────────── */}
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-2 scrollbar-hide">
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 scrollbar-hide">
         <SectionLabel collapsed={sidebarCollapsed}>Workspace</SectionLabel>
 
         <div className="space-y-px">
@@ -181,7 +181,7 @@ export function Sidebar() {
       </nav>
 
       {/* ── User ─────────────────────────────────────────────────────────── */}
-      <div className="flex-shrink-0 border-t border-gray-200 p-3">
+      <div className="flex-shrink-0 border-t border-gray-200 px-2 py-3">
         {sidebarCollapsed ? (
           <div className="flex flex-col items-center gap-1.5">
             <Avatar name={user?.name || 'User'} size="sm" />

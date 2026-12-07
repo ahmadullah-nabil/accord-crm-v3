@@ -96,7 +96,7 @@
   /* step070 — sidebar width, ONE token pair. Sidebar.jsx is the only consumer
      (AppLayout is a flex row with no content offset). rem, so it follows the
      Display size setting. */
-  --sidebar-w: 15rem;            /* 240px at 16px root */
+  --sidebar-w: 12.5rem;          /* 200px at 16px root (step082: was 15rem / 240px) */
   --sidebar-w-collapsed: 4rem;   /* 64px at 16px root  */
 
   /* ── Table density ─────────────────────────────────────────────────────

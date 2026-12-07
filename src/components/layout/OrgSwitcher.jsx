@@ -123,16 +123,11 @@ export function OrgSwitcher({ collapsed = false }) {
       aria-haspopup={multi ? 'listbox' : undefined}
       aria-expanded={multi ? open : undefined}
       aria-label={multi ? `Company: ${name}. Switch company` : `${name}. Go to dashboard`}
-      title={collapsed ? name : undefined}
+      title={name}
       className={`flex items-center gap-1.5 rounded-md p-1 -m-1 min-w-0 text-left
                   hover:bg-gray-200 transition-colors duration-120 disabled:cursor-wait ${RING}`}
     >
-      {collapsed ? mark : (
-        <span className="min-w-0 flex flex-col items-start gap-0.5">
-          {mark}
-          <span className="max-w-full text-xs text-gray-500 truncate leading-none">{name}</span>
-        </span>
-      )}
+      {mark}
       {multi && !collapsed && <ChevronDown size={13} className="text-gray-400 flex-shrink-0" />}
     </button>
   )

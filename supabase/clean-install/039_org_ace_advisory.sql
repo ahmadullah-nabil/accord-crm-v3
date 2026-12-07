@@ -24,7 +24,7 @@ DECLARE
   -- ┌─────────────────────────────────────────────────────────────────────┐
   -- │  >>>  EDIT THIS LINE: the e-mail you sign in to the CRM with  <<<   │
   -- └─────────────────────────────────────────────────────────────────────┘
-  v_admin_email CONSTANT TEXT := 'PUT-YOUR-LOGIN-EMAIL-HERE';
+  v_admin_email CONSTANT TEXT := 'ashraf.nabil@accordhrm.com';
 
   v_user    UUID;
   v_org     UUID;
