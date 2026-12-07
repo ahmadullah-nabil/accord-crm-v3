@@ -62,7 +62,7 @@ const FIELD_ORDER = ['name', 'company', 'email', 'headcount', 'assignee']
 /** Multi-select of the module list, as a dropdown (16 checkboxes inline would
  *  make the form three screens tall). A free-text box at the bottom keeps the
  *  "anything else" modules the importer and old leads can carry. */
-function ModulePicker({ options, selected, custom, onToggle, onCustom, listError }) {
+export function ModulePicker({ options, selected, custom, onToggle, onCustom, listError, id = 'lead-modules' }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
 
@@ -78,7 +78,7 @@ function ModulePicker({ options, selected, custom, onToggle, onCustom, listError
   return (
     <div className="relative" ref={ref}
          onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false) } }}>
-      <button type="button" id="lead-modules" onClick={() => setOpen((o) => !o)}
+      <button type="button" id={id} onClick={() => setOpen((o) => !o)}
               aria-expanded={open}
               className={`input-base flex items-center justify-between text-left
                           ${count ? 'text-gray-900' : 'text-gray-400'}`}>

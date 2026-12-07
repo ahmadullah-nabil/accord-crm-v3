@@ -814,3 +814,45 @@ Verified locally (not on the real database): 041 (and 040) applied twice on a sc
 8. Compact / Default / Large display sizes, sidebar expanded and collapsed, laptop width with the rail visible and collapsed; no overlap, one scroll container.
 9. Switch to ACE Advisory: amber line, only ACE clients in the rail; Details/History work.
 10. Leads page and a lead record, Contacts, Opportunities: unchanged (rail, Details card, History, Add activity on leads still behave as before).
+
+## 24. step086 — Client form is one compact page
+
+UI only. No SQL, no schema, no RLS/auth/permission change.
+
+**What changed**
+- `src/components/clients/ClientFormModal.jsx` rewritten: one scrolling modal (size `lg`, same as the lead form), used for Create and Edit. No stepper, no Continue/Back.
+- Order: Client name (autofocus) · Status + Signing ceremony (Yes/No) · Modules + Headcount · Pricing · "More details (optional)" (closed by default).
+- More details holds everything else the wizard had: Client group, Payment status, Team lead, Visit, Signing date, Fund management, Registered PF, Registered GF, Contact, Opportunity, Notes.
+- NEW `src/lib/clientForm.js` (pure): signing-ceremony mapping, number typing/parsing.
+- `LeadFormModal.jsx`: `ModulePicker` is now exported (and takes an optional `id`); the lead form is otherwise unchanged. The client form reuses it.
+- `ui/Stepper.jsx` is NOT removed: Contact, Opportunity, Task and User forms still import it. Removed only the Stepper/StepHeading use in the client form (the four step panels lived inside that one file).
+
+**Signing ceremony mapping** (column is free text; only value in the code/schema is "Done")
+- Yes → `Done` · No → `Not done` · cleared → null.
+- Stored `done`/`yes` (any case) shows as Yes; `not done`/`no` shows as No. Anything else is shown read-only with a Clear link and is left untouched until cleared.
+- "Not done" is my choice: nothing in the table, importer or schema defined a not-done value.
+
+**Behaviour**
+- Nothing required. Blank name → hint "Add a name so you can find this client later." and the save still goes ahead.
+- Numbers: digits and commas (amounts also one dot), no minus; blank → null, never 0; an entered 0 stays 0. Headcount / employees covered are whole numbers.
+- Pricing: Model switch (unset by default; click active to clear). Per employee → rate; Fixed → fixed fee + employees covered. "Monthly amount" line only when `monthlyAmount()` can compute it, plus the over-coverage hint. "Override monthly amount" link reveals the override (auto-open when one exists); OTC always below it. Currency field only when an existing client has something other than BDT.
+- Values hidden by the model switch are not cleared (a stored fixed fee survives flipping to Per employee).
+- Enter in an input does nothing; Ctrl/Cmd+Enter saves; Esc/X/backdrop/Cancel ask "Discard your changes?" only if changed. Save button disabled while saving, a ref blocks double submit, failure shows in the red banner.
+- Convert-from-lead / "To client": that button creates the client directly (`convertLeadToClient`) and opens it; there is no form step to prefill, so it is unchanged. Edit from the client page opens this same form.
+
+**Tests:** `node` test of the pure helpers passes (mapping, typing, parsing, 300×50 = 15,000, 40,000 covering 50 with headcount 60 flags over-coverage). Build passes; ESLint (no-undef, jsx-no-undef, rules-of-hooks) 0 errors.
+
+**Manual tests**
+1. New client with only a name → created; client opens with only a name.
+2. New client, blank name → hint appears, client is still created.
+3. Modules + headcount 50 + Per employee 300 → "Monthly amount: ৳15,000 · 300 / employee".
+4. Fixed 40,000 covering 50, headcount 60 → ৳40,000 and the over-coverage hint; saves.
+5. Override link → type 12,000 → preview says manual override; OTC saves.
+6. Signing ceremony: Yes saves `Done`; No saves `Not done`; click the active one again clears it (table/detail show nothing).
+7. Edit an imported client: ceremony "Done" shows Yes; an odd value shows read-only with Clear; open More details and confirm group, payment, team lead, visit, dates, PF/GF, fund, contact/opportunity, notes are all intact; Save without changes leaves them as is.
+8. Enter in the name field does not submit; Ctrl+Enter does; Esc after typing asks to discard, Esc on a pristine form closes.
+9. Typing letters or "-" in number boxes is ignored; "1,500" accepted.
+10. Convert a lead ("To client") still works; the new client opens and Edit shows the new form.
+11. Compact / Default / Large display sizes; one column on a narrow window.
+12. Repeat create + edit in Accord and ACE Advisory.
+13. Import, table, filters, Export still work.

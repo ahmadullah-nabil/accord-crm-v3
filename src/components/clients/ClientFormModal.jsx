@@ -1,74 +1,66 @@
 // ─── ClientFormModal ──────────────────────────────────────────────────────────
 //
-// step071. Four steps — Basics → Modules & size → Pricing → Links & notes — on
-// the shared Stepper, built like the Lead / Contact forms.
+// step086. ONE compact page for both Create and Edit (the four-step stepper —
+// Basics, Modules & size, Pricing, Links & notes — is gone, with Continue/Back).
 //
-// NOTHING IS REQUIRED. There is no validate() at all: every field is optional in
-// the UI exactly as it is in the schema (032), and an untouched form saves.
-// Blank inputs become null in clientsService.toDb(), never '' — so an empty
-// date, number or link can never reach a typed column.
+//   Name
+//   Status · Signing ceremony (Yes / No)
+//   Modules · Headcount
+//   Pricing   Model (Per employee / Fixed) → rate | fixed fee + employees covered,
+//             live "Monthly amount" line, "Override monthly amount" link, OTC
+//   More details (optional, closed)   everything else the old wizard had
 //
-// A failed save shows the reason in a FormError banner and keeps the dialog
-// open (the step038 lesson: a write with nowhere to show its error is a dead
-// button).
+// NOTHING IS REQUIRED. A blank name only shows a gentle hint; the save still goes
+// ahead. Blanks save as null (never 0); numbers take digits and commas only.
 //
-// ── WHY THE PRIMARY BUTTON IS ALWAYS type="submit" (step061) ────────────────
-// Never swap that element's type between steps. React reuses the DOM node, the
-// click handler advances the step, and by the time the browser performs the
-// click's default action the same button is now a submit button for the form —
-// which saves the record from step 1. Only the LABEL changes. Every submit
-// (button or Enter) goes through onFormSubmit, which advances unless this is
-// the last step.
+// Keyboard: Enter in a single-line input does NOT submit; Ctrl/Cmd+Enter does;
+// Esc / X / backdrop ask before discarding only if something changed.
+//
+// A failed save shows the reason in a FormError banner and keeps the dialog open.
+// Double submit is blocked by a ref (the mutation's isPending lags one render).
 
-import React, { useState, useEffect, useMemo } from 'react'
-import { AlertTriangle } from 'lucide-react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
+import { AlertTriangle, ChevronDown } from 'lucide-react'
 import { useClientsStore } from '../../stores/clientsStore.js'
 import { useClients, useCreateClient, useUpdateClient } from '../../hooks/useClients.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { useContacts }      from '../../hooks/useContacts.js'
 import { useOpportunities } from '../../hooks/useOpportunities.js'
-import { Modal, ModalBody }     from '../ui/Modal.jsx'
-import { Stepper, StepHeading } from '../ui/Stepper.jsx'
+import { Modal, ModalBody }   from '../ui/Modal.jsx'
 import { FormSection, FormRow, FormField, FormError } from '../ui/FormKit.jsx'
+import { ModulePicker } from '../leads/LeadFormModal.jsx'
 import { parseCustomModules } from '../../lib/modules.js'
 import { useOrgModules } from '../../hooks/useOrgModules.js'
 import { monthlyAmount, pricingLabel, fmtMoney, PRICING_MODELS } from '../../lib/clientPricing.js'
+import { ceremonyChoice, nextCeremony, sanitizeNumberInput, parseAmount, parseWhole } from '../../lib/clientForm.js'
 import {
-  CLIENT_GROUPS, CLIENT_STATUSES, PAYMENT_STATUSES, CLIENT_CURRENCIES,
-  DEFAULT_CURRENCY, optionsFrom,
+  CLIENT_GROUPS, CLIENT_STATUSES, PAYMENT_STATUSES, DEFAULT_CURRENCY, optionsFrom,
 } from '../../lib/clientsData.js'
 
 const EMPTY = {
-  name: '', clientGroup: '', status: 'Active', paymentStatus: '', assignee: '',
-  visit: '', signingCeremony: '', signingDate: '',
-  registeredPf: '', registeredGf: '', usesFundMgmt: '',
+  name: '', status: 'Active', signingCeremony: '',
   modules: [], customModules: '', headcount: '',
   pricingModel: '', ratePerEmployee: '', fixedFee: '', employeesCovered: '',
   monthlyOverride: '', otc: '', currency: DEFAULT_CURRENCY,
+  clientGroup: '', paymentStatus: '', assignee: '', visit: '', signingDate: '',
+  registeredPf: '', registeredGf: '', usesFundMgmt: '',
   contactId: '', opportunityId: '', notes: '',
 }
 
-const STEPS = [
-  { id: 'basics',  label: 'Basics' },
-  { id: 'modules', label: 'Modules & size' },
-  { id: 'pricing', label: 'Pricing' },
-  { id: 'links',   label: 'Links & notes' },
-]
-
-const s    = (v) => (v === null || v === undefined ? '' : String(v))
-const tri  = (v) => (v === true ? 'true' : v === false ? 'false' : '')
+const s   = (v) => (v === null || v === undefined ? '' : String(v))
+const tri = (v) => (v === true ? 'true' : v === false ? 'false' : '')
 
 function fromClient(c, splitModules) {
   const { known, custom } = splitModules(c.modules || [])
   return {
-    name: s(c.name), clientGroup: s(c.clientGroup), status: s(c.status),
-    paymentStatus: s(c.paymentStatus), assignee: s(c.assignee),
-    visit: s(c.visit), signingCeremony: s(c.signingCeremony), signingDate: s(c.signingDate),
-    registeredPf: tri(c.registeredPf), registeredGf: tri(c.registeredGf), usesFundMgmt: tri(c.usesFundMgmt),
+    name: s(c.name), status: s(c.status), signingCeremony: s(c.signingCeremony),
     modules: known, customModules: custom.join(', '), headcount: s(c.headcount),
     pricingModel: s(c.pricingModel), ratePerEmployee: s(c.ratePerEmployee), fixedFee: s(c.fixedFee),
     employeesCovered: s(c.employeesCovered), monthlyOverride: s(c.monthlyOverride),
     otc: s(c.otc), currency: s(c.currency),
+    clientGroup: s(c.clientGroup), paymentStatus: s(c.paymentStatus), assignee: s(c.assignee),
+    visit: s(c.visit), signingDate: s(c.signingDate),
+    registeredPf: tri(c.registeredPf), registeredGf: tri(c.registeredGf), usesFundMgmt: tri(c.usesFundMgmt),
     contactId: s(c.contactId), opportunityId: s(c.opportunityId), notes: s(c.notes),
   }
 }
@@ -80,6 +72,22 @@ function TriSelect({ value, onChange }) {
       <option value="true">Yes</option>
       <option value="false">No</option>
     </select>
+  )
+}
+
+/** Small two-option switch. Clicking the active option again clears it. */
+function Segmented({ options, value, onChange, label }) {
+  return (
+    <div role="group" aria-label={label}
+         className="flex rounded-lg border border-gray-200 overflow-hidden w-full">
+      {options.map(([v, l]) => (
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(value === v ? '' : v)}
+                className={`flex-1 min-h-9 px-2 text-xs font-medium transition-colors duration-120 ${
+                  value === v ? 'bg-teal-50 text-teal-700' : 'bg-white text-gray-500 hover:bg-gray-50'}`}>
+          {l}
+        </button>
+      ))}
+    </div>
   )
 }
 
@@ -100,14 +108,21 @@ export function ClientFormModal() {
   const existing = isEdit ? all.find((c) => c.id === selectedClientId) ?? null : null
 
   const [form, setForm] = useState(EMPTY)
-  const [step, setStep] = useState(0)
   const [submitError, setSubmitError] = useState('')
+  const [nameHint, setNameHint] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [overrideOpen, setOverrideOpen] = useState(false)
+  const initial  = useRef(JSON.stringify(EMPTY))   // for "has anything changed?"
+  const inFlight = useRef(false)
 
   useEffect(() => {
     if (!isOpen) return
-    setForm(isEdit && existing ? fromClient(existing, splitModules) : EMPTY)
-    setStep(0)
-    setSubmitError('')
+    const next = isEdit && existing ? fromClient(existing, splitModules) : EMPTY
+    setForm(next)
+    initial.current = JSON.stringify(next)
+    inFlight.current = false
+    setSubmitError(''); setNameHint(false); setMoreOpen(false)
+    setOverrideOpen(next.monthlyOverride !== '')
     createM.reset(); updateM.reset()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, isEdit, existing?.id])
@@ -117,232 +132,199 @@ export function ClientFormModal() {
   const payments = useMemo(() => optionsFrom(PAYMENT_STATUSES, all, 'paymentStatus'), [all])
   const withCurrent = (opts, v) => (v && !opts.includes(v) ? [...opts, v] : opts)
 
+  const dirty = JSON.stringify(form) !== initial.current
   const close = () => { isEdit ? closeEditModal() : closeAddModal() }
-  const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }))
+  const requestClose = () => {
+    if (dirty && !window.confirm('Discard your changes?')) return
+    close()
+  }
 
   const isPending = createM.isPending || updateM.isPending
-  const isLast    = step === STEPS.length - 1
+
+  const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }))
+  const setNum = (field, decimal) => (e) =>
+    setForm((f) => ({ ...f, [field]: sanitizeNumberInput(e.target.value, { decimal }) }))
 
   // Live preview from the SAME helper the list and record use.
   const previewClient = {
     pricingModel: form.pricingModel || null,
-    ratePerEmployee: form.ratePerEmployee === '' ? null : Number(form.ratePerEmployee),
-    fixedFee: form.fixedFee === '' ? null : Number(form.fixedFee),
-    employeesCovered: form.employeesCovered === '' ? null : Number(form.employeesCovered),
-    monthlyOverride: form.monthlyOverride === '' ? null : Number(form.monthlyOverride),
-    headcount: form.headcount === '' ? null : Number(form.headcount),
+    ratePerEmployee: parseAmount(form.ratePerEmployee),
+    fixedFee: parseAmount(form.fixedFee),
+    employeesCovered: parseWhole(form.employeesCovered),
+    monthlyOverride: parseAmount(form.monthlyOverride),
+    headcount: parseWhole(form.headcount),
     currency: form.currency || DEFAULT_CURRENCY,
   }
   const preview = monthlyAmount(previewClient)
+  const showCurrency = !!form.currency && form.currency.toUpperCase() !== DEFAULT_CURRENCY
 
-  const buildPayload = () => ({
-    ...form,
-    modules: Array.from(new Set([...form.modules, ...parseCustomModules(form.customModules)])),
-    customModules: undefined,        // form-only; there is no such column
-  })
-
-  const handleSubmit = () => {
+  const handleSubmit = (e) => {
+    e?.preventDefault?.()
+    if (inFlight.current || isPending) return
     setSubmitError('')
-    const payload = buildPayload()
+    setNameHint(!form.name.trim())          // gentle hint only; never blocks
+
+    const payload = {
+      ...form,
+      name: form.name.trim(),
+      modules: Array.from(new Set([...form.modules, ...parseCustomModules(form.customModules)])),
+      customModules: undefined,             // form-only; there is no such column
+      headcount: parseWhole(form.headcount),
+      ratePerEmployee: parseAmount(form.ratePerEmployee),
+      fixedFee: parseAmount(form.fixedFee),
+      employeesCovered: parseWhole(form.employeesCovered),
+      monthlyOverride: parseAmount(form.monthlyOverride),
+      otc: parseAmount(form.otc),
+    }
+    inFlight.current = true
     const opts = {
       onSuccess: close,
-      onError:   (err) => setSubmitError(err?.message ?? 'Could not save the client.'),
+      onError: (err) => {
+        inFlight.current = false
+        setSubmitError(err?.message ?? 'Could not save the client.')
+      },
     }
     if (isEdit && existing) updateM.mutate({ id: existing.id, ...payload }, opts)
     else                    createM.mutate(payload, opts)
   }
 
-  const onFormSubmit = (e) => {
-    e.preventDefault()
-    if (!isLast) { setStep((n) => Math.min(n + 1, STEPS.length - 1)); return }
-    handleSubmit()
+  // Enter in a single-line input must not submit by accident; Ctrl/Cmd+Enter does.
+  const onKeyDown = (e) => {
+    if (e.key !== 'Enter') return
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); handleSubmit(); return }
+    if (e.target.tagName === 'INPUT') e.preventDefault()
   }
 
-  const toggleModule = (m) => setForm((f) => ({
-    ...f,
-    modules: f.modules.includes(m) ? f.modules.filter((x) => x !== m) : [...f.modules, m],
-  }))
+  const ceremony = ceremonyChoice(form.signingCeremony)
+  const money = (label, field, props = {}) => (
+    <FormField label={label} hint={props.hint}>
+      <input type="text" inputMode="decimal" className="input-base tabular-nums" placeholder={props.placeholder}
+             value={form[field]} onChange={setNum(field, true)} />
+    </FormField>
+  )
 
   return (
     <Modal
       open={isOpen}
-      onClose={close}
+      onClose={requestClose}
       title={isEdit ? 'Edit client' : 'New client'}
-      size="md"
-      toolbar={<Stepper steps={STEPS} current={step} onStepClick={setStep} allowForward />}
+      size="lg"
       footer={
         <>
-          {step > 0 && (
-            <button type="button" onClick={() => setStep((n) => Math.max(n - 1, 0))}
-                    className="btn-secondary mr-auto" disabled={isPending}>Back</button>
-          )}
-          <button type="button" onClick={close} disabled={isPending}
-                  className={`btn-secondary ${step === 0 ? 'mr-auto' : ''}`}>Cancel</button>
+          <button type="button" onClick={requestClose} disabled={isPending} className="btn-secondary mr-auto">Cancel</button>
           <button type="submit" form="client-form" className="btn-primary" disabled={isPending}>
-            {isLast ? (isPending ? 'Saving…' : isEdit ? 'Save changes' : 'Create client') : 'Continue'}
+            {isPending ? 'Saving…' : isEdit ? 'Save changes' : 'Create client'}
           </button>
         </>
       }
     >
-      <form id="client-form" onSubmit={onFormSubmit} className="flex-1 min-h-0 flex flex-col">
+      <form id="client-form" noValidate onSubmit={handleSubmit} onKeyDown={onKeyDown}
+            className="flex-1 min-h-0 flex flex-col">
         <ModalBody>
-          {submitError && <FormError>{submitError}</FormError>}
+          {submitError && <div className="mb-3"><FormError>{submitError}</FormError></div>}
 
-          {step === 0 && (
-            <FormSection first>
-              <StepHeading title="Basics" description="Everything here is optional." />
-              <FormRow>
-                <FormField label="Client name">
-                  <input className="input-base" placeholder="Fiftytwo Digital Ltd"
-                         value={form.name} onChange={set('name')} />
-                </FormField>
-                <FormField label="Client group">
-                  <input className="input-base" list="client-groups" placeholder="Accord Direct, ACE…"
-                         value={form.clientGroup} onChange={set('clientGroup')} />
-                </FormField>
-              </FormRow>
-              <datalist id="client-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
+          <div className="space-y-3">
+            <FormField label="Client name">
+              <input id="client-name" autoFocus className="input-base" placeholder="Fiftytwo Digital Ltd"
+                     value={form.name}
+                     onChange={(e) => { setNameHint(false); set('name')(e) }} />
+            </FormField>
+            {nameHint && (
+              <p role="status" className="text-xs text-amber-700 -mt-2">
+                Add a name so you can find this client later.
+              </p>
+            )}
 
-              <FormRow cols={3}>
-                <FormField label="Status">
-                  <select className="input-base" value={form.status} onChange={set('status')}>
-                    <option value="">—</option>
-                    {withCurrent(statuses, form.status).map((x) => <option key={x}>{x}</option>)}
-                  </select>
-                </FormField>
-                <FormField label="Payment status">
-                  <select className="input-base" value={form.paymentStatus} onChange={set('paymentStatus')}>
-                    <option value="">—</option>
-                    {withCurrent(payments, form.paymentStatus).map((x) => <option key={x}>{x}</option>)}
-                  </select>
-                </FormField>
-                <FormField label="Team lead">
-                  <select className="input-base" value={form.assignee} onChange={set('assignee')}>
-                    <option value="">— None</option>
-                    {withCurrent(memberNames, form.assignee).map((x) => <option key={x}>{x}</option>)}
-                  </select>
-                </FormField>
-              </FormRow>
-
-              <FormRow cols={3}>
-                <FormField label="Visit">
-                  <input className="input-base" placeholder="Done" value={form.visit} onChange={set('visit')} />
-                </FormField>
-                <FormField label="Signing ceremony">
-                  <input className="input-base" placeholder="Done" value={form.signingCeremony}
-                         onChange={set('signingCeremony')} />
-                </FormField>
-                <FormField label="Signing date">
-                  <input type="date" className="input-base" value={form.signingDate} onChange={set('signingDate')} />
-                </FormField>
-              </FormRow>
-
-              <FormRow cols={3}>
-                <FormField label="Registered PF"><TriSelect value={form.registeredPf} onChange={set('registeredPf')} /></FormField>
-                <FormField label="Registered GF"><TriSelect value={form.registeredGf} onChange={set('registeredGf')} /></FormField>
-                <FormField label="Fund Management"><TriSelect value={form.usesFundMgmt} onChange={set('usesFundMgmt')} /></FormField>
-              </FormRow>
-            </FormSection>
-          )}
-
-          {step === 1 && (
-            <FormSection first>
-              <StepHeading title="Modules & size" description="Which AccordHRM modules they use, and how many people." />
-              <div>
-                <label className="label-base">Modules used</label>
-                {modulesError && (
-                  <p role="alert" className="text-xs text-red-600 mb-1">
-                    Could not load your module list — showing the built-in one.
-                  </p>
+            <FormRow>
+              <FormField label="Status">
+                <select className="input-base" value={form.status} onChange={set('status')}>
+                  <option value="">—</option>
+                  {withCurrent(statuses, form.status).map((x) => <option key={x}>{x}</option>)}
+                </select>
+              </FormField>
+              <FormField label="Signing ceremony">
+                {ceremony === 'other' ? (
+                  <div className="input-base flex items-center justify-between gap-2">
+                    <span className="truncate text-gray-700" title={form.signingCeremony}>{form.signingCeremony}</span>
+                    <button type="button" className="text-xs text-teal-700 hover:underline shrink-0"
+                            onClick={() => setForm((f) => ({ ...f, signingCeremony: '' }))}>Clear</button>
+                  </div>
+                ) : (
+                  <div className="w-full">
+                    <Segmented label="Signing ceremony" value={ceremony}
+                               options={[['yes', 'Yes'], ['no', 'No']]}
+                               onChange={(v) => setForm((f) => ({ ...f, signingCeremony: nextCeremony(f.signingCeremony, v || ceremony) }))} />
+                  </div>
                 )}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1.5 border border-gray-200 rounded-md p-2.5">
-                  {getSelectableModules(form.modules).map((m) => (
-                    <label key={m.name} className="flex items-center gap-1.5 cursor-pointer min-w-0">
-                      <input type="checkbox" className="shrink-0"
-                             checked={form.modules.includes(m.name)} onChange={() => toggleModule(m.name)} />
-                      <span className="text-sm text-gray-700 truncate" title={m.archived ? `${m.name} (archived)` : m.name}>
-                        {m.name}{m.archived && <span className="text-gray-400"> (archived)</span>}
-                      </span>
-                    </label>
-                  ))}
+              </FormField>
+            </FormRow>
+
+            <FormRow>
+              <FormField label="Modules">
+                <div className="w-full">
+                  <ModulePicker
+                    id="client-modules"
+                    options={getSelectableModules(form.modules)}
+                    listError={modulesError}
+                    selected={form.modules}
+                    custom={form.customModules}
+                    onCustom={set('customModules')}
+                    onToggle={(m) => setForm((f) => ({
+                      ...f,
+                      modules: f.modules.includes(m) ? f.modules.filter((x) => x !== m) : [...f.modules, m],
+                    }))}
+                  />
                 </div>
-                <input className="input-base mt-2" placeholder="Anything else — comma-separated"
-                       value={form.customModules} onChange={set('customModules')} />
-                <p className="text-xs text-gray-500 mt-1">
-                  {form.modules.length + parseCustomModules(form.customModules).length} selected
-                </p>
-              </div>
+              </FormField>
+              <FormField label="Headcount" hint="Drives per-employee pricing">
+                <input type="text" inputMode="numeric" className="input-base tabular-nums" placeholder="Employees"
+                       value={form.headcount} onChange={setNum('headcount', false)} />
+              </FormField>
+            </FormRow>
+          </div>
+
+          <FormSection label="Pricing">
+            <FormRow>
+              <FormField label="Model">
+                <div className="w-full">
+                  <Segmented label="Pricing model" value={form.pricingModel}
+                             options={PRICING_MODELS.map((m) => [m.value, m.label])}
+                             onChange={(v) => setForm((f) => ({ ...f, pricingModel: v }))} />
+                </div>
+              </FormField>
+              {showCurrency
+                ? (
+                  <FormField label="Currency">
+                    <input className="input-base" value={form.currency} onChange={set('currency')} />
+                  </FormField>
+                )
+                : <div />}
+            </FormRow>
+
+            {form.pricingModel === 'per_employee' && (
               <FormRow>
-                <FormField label="Headcount" hint="Employees using the system">
-                  <input type="number" min="0" className="input-base tabular-nums" placeholder="120"
-                         value={form.headcount} onChange={set('headcount')} />
-                </FormField>
+                {money('Rate per employee (BDT)', 'ratePerEmployee', { placeholder: '300' })}
                 <div />
               </FormRow>
-            </FormSection>
-          )}
-
-          {step === 2 && (
-            <FormSection first>
-              <StepHeading title="Pricing" description="Inputs only. The monthly amount is calculated, never typed." />
+            )}
+            {form.pricingModel === 'fixed' && (
               <FormRow>
-                <FormField label="Pricing model">
-                  <select className="input-base" value={form.pricingModel} onChange={set('pricingModel')}>
-                    <option value="">— Not set</option>
-                    {PRICING_MODELS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-                  </select>
-                </FormField>
-                <FormField label="Currency">
-                  <input className="input-base" list="client-currencies" placeholder="BDT"
-                         value={form.currency} onChange={set('currency')} />
+                {money('Fixed fee (BDT)', 'fixedFee', { placeholder: '40,000' })}
+                <FormField label="Employees covered">
+                  <input type="text" inputMode="numeric" className="input-base tabular-nums" placeholder="50"
+                         value={form.employeesCovered} onChange={setNum('employeesCovered', false)} />
                 </FormField>
               </FormRow>
-              <datalist id="client-currencies">{CLIENT_CURRENCIES.map((c) => <option key={c} value={c} />)}</datalist>
+            )}
 
-              {form.pricingModel === 'per_employee' && (
-                <FormRow>
-                  <FormField label="Rate per employee" hint="Monthly, e.g. 300">
-                    <input type="number" min="0" className="input-base tabular-nums"
-                           value={form.ratePerEmployee} onChange={set('ratePerEmployee')} />
-                  </FormField>
-                  <div />
-                </FormRow>
-              )}
-              {form.pricingModel === 'fixed' && (
-                <FormRow>
-                  <FormField label="Fixed monthly fee" hint="e.g. 40000">
-                    <input type="number" min="0" className="input-base tabular-nums"
-                           value={form.fixedFee} onChange={set('fixedFee')} />
-                  </FormField>
-                  <FormField label="Employees covered" hint="e.g. 50">
-                    <input type="number" min="0" className="input-base tabular-nums"
-                           value={form.employeesCovered} onChange={set('employeesCovered')} />
-                  </FormField>
-                </FormRow>
-              )}
-              {!form.pricingModel && (
-                <p className="text-xs text-gray-500">Pick a model to enter a rate or a fixed fee.</p>
-              )}
-
-              <FormRow>
-                <FormField label="Monthly override" hint="Wins over the calculated amount">
-                  <input type="number" min="0" className="input-base tabular-nums"
-                         value={form.monthlyOverride} onChange={set('monthlyOverride')} />
-                </FormField>
-                <FormField label="One-time charge (OTC)">
-                  <input type="number" min="0" className="input-base tabular-nums"
-                         value={form.otc} onChange={set('otc')} />
-                </FormField>
-              </FormRow>
-
-              <div className="rounded-md border border-gray-200 px-3 py-2">
-                <p className="text-xs text-gray-500">Monthly amount (MMC)</p>
-                <p className="font-display font-semibold text-gray-900 text-h3 tnum">
-                  {preview.amount === null ? '—' : fmtMoney(preview.amount, previewClient.currency)}
-                </p>
+            {preview.amount !== null && (
+              <div>
                 <p className="text-xs text-gray-500">
-                  {pricingLabel(previewClient) || 'No pricing model'}
-                  {preview.source === 'override' && ' · manual override'}
+                  Monthly amount:{' '}
+                  <span className="font-medium text-gray-900 tnum">{fmtMoney(preview.amount, previewClient.currency)}</span>
+                  {preview.source === 'override'
+                    ? ' · manual override'
+                    : pricingLabel(previewClient) ? ` · ${pricingLabel(previewClient)}` : ''}
                 </p>
                 {preview.overCovered && (
                   <p className="text-xs text-amber-700 mt-1 inline-flex items-center gap-1">
@@ -351,37 +333,95 @@ export function ClientFormModal() {
                   </p>
                 )}
               </div>
-            </FormSection>
-          )}
+            )}
 
-          {step === 3 && (
-            <FormSection first>
-              <StepHeading title="Links & notes" description="Optional links to existing records." />
-              <FormRow>
-                <FormField label="Contact">
-                  <select className="input-base" value={form.contactId} onChange={set('contactId')}>
-                    <option value="">— None</option>
-                    {contacts.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name || 'Unnamed'}{c.company ? ` — ${c.company}` : ''}</option>
-                    ))}
-                  </select>
+            {overrideOpen
+              ? money('Override monthly amount (BDT)', 'monthlyOverride', { hint: 'Wins over the calculated amount' })
+              : (
+                <button type="button" onClick={() => setOverrideOpen(true)}
+                        className="text-xs text-teal-700 hover:underline">
+                  Override monthly amount
+                </button>
+              )}
+            {money('One-time cost — OTC (BDT)', 'otc', { placeholder: '0' })}
+          </FormSection>
+
+          <div className="pt-4 mt-4 border-t border-gray-100">
+            <button type="button" onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen}
+                    className="flex items-center gap-1 text-xs uppercase tracking-wide text-gray-500 hover:text-gray-900">
+              <ChevronDown size={13} className={`transition-transform duration-120 ${moreOpen ? '' : '-rotate-90'}`} />
+              More details (optional)
+            </button>
+
+            {moreOpen && (
+              <div className="space-y-3 mt-3">
+                <FormRow>
+                  <FormField label="Client group">
+                    <input className="input-base" list="client-groups" placeholder="Accord Direct, ACE…"
+                           value={form.clientGroup} onChange={set('clientGroup')} />
+                  </FormField>
+                  <FormField label="Payment status">
+                    <select className="input-base" value={form.paymentStatus} onChange={set('paymentStatus')}>
+                      <option value="">—</option>
+                      {withCurrent(payments, form.paymentStatus).map((x) => <option key={x}>{x}</option>)}
+                    </select>
+                  </FormField>
+                </FormRow>
+                <datalist id="client-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
+
+                <FormRow>
+                  <FormField label="Team lead">
+                    <select className="input-base" value={form.assignee} onChange={set('assignee')}>
+                      <option value="">— None</option>
+                      {withCurrent(memberNames, form.assignee).map((x) => <option key={x}>{x}</option>)}
+                    </select>
+                  </FormField>
+                  <FormField label="Visit">
+                    <input className="input-base" placeholder="Done" value={form.visit} onChange={set('visit')} />
+                  </FormField>
+                </FormRow>
+
+                <FormRow>
+                  <FormField label="Signing date">
+                    <input type="date" className="input-base" value={form.signingDate} onChange={set('signingDate')} />
+                  </FormField>
+                  <FormField label="Fund management">
+                    <TriSelect value={form.usesFundMgmt} onChange={set('usesFundMgmt')} />
+                  </FormField>
+                </FormRow>
+
+                <FormRow>
+                  <FormField label="Registered PF"><TriSelect value={form.registeredPf} onChange={set('registeredPf')} /></FormField>
+                  <FormField label="Registered GF"><TriSelect value={form.registeredGf} onChange={set('registeredGf')} /></FormField>
+                </FormRow>
+
+                <FormRow>
+                  <FormField label="Contact">
+                    <select className="input-base" value={form.contactId} onChange={set('contactId')}>
+                      <option value="">— None</option>
+                      {contacts.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name || 'Unnamed'}{c.company ? ` — ${c.company}` : ''}</option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <FormField label="Opportunity">
+                    <select className="input-base" value={form.opportunityId} onChange={set('opportunityId')}>
+                      <option value="">— None</option>
+                      {opportunities.map((o) => (
+                        <option key={o.id} value={o.id}>{o.title || 'Untitled'}{o.company ? ` — ${o.company}` : ''}</option>
+                      ))}
+                    </select>
+                  </FormField>
+                </FormRow>
+
+                <FormField label="Notes">
+                  <textarea className="input-base resize-none" rows={3}
+                            placeholder="Anything worth knowing about this client…"
+                            value={form.notes} onChange={set('notes')} />
                 </FormField>
-                <FormField label="Opportunity">
-                  <select className="input-base" value={form.opportunityId} onChange={set('opportunityId')}>
-                    <option value="">— None</option>
-                    {opportunities.map((o) => (
-                      <option key={o.id} value={o.id}>{o.title || 'Untitled'}{o.company ? ` — ${o.company}` : ''}</option>
-                    ))}
-                  </select>
-                </FormField>
-              </FormRow>
-              <FormField label="Notes">
-                <textarea className="input-base resize-none" rows={5}
-                          placeholder="Anything worth knowing about this client…"
-                          value={form.notes} onChange={set('notes')} />
-              </FormField>
-            </FormSection>
-          )}
+              </div>
+            )}
+          </div>
         </ModalBody>
       </form>
     </Modal>
