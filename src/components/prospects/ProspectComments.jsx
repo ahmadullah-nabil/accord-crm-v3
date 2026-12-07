@@ -1,0 +1,190 @@
+// ─── ProspectComments ─────────────────────────────────────────────────────────
+// step089. The prospect page's comment history: a single always-visible box at the
+// top (Post, or Ctrl/Cmd+Enter), then the comments newest first, 20 at a time with
+// "Show more". Nothing else — no tabs, no activity types.
+//
+//   add      optimistic (the comment shows at once, with a faint "sending" look); if
+//            the save fails it is taken back and the text returns to the box.
+//   edit     author only (the database enforces it too) — in place, Save / Cancel
+//   delete   author, or an Admin for any comment — always asks first
+//   time     relative ("3h ago"); the exact date and time on hover
+//   body     plain text, line breaks kept, links / emails clickable
+import React, { useRef, useState } from 'react'
+import { Pencil, Trash2 } from 'lucide-react'
+import { Avatar } from '../ui/Avatar.jsx'
+import { LinkedText } from '../ui/LinkedText.jsx'
+import { FormError } from '../ui/FormKit.jsx'
+import { useAuthStore } from '../../stores/authStore.js'
+import { isAdmin } from '../../lib/permissions.js'
+import { relativeTime, exactDateTime } from '../../lib/relativeTime.js'
+import { COMMENT_MAX } from '../../services/prospectsService.js'
+import {
+  useProspectComments, useAddComment, useUpdateComment, useDeleteComment,
+} from '../../hooks/useProspects.js'
+
+const field = 'input-base resize-none'
+
+function Composer({ prospectId }) {
+  const add = useAddComment(prospectId)
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
+  const ref = useRef(null)
+  const empty = text.trim() === ''
+
+  const post = () => {
+    if (empty || add.isPending) return
+    const body = text
+    setError(''); setText('')                       // optimistic: clear at once
+    add.mutate(body, {
+      onError: (e) => { setText(body); setError(e?.message || 'Could not post the comment.'); ref.current?.focus() },
+    })
+  }
+
+  return (
+    <div>
+      <label htmlFor="prospect-comment-box" className="sr-only">Add a comment</label>
+      <textarea
+        id="prospect-comment-box" ref={ref} rows={3} maxLength={COMMENT_MAX}
+        className={field} placeholder="Add a comment…" value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); post() } }}
+      />
+      <div className="flex items-center gap-2 mt-1.5">
+        {text.length > COMMENT_MAX - 200 && (
+          <span className="text-xs text-gray-400 tnum">{text.length}/{COMMENT_MAX}</span>
+        )}
+        <span className="hidden sm:inline text-xs text-gray-400 ml-auto">Ctrl+Enter to post</span>
+        <button type="button" onClick={post} disabled={empty}
+                className="btn-primary sm:ml-0 ml-auto">
+          Post
+        </button>
+      </div>
+      {error && <div className="mt-2"><FormError>{error}</FormError></div>}
+    </div>
+  )
+}
+
+function CommentItem({ c, prospectId, me, admin }) {
+  const update = useUpdateComment(prospectId)
+  const remove = useDeleteComment(prospectId)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(c.body)
+  const [error, setError] = useState('')
+
+  const mine = Boolean(me) && c.createdBy === me
+  const canEdit = mine && !c.pending
+  const canDelete = (mine || admin) && !c.pending
+  const edited = !c.pending && new Date(c.updatedAt) - new Date(c.createdAt) > 1500
+  const name = c.authorName || 'Former member'
+
+  const save = () => {
+    if (!draft.trim()) { setError('A comment cannot be empty.'); return }
+    setError('')
+    update.mutate({ id: c.id, body: draft }, {
+      onSuccess: () => setEditing(false),
+      onError: (e) => setError(e?.message || 'Could not save.'),
+    })
+  }
+  const del = () => {
+    if (!window.confirm('Delete this comment?')) return
+    setError('')
+    remove.mutate(c.id, { onError: (e) => setError(e?.message || 'Could not delete.') })
+  }
+
+  return (
+    <li className={`flex gap-3 ${c.pending || remove.isPending ? 'opacity-60' : ''}`}>
+      <Avatar src={c.authorAvatar} name={name} size="sm" className="flex-shrink-0" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2 flex-wrap">
+          <span className="text-sm font-medium text-gray-900">{name}</span>
+          <time dateTime={c.createdAt} title={exactDateTime(c.createdAt)} className="text-xs text-gray-500">
+            {c.pending ? 'sending…' : relativeTime(c.createdAt)}
+          </time>
+          {edited && <span className="text-xs text-gray-400" title={`Edited ${exactDateTime(c.updatedAt)}`}>edited</span>}
+          {(canEdit || canDelete) && !editing && (
+            <span className="ml-auto inline-flex gap-0.5">
+              {canEdit && (
+                <button type="button" onClick={() => { setDraft(c.body); setError(''); setEditing(true) }}
+                        aria-label="Edit comment" title="Edit"
+                        className="p-1 rounded-md text-gray-400 hover:text-teal-600 hover:bg-teal-50"><Pencil size={13} /></button>
+              )}
+              {canDelete && (
+                <button type="button" onClick={del} disabled={remove.isPending} aria-label="Delete comment" title="Delete"
+                        className="p-1 rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50"><Trash2 size={13} /></button>
+              )}
+            </span>
+          )}
+        </div>
+
+        {editing ? (
+          <div className="mt-1">
+            <textarea rows={3} maxLength={COMMENT_MAX} className={field} value={draft} autoFocus
+                      aria-label="Edit comment text" onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save() }
+                        if (e.key === 'Escape') { e.stopPropagation(); setEditing(false) }
+                      }} />
+            <div className="flex gap-2 mt-1.5">
+              <button type="button" onClick={save} disabled={update.isPending} className="btn-primary">
+                {update.isPending ? 'Saving…' : 'Save'}
+              </button>
+              <button type="button" onClick={() => setEditing(false)} disabled={update.isPending} className="btn-secondary">Cancel</button>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-gray-900 whitespace-pre-wrap break-words mt-0.5"><LinkedText text={c.body} /></p>
+        )}
+        {error && <div className="mt-1.5"><FormError>{error}</FormError></div>}
+      </div>
+    </li>
+  )
+}
+
+export function ProspectComments({ prospectId }) {
+  const user = useAuthStore((s) => s.user)
+  const admin = isAdmin(user)
+  const q = useProspectComments(prospectId)
+  const comments = (q.data?.pages ?? []).flatMap((p) => p.rows)
+
+  return (
+    <section aria-label="Comments" className="px-4 py-4">
+      <Composer prospectId={prospectId} />
+
+      <div className="mt-5">
+        {q.isLoading ? (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1].map((i) => (
+              <div key={i} className="flex gap-3">
+                <div className="w-8 h-8 rounded-full bg-gray-100 animate-pulse flex-shrink-0" />
+                <div className="flex-1 space-y-1.5 pt-1">
+                  <div className="h-3 bg-gray-100 rounded animate-pulse w-1/4" />
+                  <div className="h-3 bg-gray-100 rounded animate-pulse w-3/4" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : q.isError ? (
+          <div className="text-sm text-gray-500">
+            Could not load comments. <button type="button" onClick={() => q.refetch()} className="text-teal-700 hover:underline">Try again</button>
+          </div>
+        ) : comments.length === 0 ? (
+          <p className="text-sm text-gray-500 py-4">No comments yet.</p>
+        ) : (
+          <>
+            <ul className="space-y-4">
+              {comments.map((c) => <CommentItem key={c.id} c={c} prospectId={prospectId} me={user?.id} admin={admin} />)}
+            </ul>
+            {q.hasNextPage && (
+              <button type="button" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}
+                      className="mt-4 text-sm text-teal-700 hover:underline disabled:opacity-60">
+                {q.isFetchingNextPage ? 'Loading…' : 'Show more'}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
+export default ProspectComments

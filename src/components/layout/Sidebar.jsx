@@ -45,6 +45,7 @@ import {
   Bell,
   Briefcase,
   BadgeCheck,
+  ListChecks,
 } from 'lucide-react'
 import { useAuthStore } from '../../stores/authStore.js'
 import { useUiStore }   from '../../stores/uiStore.js'
@@ -57,6 +58,7 @@ const WORKSPACE_ITEMS = [
   { label: 'Dashboard',     to: '/dashboard',     icon: LayoutDashboard },
   { label: 'Leads',         to: '/leads',         icon: Target },
   { label: 'Contacts',      to: '/contacts',      icon: Users },
+  { label: 'Prospects',     to: '/prospects',     icon: ListChecks },
   { label: 'Clients',       to: '/clients',       icon: BadgeCheck },
   { label: 'Opportunities', to: '/opportunities', icon: Briefcase },
   { label: 'Tasks',         to: '/tasks',         icon: CheckSquare },

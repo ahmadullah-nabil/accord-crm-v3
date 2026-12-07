@@ -29,13 +29,14 @@ import { useNavigate } from 'react-router-dom'
 import {
   Search, Loader2, AlertCircle, CornerDownLeft, Plus,
   Target, Users, Briefcase, Calendar, CheckSquare,
-  LayoutDashboard, BarChart2, Bell, Settings, UserCog, BadgeCheck,
+  LayoutDashboard, BarChart2, Bell, Settings, UserCog, BadgeCheck, ListChecks,
 } from 'lucide-react'
 import { useUiStore }       from '../../stores/uiStore.js'
 import { useGlobalSearch }  from '../../hooks/useGlobalSearch.js'
 import { MIN_QUERY_LENGTH } from '../../services/searchService.js'
 import { useLeadsStore }         from '../../stores/leadsStore.js'
 import { useContactsStore }      from '../../stores/contactsStore.js'
+import { useProspectsStore }     from '../../stores/prospectsStore.js'
 import { useOpportunitiesStore } from '../../stores/opportunitiesStore.js'
 import { useMeetingsStore }      from '../../stores/meetingsStore.js'
 import { useTasksStore }         from '../../stores/tasksStore.js'
@@ -45,6 +46,7 @@ import { useClientsStore }       from '../../stores/clientsStore.js'
 const ENTITY_UI = {
   lead:        { icon: Target,      route: '/leads',         store: useLeadsStore },
   contact:     { icon: Users,       route: '/contacts',      store: useContactsStore },
+  prospect:    { icon: ListChecks,  route: '/prospects',     store: useProspectsStore, detailRoute: (id) => `/prospects/${id}` },
   opportunity: { icon: Briefcase,   route: '/opportunities', store: useOpportunitiesStore },
   meeting:     { icon: Calendar,    route: '/meetings',      store: useMeetingsStore },
   task:        { icon: CheckSquare, route: '/tasks',         store: useTasksStore },
@@ -54,6 +56,7 @@ const NAV_COMMANDS = [
   { label: 'Dashboard',     to: '/dashboard',     icon: LayoutDashboard },
   { label: 'Leads',         to: '/leads',         icon: Target },
   { label: 'Contacts',      to: '/contacts',      icon: Users },
+  { label: 'Prospects',     to: '/prospects',     icon: ListChecks },
   { label: 'Clients',       to: '/clients',       icon: BadgeCheck },
   { label: 'Opportunities', to: '/opportunities', icon: Briefcase },
   { label: 'Tasks',         to: '/tasks',         icon: CheckSquare },
@@ -76,6 +79,7 @@ const NAV_COMMANDS = [
 // set the flag against a page that is still unmounting.
 const CREATE_COMMANDS = [
   { label: 'New contact',     route: '/contacts',      store: useContactsStore,      icon: Users },
+  { label: 'New prospect',    route: '/prospects',     store: useProspectsStore,     icon: ListChecks },
   { label: 'New lead',        route: '/leads',         store: useLeadsStore,         icon: Target },
   { label: 'New client',      route: '/clients',       store: useClientsStore,       icon: BadgeCheck },
   { label: 'New opportunity', route: '/opportunities', store: useOpportunitiesStore, icon: Briefcase },
@@ -157,8 +161,9 @@ export function CommandMenu() {
     }
     const ui = ENTITY_UI[entry.type]
     if (!ui) return
-    ui.store.getState().openDetail(entry.id)
-    navigate(ui.route)
+    // step089: a prospect has its own page; the others open a panel on their list.
+    if (ui.detailRoute) navigate(ui.detailRoute(entry.id))
+    else { ui.store.getState().openDetail(entry.id); navigate(ui.route) }
     closeCommandMenu()
   }
 

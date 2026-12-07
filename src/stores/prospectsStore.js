@@ -1,0 +1,36 @@
+// ─── Prospects UI Store ───────────────────────────────────────────────────────
+// step087. UI state only (filters, page, sort, dialogs). The rows live in React
+// Query (hooks/useProspects.js); they are fetched one page at a time, so there is
+// no client-side filtering here. Reset on a company switch (workspaceStore).
+import { create } from 'zustand'
+import { PAGE_SIZE } from '../lib/prospectsData.js'
+
+export const useProspectsStore = create((set) => ({
+  searchQuery:    '',
+  categoryFilter: [],          // category ids
+  statusFilter:   'All',       // All | Prospect | Lead | Client
+  sortField:      'company',
+  sortDir:        'asc',
+  page:           1,
+  pageSize:       PAGE_SIZE,
+
+  formOpen:   false,
+  editing:    null,            // a prospect row, or null = new
+  highlightId: null,           // the row just added (list highlights it briefly)
+  listScroll: 0,               // scrollTop of the list, kept while a prospect is open
+  openMore:   false,           // open the form with "More details" expanded
+
+  setSearchQuery:    (q) => set({ searchQuery: q, page: 1 }),
+  setCategoryFilter: (ids) => set({ categoryFilter: ids, page: 1 }),
+  setStatusFilter:   (v) => set({ statusFilter: v, page: 1 }),
+  setSort: (field, dir) => set({ sortField: field, sortDir: dir, page: 1 }),
+  setPage: (n) => set({ page: Math.max(1, n) }),
+  clearFilters: () => set({ searchQuery: '', categoryFilter: [], statusFilter: 'All', page: 1 }),
+
+  setHighlight:  (id)  => set({ highlightId: id }),
+  setListScroll: (n)   => set({ listScroll: n }),
+
+  openAddModal:  ()    => set({ formOpen: true, editing: null, openMore: false }),
+  openEditModal: (row, more = false) => set({ formOpen: true, editing: row, openMore: more }),
+  closeForm:     ()    => set({ formOpen: false, editing: null, openMore: false }),
+}))

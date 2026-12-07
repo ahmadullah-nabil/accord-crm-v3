@@ -24,11 +24,13 @@ import { useTasksStore }         from './tasksStore.js'
 import { useMeetingsStore }      from './meetingsStore.js'
 import { useNotificationsStore } from './notificationsStore.js'
 import { useAnalyticsStore }     from './analyticsStore.js'
+import { useProspectsStore }     from './prospectsStore.js'
 
 export const WORKSPACE_STORES = [
   useLeadsStore,          // holds the lead ROWS themselves, not just UI state
   useClientsStore, useContactsStore, useOpportunitiesStore,
   useTasksStore, useMeetingsStore, useNotificationsStore, useAnalyticsStore,
+  useProspectsStore,
 ]
 
 export const useWorkspaceStore = create((set) => ({

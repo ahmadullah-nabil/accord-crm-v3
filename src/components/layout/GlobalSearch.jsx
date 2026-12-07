@@ -21,11 +21,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Search, Loader2, X, Target, Users, Briefcase, Calendar, CheckSquare, AlertCircle,
+  Search, Loader2, X, Target, Users, Briefcase, Calendar, CheckSquare, AlertCircle, ListChecks,
 } from 'lucide-react'
 import { useGlobalSearch } from '../../hooks/useGlobalSearch.js'
 import { MIN_QUERY_LENGTH } from '../../services/searchService.js'
 import { useLeadsStore }         from '../../stores/leadsStore.js'
+import { useProspectsStore }     from '../../stores/prospectsStore.js'
 import { useContactsStore }      from '../../stores/contactsStore.js'
 import { useOpportunitiesStore } from '../../stores/opportunitiesStore.js'
 import { useMeetingsStore }      from '../../stores/meetingsStore.js'
@@ -35,6 +36,7 @@ import { useTasksStore }         from '../../stores/tasksStore.js'
 const ENTITY_UI = {
   lead:        { icon: Target,      route: '/leads',         store: useLeadsStore },
   contact:     { icon: Users,       route: '/contacts',      store: useContactsStore },
+  prospect:    { icon: ListChecks,  route: '/prospects',     store: useProspectsStore, detailRoute: (id) => `/prospects/${id}` },
   opportunity: { icon: Briefcase,   route: '/opportunities', store: useOpportunitiesStore },
   meeting:     { icon: Calendar,    route: '/meetings',      store: useMeetingsStore },
   task:        { icon: CheckSquare, route: '/tasks',         store: useTasksStore },
@@ -103,8 +105,9 @@ export function GlobalSearch() {
 
     // Set the selected record BEFORE navigating so the destination page's
     // detail panel is already open on first render.
-    ui.store.getState().openDetail(result.id)
-    navigate(ui.route)
+    // step089: a prospect has its own page; the others open a panel on their list.
+    if (ui.detailRoute) navigate(ui.detailRoute(result.id))
+    else { ui.store.getState().openDetail(result.id); navigate(ui.route) }
 
     setTerm('')
     close()

@@ -1173,6 +1173,153 @@ checks(mig, what, ok, detail) AS (
               AND NOT EXISTS (SELECT 1 FROM public.memberships m JOIN rk mr ON mr.role = m.role
                                WHERE m.user_id = p.id AND m.is_active AND mr.r >= pr.r)),
          'a FAIL lists people who lose rank — see supabase/verification/041_role_audit.sql (informational: it may be intended)'
+  -- ═══════════════════════ 042/043 · prospects (step087) ═══════════════════
+  UNION ALL
+  SELECT '042', 'tables prospects + prospect_categories exist',
+         to_regclass('public.prospects') IS NOT NULL AND to_regclass('public.prospect_categories') IS NOT NULL,
+         'absent = run 042 (the Prospects page shows a load error)'
+
+  UNION ALL
+  SELECT '042', 'prospects + prospect_categories have RLS enabled',
+         COALESCE((SELECT bool_and(relrowsecurity) FROM pg_class
+                    WHERE oid IN (to_regclass('public.prospects'), to_regclass('public.prospect_categories'))), false),
+         'off = any signed-in user of any org could read every org''s prospects'
+
+  UNION ALL
+  SELECT '042', 'prospects_tenant_isolation + prospect_categories_tenant_isolation are RESTRICTIVE',
+         (SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND permissive = 'RESTRICTIVE'
+            AND policyname IN ('prospects_tenant_isolation','prospect_categories_tenant_isolation')) = 2,
+         'absent/permissive = no tenant isolation'
+
+  UNION ALL
+  SELECT '042', 'prospects has PERMISSIVE SELECT/INSERT/UPDATE/DELETE; categories likewise (Admin writes)',
+         (SELECT count(DISTINCT cmd) FROM pg_policies WHERE schemaname = 'public' AND tablename = 'prospects'
+            AND permissive = 'PERMISSIVE' AND cmd IN ('SELECT','INSERT','UPDATE','DELETE')) = 4
+         AND (SELECT count(DISTINCT cmd) FROM pg_policies WHERE schemaname = 'public' AND tablename = 'prospect_categories'
+            AND permissive = 'PERMISSIVE' AND cmd IN ('SELECT','INSERT','UPDATE','DELETE')) = 4,
+         'missing = nobody (or everybody) can read/write'
+
+  UNION ALL
+  SELECT '042', 'no prospects policy reads profiles.role / auth.role()',
+         NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename IN ('prospects','prospect_categories')
+                     AND (coalesce(qual,'') || ' ' || coalesce(with_check,'')) ~* '(profiles|auth\.role\(\))'),
+         'a hit = a policy trusts the forgeable copy of the role'
+
+  UNION ALL
+  SELECT '042', 'prospects / prospect_categories are NOT in tenant_isolation_excluded()',
+         NOT (ARRAY['prospects','prospect_categories'] && public.tenant_isolation_excluded()), 'excluded = no isolation'
+
+  UNION ALL
+  SELECT '042', 'indexes: unique (org_id, category_id, name_key), (org_id, category_id), (org_id, name_key), (org_id, created_at), search',
+         (SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'prospects' AND indexname IN
+            ('prospects_org_category_key_uq','prospects_org_category_idx','prospects_org_name_key_idx','prospects_org_created_idx')) = 4
+         AND EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'prospects'
+                     AND indexname IN ('prospects_company_trgm_idx','prospects_company_lower_idx'))
+         AND EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'prospects'
+                     AND indexname = 'prospects_org_category_key_uq' AND indexdef ILIKE 'CREATE UNIQUE%'),
+         'missing = duplicates possible within a category / slow search'
+
+  UNION ALL
+  SELECT '042', 'unique index (org_id, lower(name)) on prospect_categories',
+         EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'prospect_categories'
+                 AND indexname = 'prospect_categories_org_name_uq' AND indexdef ILIKE '%UNIQUE%lower%'),
+         'absent = duplicate category names possible'
+
+  UNION ALL
+  SELECT '042', 'normalize_company_name() exists, is IMMUTABLE and gives the documented keys',
+         to_regprocedure('public.normalize_company_name(text)') IS NOT NULL
+         AND COALESCE((SELECT p.provolatile = 'i' FROM pg_proc p WHERE p.oid = to_regprocedure('public.normalize_company_name(text)')), false)
+         AND public.normalize_company_name('Acme (Pvt.) Ltd.') = 'acme'
+         AND public.normalize_company_name('A & B Limited') = 'a and b'
+         AND public.normalize_company_name('Company X') = 'company x',
+         'must agree with src/lib/companyName.js'
+
+  UNION ALL
+  SELECT '042', 'triggers: prospects_before_write, prospects_updated_at, prospects_fill_org, prospects_check_links, prospect_categories_fill_org/updated_at, organizations_seed_prospect_categories',
+         (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname IN
+            ('prospects_before_write','prospects_updated_at','prospects_fill_org','prospects_check_links',
+             'prospect_categories_fill_org','prospect_categories_updated_at','organizations_seed_prospect_categories')) = 7,
+         'absent = name_key / org_id / timestamps / same-company link check / seeding for new orgs not maintained'
+
+  UNION ALL
+  SELECT '042', 'every organization has the six default prospect categories',
+         NOT EXISTS (SELECT 1 FROM public.organizations o, unnest(public.default_prospect_category_names()) d(n)
+                     WHERE NOT EXISTS (SELECT 1 FROM public.prospect_categories c WHERE c.org_id = o.id AND lower(c.name) = lower(d.n))),
+         COALESCE((SELECT string_agg(DISTINCT o.name, ', ') FROM public.organizations o, unnest(public.default_prospect_category_names()) d(n)
+                   WHERE NOT EXISTS (SELECT 1 FROM public.prospect_categories c WHERE c.org_id = o.id AND lower(c.name) = lower(d.n))),
+                  'none lacking') || ' (an Admin may have renamed one on purpose)'
+
+  UNION ALL
+  SELECT '042', 'prospects.name_key matches normalize_company_name(company_name) on every row',
+         NOT EXISTS (SELECT 1 FROM public.prospects p WHERE p.name_key <> public.normalize_company_name(p.company_name)),
+         'a mismatch = rows written while the trigger was off, or the rule changed — run: UPDATE public.prospects SET company_name = company_name'
+
+  UNION ALL
+  SELECT '043', 'prospects_with_status(...) is SECURITY INVOKER, authenticated-only',
+         EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'prospects_with_status'
+                 AND NOT p.prosecdef AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                 AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')),
+         'definer = RLS bypass; anon-executable = callable without login; absent = run 043'
+
+  UNION ALL
+  SELECT '043', 'prospect_category_usage() and prospect_name_check(text) exist and are SECURITY INVOKER',
+         (SELECT count(*) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
+            AND p.proname IN ('prospect_category_usage','prospect_name_check') AND NOT p.prosecdef
+            AND has_function_privilege('authenticated', p.oid, 'EXECUTE')) = 2,
+         'absent = run 043'
+
+  UNION ALL
+  SELECT '043', 'convert_prospect_to_lead is intentionally NOT a SQL function (done in the app lead service)',
+         to_regprocedure('public.convert_prospect_to_lead(uuid)') IS NULL,
+         'informational: a SQL version would bypass the app lead rules'
+
+  -- ═══════════════════════ 044 · prospect comments (step089) ═══════════════
+  UNION ALL
+  SELECT '044', 'table prospect_comments exists with RLS enabled',
+         COALESCE((SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.prospect_comments')), false),
+         'absent = run 044 (the prospect page cannot show or save comments)'
+
+  UNION ALL
+  SELECT '044', 'prospect_comments_tenant_isolation is RESTRICTIVE and the table is NOT in tenant_isolation_excluded()',
+         EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'prospect_comments'
+                 AND policyname = 'prospect_comments_tenant_isolation' AND permissive = 'RESTRICTIVE')
+         AND NOT ('prospect_comments' = ANY (public.tenant_isolation_excluded())),
+         'a missing restrictive policy would let one company read another company''s comments'
+
+  UNION ALL
+  SELECT '044', 'prospect_comments has PERMISSIVE SELECT, INSERT, UPDATE and DELETE policies',
+         (SELECT count(DISTINCT cmd) FROM pg_policies WHERE schemaname = 'public' AND tablename = 'prospect_comments'
+            AND permissive = 'PERMISSIVE' AND cmd IN ('SELECT','INSERT','UPDATE','DELETE')) = 4,
+         'expected: read/add any member; edit author; delete author or Admin'
+
+  UNION ALL
+  SELECT '044', 'no prospect_comments policy reads profiles.role or auth.role()',
+         NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'prospect_comments'
+                     AND (COALESCE(qual, '') || ' ' || COALESCE(with_check, '')) ~* '(profiles|auth\.role\(\))'),
+         'roles must come from the active company membership (current_org_role())'
+
+  UNION ALL
+  SELECT '044', 'prospect_comments: FK to prospects is ON DELETE CASCADE; index (prospect_id, created_at)',
+         EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('public.prospect_comments')
+                 AND contype = 'f' AND confrelid = to_regclass('public.prospects') AND confdeltype = 'c')
+         AND EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'prospect_comments'
+                     AND indexname = 'prospect_comments_prospect_idx'),
+         'cascade removes comments with their prospect'
+
+  UNION ALL
+  SELECT '044', 'triggers: before_write, updated_at, fill_org, check_parent on prospect_comments',
+         (SELECT count(*) FROM pg_trigger WHERE tgrelid = to_regclass('public.prospect_comments') AND NOT tgisinternal
+            AND tgname IN ('prospect_comments_before_write','prospect_comments_updated_at',
+                           'prospect_comments_fill_org','prospect_comments_check_parent')) = 4,
+         'before_write trims the body and freezes prospect / company / author'
+
+  UNION ALL
+  SELECT '044', 'prospects_with_status returns comment_count + last_comment_at, SECURITY INVOKER, authenticated-only',
+         EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'prospects_with_status'
+                 AND NOT p.prosecdef AND pg_get_function_result(p.oid) LIKE '%comment_count%last_comment_at%'
+                 AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                 AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')),
+         'if this fails after 044 ran, 043 was re-run afterwards: run 044 again'
 
   -- ═══════════════════════ ALL · not tied to one migration ════════════════
   UNION ALL   -- RLS enabled on EVERY public table

@@ -96,6 +96,21 @@ const ENTITIES = [
     }),
   },
   {
+    type:    'prospect',
+    label:   'Prospects',
+    table:   'prospects',
+    columns: 'id, company_name, contact_name, comment',
+    search:  ['company_name', 'contact_name', 'comment'],
+    order:   { column: 'created_at', ascending: false },
+    toResult: (r) => ({
+      id:        r.id,
+      type:      'prospect',
+      title:     r.company_name || 'Unnamed prospect',
+      subtitle:  [r.contact_name, r.comment].filter(Boolean).join(' · '),
+      meta:      '',
+    }),
+  },
+  {
     type:    'opportunity',
     label:   'Opportunities',
     table:   'opportunities',

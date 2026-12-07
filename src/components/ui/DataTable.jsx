@@ -290,7 +290,7 @@ function Checkbox({ checked, onChange, label }) {
 }
 
 // ── Row actions ───────────────────────────────────────────────────────────────
-function RowActionsMenu({ actions }) {
+export function RowActionsMenu({ actions, label = 'Row actions' }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
 
@@ -314,7 +314,8 @@ function RowActionsMenu({ actions }) {
           transition-colors duration-120
           ${open ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}
         `}
-        aria-label="Row actions"
+        aria-label={label}
+        aria-expanded={open}
       >
         <MoreHorizontal size={15} />
       </button>
@@ -324,11 +325,13 @@ function RowActionsMenu({ actions }) {
           {actions.map((a) => (
             <button
               key={a.label}
-              onClick={() => { setOpen(false); a.onClick() }}
+              onClick={() => { if (a.disabled) return; setOpen(false); a.onClick() }}
+              disabled={a.disabled}
+              title={a.title}
               className={`
                 w-full flex items-center gap-2.5 px-3 py-1.5 text-sm text-left
                 transition-colors duration-120
-                ${a.danger ? 'text-red-600 hover:bg-red-500/10' : 'text-gray-700 hover:bg-gray-100'}
+                ${a.disabled ? 'text-gray-300 cursor-not-allowed' : a.danger ? 'text-red-600 hover:bg-red-500/10' : 'text-gray-700 hover:bg-gray-100'}
               `}
             >
               {a.icon && <a.icon size={14} className={a.danger ? '' : 'text-gray-400'} />}

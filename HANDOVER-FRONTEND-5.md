@@ -856,3 +856,120 @@ UI only. No SQL, no schema, no RLS/auth/permission change.
 11. Compact / Default / Large display sizes; one column on a narrow window.
 12. Repeat create + edit in Accord and ACE Advisory.
 13. Import, table, filters, Export still work.
+
+## 25. step087 — Prospects (categorised prospect lists, linked to Leads and Clients)
+
+**Run order (Supabase SQL editor, in this order; each is one idempotent transaction):**
+1. `supabase/clean-install/042_prospects.sql` — `normalize_company_name()`, `prospect_categories`, `prospects`, RLS, seeds the six categories for every company and for new companies.
+2. `supabase/clean-install/043_prospect_functions.sql` — `prospects_with_status(...)`, `prospect_category_usage()`, `prospect_name_check(text)`.
+3. `supabase/verification/069_migration_state.sql` — new 042/043 checks (all must PASS).
+(041 and its `041_role_audit.sql` pre-run report must already be done; 042 only needs 022/022a/030/032.)
+Deploy the frontend after 042 + 043, otherwise the Prospects page shows "Could not load prospects".
+
+**What Contacts is (investigated, unchanged):** `/contacts` page = `ViewHeader` toolbar + `DataTable` + detail panel; whole list loaded client-side via React Query (`useContacts`) and filtered in a Zustand store; `contacts` RLS is "any authenticated member" for SELECT/INSERT/UPDATE/DELETE, no owner column; route open to every role; sidebar + command menu + global search entries; Import/Export are CSV via `ImportModal`/`exportService`. Prospects reuses `ViewHeader`, `Modal`, `FormKit`, the DataTable look and its `RowActionsMenu` (exported, and now supports `disabled`/`title` on an action — Contacts unaffected), `useFocusTrap`, `sanitizeNumberInput`. It cannot reuse `DataTable` itself because that is client-side with no inline expand or server paging.
+
+**Leads / Clients facts used:** lead company = `leads.company`, contact person = `leads.name`; client name = `clients.name`; Clients table is keyed by `clients.id`. Conversion uses the existing `insertLead` + `ownershipStamp` (see decision below).
+
+**Database**
+- `prospect_categories` (like `org_modules`): everyone in the company reads, Admin writes; unique `(org_id, lower(name))`.
+- `prospects`: `category_id` is NOT NULL (RESTRICT delete), `company_name` NOT NULL, everything else optional, blanks null, `headcount >= 0`, `lead_id`/`client_id` ON DELETE SET NULL, `name_key` maintained by trigger (never trusted from the client), unique `(org_id, category_id, name_key)`, indexes on `(org_id, category_id)`, `(org_id, name_key)`, `(org_id, created_at)`, trigram or `lower(company_name)` for search. A trigger refuses a category/lead/client from another company.
+- **RLS matched to Contacts:** SELECT, INSERT, UPDATE = any org member (what "Contacts … — authenticated" allows); DELETE = **Admin only** (Contacts lets every member delete and has no creator column, so I took your "otherwise Admin only"). All policies use `current_org_role()` / `is_org_member()`; none reads `profiles.role` or `auth.role()`; no name matching. No other table's policy is touched.
+- **Normalisation** (one SQL function, one JS helper `src/lib/companyName.js`): NFC, lower-case, `&` → "and", delete `. ' ’ ‘`, other punctuation → space, collapse spaces, drop TRAILING `ltd limited plc pvt private inc co company bd bangladesh` (repeatedly, only after a space, never a name that is only that word), fall back to the trimmed lower-case input if nothing is left. Bangla/Unicode text is kept as is (no case; no Bangla suffix words are stripped).
+- `prospects_with_status()`: SECURITY INVOKER. Status = client (client_id set, or a client's normalised name equals `name_key`) else lead (lead_id set or a lead matches) else prospect; returns matched ids and `linked`/`name`. Client/lead names are normalised once per call and hash-joined (no per-row lookups). **Caveat:** the lead side follows the caller's own lead visibility (leads SELECT is role-scoped), so a Manager/Employee only sees "Lead by name" for leads they can see; an explicit `lead_id` always counts. The convert action refuses on the same status, and the unique rule cannot stop two people each creating a lead for a company the other can't see.
+- **Convert to lead is done in the frontend, not SQL (decision).** The app's lead rules — owner/created-by stamp, derived value, activity log — live in `leadsService`/the leads store; an INSERT from SQL would bypass them. Flow: re-read the prospect → refuse if already lead/client → `insertLead` (company, contact name or company, phone, designation, headcount, comment → notes, source "Other" with the category name as source detail, priority Medium, you as assignee, value 0) → set `prospects.lead_id` → if linking fails the new lead is deleted again → activity entry "From prospect list: <category>". There is no `convert_prospect_to_lead` SQL function.
+- No schema change to leads/clients; no index added to them either (an index on the normalised name cannot be used through their RLS).
+
+**Frontend** (new): `src/pages/ProspectsPage.jsx`, `src/components/prospects/*` (toolbar, table, pagination, form, convert dialog, link picker, categories modal, import modal, category filter), `src/hooks/useProspects.js` (keys carry org id + filters + page), `src/services/prospectsService.js`, `src/stores/prospectsStore.js` (reset on company switch via `WORKSPACE_STORES`), `src/lib/{companyName,prospectsData,prospectImport,downloadCsv}.js`. Wired: route `/prospects`, sidebar item after Contacts (Workspace), command menu ("Prospects", "New prospect", search results), global search entity. Not added to Dashboard, Analytics, default-module list or anywhere else. Leads/Clients/Contacts pages unchanged.
+- Page: server-side search (debounced, company/comment/contact name/phone), Category multi-select, Status select, 50 per page with page buttons and total, server-side sort (Company, Comment, Status). Row: Company (click = Edit dialog) + category chip, comment (one line, full text on hover), Status badge (Lead/Client link to the record; tooltip says "matched by company name" when not an explicit link), chevron to expand Contact name / Contact no / Designation / Headcount (or "No contact details yet. Add details"), actions: Convert to lead (disabled with reason when lead/client), Edit, Link to client…/lead…, Unlink, Delete (Admin).
+- New/Edit dialog: Company (required), Category (required — the table needs it; preselected when exactly one category filter is active, otherwise you choose), Comment, collapsed More details. Inline "Already a client" / "Already a lead" (still saveable); same-category duplicate → "That company is already in this category."
+- Bulk: select rows → "Convert N to leads" with a confirmation listing how many convert and how many are skipped. Manage categories (Admin): counts, add, rename, archive/restore, reorder (switch the list to "All"), delete only when empty.
+- Import (Manager and above, like Contacts): Company required; Category, Comment, Contact Name, Phone, Designation, Headcount; headers case/space tolerant; BOM; quoted commas/newlines. Validate step: ready / skipped (with reasons) / headcounts left blank / unknown categories (per category: create it [Admin only] or put in an existing one); no Category column → pick one category; rows with a blank category go to a chosen category. Duplicates by normalised name in a category (file or database) are skipped, never overwritten. 500 rows per chunk with progress; a failing chunk stops and lists the rows not saved; re-running the same file is safe (database unique rule, `ON CONFLICT DO NOTHING`). Cells starting `= + - @` are stored as typed and prefixed with `'` in Export (and un-prefixed on import, so a round trip returns the original).
+- Export CSV: the current filtered result, all pages (1000 per request), same columns as the import.
+
+**"From prospect list: <category>" note on the lead:** not added — the new lead carries source "Other" with the category as source detail, which the lead already shows as "Other: <category>"; a manual "Other" lead is indistinguishable, so I added nothing to the lead UI.
+
+**Tested**
+- PGlite (a real Postgres in WebAssembly, stubbed Supabase helpers) on 042 + 043 applied twice: seeding for existing and new organisations; both companies separate; Employee cannot add categories or delete prospects, Admin can; case-insensitive duplicate category refused; same company twice in a category refused, in another category allowed; negative headcount, blank name, forged org_id and a category from another company refused; the status function with matched/unmatched names, client/lead by name and linked, a lead hidden from an Employee, link to another company's client refused; search, wildcard escaping, category/status filters, sort, total count; category delete refused while it has prospects; the new 069 checks all PASS; JS and SQL normalisation agree on 35 tricky names (Ltd./Limited, (Pvt.), &, extra spaces, tabs/NBSP, Bangla, combining accents); 3,000 prospects × 2,000 leads × 2,000 clients page query about 0.8 s inside PGlite (a WebAssembly build, far slower than real Postgres).
+- Node tests: normalisation, CSV parsing (BOM, quoted commas/newlines, header aliases), headcount parsing, category matching, import plan (unknown categories, create/redirect, blank category, duplicates in file/database, same company in different categories), formula guard and export→import round trip, convert rules, pagination windows, plus a server-render smoke test of the table. `npm run build` passes; the undefined-identifier ESLint check reports 0 problems in the new/changed files (two existing unused-variable errors in `authStore.js` and `permissions.js` are not from this step).
+- **Not tested:** anything against your real Supabase (nothing was run there), the browser UI (layout at Compact/Default/Large, sidebar states, the amber ACE line, focus trap, keyboard use), the convert flow against a real database (the lead insert and link), the CSV import through PostgREST upsert (`on_conflict=org_id,category_id,name_key`), pg_trgm availability (falls back to a `lower()` index with a NOTICE), the 5,000-row speed on a real project.
+
+**Manual tests**
+1. Run 042, 043, 069 → all PASS. Open Prospects in Accord and in ACE Advisory: six categories each, empty lists.
+2. Add a prospect (name + category only); add another with comment and More details.
+3. Category chips show on rows; archived category (after step 12) still shows on its prospects.
+4. Chevron "See more": values appear; a row without details shows "No contact details yet" and the Add details link opens the form with More details open.
+5. Import a ~5,000-row CSV: search, Category (multi), Status filters, sort, page 2…last; total count and speed feel instant.
+6. Add a company whose name equals an existing client (try "Ltd" vs "Limited"): the dialog says "Already a client"; after saving the row shows a green Client badge linking to the client, tooltip "matched by company name".
+7. Same with an existing lead (as Admin): blue Lead badge with link. As an Employee, a lead you cannot see does not show (documented caveat).
+8. Convert one prospect: confirm dialog → lead appears (source Other: category, you as assignee), row turns Lead; Convert is disabled on Lead/Client rows with a tooltip. Select several incl. a client row → "Convert N to leads", dialog lists skipped.
+9. Link to client… for a prospect with a different name: pick client → Client badge ("linked"); Unlink reverts. Same for lead.
+10. Edit via clicking the company; duplicate in the same category shows the plain-words error; Esc with changes asks to discard; Ctrl+Enter saves; Enter in a field does not.
+11. Delete: only Admin sees Delete; non-admin cannot delete.
+12. Manage categories (Admin only button): add, rename, archive (disappears from pickers/filter), restore, reorder in "All", delete refused while it has prospects, allowed when empty.
+13. Import a file with an unknown category: choose "create" (Admin) for one and "put in <existing>" for another; blank-category rows go to the chosen one; bad headcounts reported and left blank; re-import the same file: everything skipped, no duplicates.
+14. Export CSV with a filter on: only that result, all pages; open in Excel — a company starting with "=" is shown with a leading apostrophe; re-import the export works.
+15. Two companies are independent (switch with the company switcher; the list and categories change; no stale rows).
+16. Global search / Ctrl+K: "Prospects" and "New prospect" commands; a prospect search result opens its edit dialog.
+17. Compact / Default / Large display sizes, sidebar expanded and collapsed.
+
+## 26. step089 — Prospects work like Leads and Clients: a prospect page with a comment history
+
+**Supersedes parts of section 25:** the inline "See more" row and the Comment column are gone (the note lives on the page), the status word "Prospect" is now **Untouched** (the database value is still `prospect`), the multi-select Category dropdown became category tabs, and a search result opens the prospect **page** (no edit dialog). Everything else in section 25 (CSV import/export, convert, link, categories, DB design for 042/043) is unchanged.
+
+### Run order (Supabase SQL editor, in this order, each once)
+1. `supabase/clean-install/042_prospects.sql` and `043_prospect_functions.sql` — only if not already run.
+2. **`supabase/clean-install/044_prospect_comments.sql`** (new) — creates `prospect_comments`, and **replaces** `prospects_with_status()` with the same function plus `comment_count`, `last_comment_at` and the sort key `activity`.
+3. `supabase/verification/069_migration_state.sql` — the new `044` rows must all be PASS.
+4. Deploy the frontend after 044. Before 044 the list still loads (the new columns are just absent: no counts) but comments cannot be read or saved.
+
+**Do not re-run 043 after 044.** 043 recreates the old function and the list would lose its comment counts and the "Last activity" sort (the 069 row "prospects_with_status returns comment_count + last_comment_at" turns FAIL; re-running 044 fixes it). Nothing in 042/043 was edited.
+
+### What 044 does
+- `prospect_comments(id, org_id, prospect_id → prospects ON DELETE CASCADE, body 1–2000 chars trimmed, created_by → profiles ON DELETE SET NULL, created_at, updated_at)`; index `(prospect_id, created_at DESC)`.
+- Tenant pattern of 042: `org_id DEFAULT current_org_id()`, `fill_org_id('created_by')`, RESTRICTIVE `prospect_comments_tenant_isolation`, PERMISSIVE policies with `current_org_role()` / `auth.uid()` (never `profiles.role`).
+  - read + add: any member (the author is forced to be the signed-in user — nobody can post as someone else)
+  - edit: the author only (body only; a trigger freezes prospect, company, author and created_at)
+  - delete: the author, or an Admin for any comment
+  - a comment on another company's prospect is refused by a trigger
+- `prospects_with_status()`: comment stats come from ONE grouped pass over the company's comments (no per-row queries). Paging, filters, status logic and every existing sort are unchanged. New sort `activity` = newest comment first, prospects with no comment after them, then by creation date.
+- Deleting a prospect deletes its comments. Deleting a person's profile keeps their comments (author becomes "Former member").
+
+### Frontend
+- Route `/prospects/:id` → `src/pages/ProspectRecordPage.jsx` (declared after `/prospects`). Same layout as the client page: shared `RecordRail` (fed by the list's CURRENT page — same filters, same cache), fixed header, one scroll area; Details card on the left, Comments on the right. `j` / `k` / arrows step through the rail, `Esc` goes back.
+- Header: company, category chip, status chip (Lead / Client chips link to that lead or client). Actions: Edit, Delete (Admin only, asks first), **Set follow-up**, primary **Convert to lead** (disabled with the reason shown when the company is already a lead or client).
+- Details card (`ProspectDetails`): only filled fields — contact, designation, phone, headcount, and the note as "About" (links/emails clickable, no innerHTML; clamped to 3 lines with Show more). Nothing filled → no card.
+- Comments (`ProspectComments`): one always-visible box ("Add a comment…", Post, Ctrl/Cmd+Enter), newest first, 20 per page + "Show more", avatar + name + relative time (exact date on hover), line breaks kept. Optimistic add: it appears at once and is taken back (text returns to the box, error shown) if the save fails. Author edits in place; author or Admin deletes, with a confirmation. "No comments yet." when empty.
+- **Set follow-up**: tasks can already point at any record (`tasks.related_type` / `related_id`, migration 025), so this was built. It opens the existing Add activity dialog and writes **only a task** (type Follow-up or Call, related to the prospect, assigned to you). It does not write an activity row: activity SELECT (013) has no prospect branch, so non-admins could not read it back. A date is required. The follow-up shows on the Tasks page with the type "Prospect".
+- List (`/prospects`): whole row opens the page; company name is a real link (focus, Enter, middle-click). Columns: Company (contact muted under it, only if present), Category, Status, Comments (count only above zero), Last activity (relative; if there are no comments yet, the created time in muted text with "Added …" on hover). Row menu: Open, Convert, Edit, Link/Unlink, Delete (Admin). Category tabs with counts (company totals, so they do not move while searching), Status filter (All / Untouched / Lead / Client), Search (company, contact, phone — and the note text, as before), Sort (Last activity / Company A–Z / Newest). One **Add prospect** button; after saving you stay on the list and the new row (if it is on this page) is highlighted for about 2 seconds.
+- Remembered: category, status and sort per company (`localStorage`, in try/catch). Search text and page are remembered while the app is open. Back to the list keeps filters, search, sort, page **and scroll position**.
+- Removed: `CategoryFilter.jsx` (the dropdown). New: `StatusChip`, `CategoryTabs`, `ProspectRail`, `ProspectDetails`, `ProspectComments`, `LinkedText`, `lib/relativeTime.js`, `lib/linkify.js`, `lib/prospectView.js`.
+- CSV import is unchanged. A long imported Comment shows on the page's About row, clamped with Show more.
+
+### Not on the prospect page (deliberate)
+Link to client / lead and Unlink stay in the list's row menu (they are rare); the page shows the link through the status chip. Stepping past the last row of a 50-row page goes through the list's pager, not the rail.
+
+### Tested
+- `044` on a scratch Postgres (PGlite, Supabase helpers stubbed), 042 + 043 once and 044 **twice**: two companies; RLS (read/add by members, ACE member and Admin-in-ACE see none of Accord's comments, forged `org_id`, forged author, other company's prospect all refused); author-only edit, Admin cannot edit others', non-author/non-member cannot delete, Admin can; cannot move a comment to another prospect / company / author; blank and 2001-char refused, 2000 ok; counts and `last_comment_at` correct and not mixed across companies; `activity` sort both ways; all older sorts, paging, `p_ids`, status and search unchanged; cascade on prospect delete; profile deletion keeps the comment; the new 069 rows all PASS, FAIL when 043 is re-run after 044, PASS again after re-running 044. Testing found and fixed one bug (the "frozen author" trigger blocked the profile-delete SET NULL).
+- Node: relative time, link splitting (including `javascript:` / `<script>` / very long input), remembered-view parsing (corrupt, stale, blocked storage), status mapping, `toProspect` with and without the new columns. Server-render smoke of the table, details card and tabs.
+- `npm run build` passes; undefined-identifier lint is clean on every changed file.
+
+### NOT tested
+Real Supabase and PostgREST (the `author:profiles!created_by(name, avatar_url)` embed needs the `created_by → profiles` foreign key from 044 and read access to profiles — if names show as "Former member" for everyone, check that); the browser (focus order, optimistic add/rollback, Ctrl+Enter, scroll restore, the three display sizes, collapsed sidebar); the follow-up task flow; speed with thousands of prospects and comments on a real project.
+
+### Manual tests
+1. Run 044, then 069: all `044` rows PASS. Open **Prospects**.
+2. Click anywhere on a row → the prospect page opens. Tab to a company name and press Enter → opens; middle-click → new tab.
+3. Details card shows only filled fields; a prospect with only a name shows no card. A long imported note is clamped, Show more / Show less work, a URL and an email in it are clickable.
+4. Post a comment (button, then Ctrl/Cmd+Enter): it appears at once at the top. Turn the network off and post: the comment disappears, the text returns to the box with an error.
+5. Edit your own comment (pencil → Save / Cancel); "edited" appears. Delete your own (asks first).
+6. Sign in as an Admin: delete someone else's comment (works). Sign in as a non-admin: no pencil or trash on someone else's comment; a non-Admin who is not the author cannot delete it.
+7. Post 25 comments: 20 show, Show more loads the rest. Empty prospect: "No comments yet."
+8. Back on the list: Comments column shows the count only for prospects with comments; Last activity shows "just now / 3h ago"; hover shows the exact time. Sort by Last activity: commented prospects first, newest comment on top.
+9. A prospect whose company is already a client or lead shows a Client / Lead chip; clicking it opens that client or lead. Convert is disabled with the reason. On an untouched prospect, Convert to lead from the page: the chip becomes Lead and links to the new lead.
+10. Set filters (category tab, Status = Untouched, Sort = Company A–Z, page 2, scroll down), open a prospect, press the back arrow: the same filters, page and scroll position return. Reload the browser: category, status and sort are remembered (search and page are not).
+11. Untouched + Company A–Z, next 50 via the pager; open one, `j` / `k` step through the rail, back returns to the same spot.
+12. Add prospect (category tab active → preselected): the dialog closes, you stay on the list, the new row is highlighted briefly. Empty company: calm "No prospects yet"; filter with no result: "Nothing matches" + Clear filters.
+13. Set follow-up on a prospect: pick a date, Save; the task is on the Tasks page, related "Prospect". Without a date: an error asks for one.
+14. Switch company: comments, counts and categories change; nothing from the other company shows, even for the same company name.
+15. Delete a prospect as Admin (asks first): back on the list; its comments are gone. A non-admin sees no Delete.
+16. Compact / Default / Large display sizes, sidebar expanded and collapsed (the rail collapses with the chevron; below the `lg` width it is hidden and the back arrow is used).
