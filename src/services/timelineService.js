@@ -33,6 +33,9 @@ export const TIMELINE_TYPES = {
   FOLLOWUP_LOGGED:     'followup_logged',
   FOLLOWUP_SCHEDULED:  'followup_scheduled',
   MEETING_NOTE_ADDED:  'meeting_note_added',
+  // step079 — written by the lead page when a follow-up task is completed / moved.
+  FOLLOWUP_DONE:        'followup_done',
+  FOLLOWUP_RESCHEDULED: 'followup_rescheduled',
   // Written by the send-email Edge Function under the service-role key, not by
   // this service — the browser is not permitted to assert that a provider
   // accepted a message. Declared here so the timeline can render it.
@@ -292,6 +295,94 @@ export async function addMeetingNote({
     entity_id:    String(entityId),
     entity_label: entityLabel,
     metadata:     { summary, decisions, nextActions, attendees },
+    occurred_at:  new Date().toISOString(),
+  })
+}
+
+// ── step079: the lead page's "Add activity" dialog ────────────────────────────
+//
+// WHY THESE ARE NEW FUNCTIONS: addNote() / logFollowUp() stamp occurred_at = now
+// and have no room for a separate Outcome line or a back-dated activity. These
+// write the SAME event types (note_added, followup_logged) so every existing
+// reader still classifies them, with extra metadata:
+//
+//   metadata.outcome / body   the Description text (the original contract)
+//   metadata.result           the dialog's Outcome line
+//   metadata.nextFollowupDate the follow-up date, if one was set
+//   metadata.followupTaskId   the follow-up TASK that was created for it
+//   metadata.files            names of files attached in the same save
+//   metadata.hasTime          false when the activity was back-dated (the
+//                             time-of-day is synthetic, so the UI hides it)
+
+const localDay = (d) => {
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+/** Today → now (time is real). Any other day → noon local (time is synthetic). */
+export function occurredAtFor(date) {
+  const today = localDay(new Date())
+  if (!date || date === today) return { iso: new Date().toISOString(), hasTime: true }
+  const [y, m, d] = date.split('-').map(Number)
+  return { iso: new Date(y, m - 1, d, 12, 0, 0).toISOString(), hasTime: false }
+}
+
+const clip = (s) => (s.length > 120 ? s.slice(0, 120) + '…' : s)
+
+/**
+ * One activity entry. kind: 'Note' | 'Call' | 'Meeting' | 'Email' | 'Visit'.
+ * Note → note_added. Everything else → followup_logged with followupType = kind.
+ */
+export async function logActivityEntry({
+  entityType, entityId, entityLabel = '', kind, description = '', result = '',
+  activityDate = null, nextFollowupDate = null, followupTaskId = null, files = [],
+  actorName, actorId = null,
+}) {
+  const { iso, hasTime } = occurredAtFor(activityDate)
+  const common = {
+    actor: actorName, actor_id: actorId, subject: entityLabel,
+    entity_type: entityType, entity_id: String(entityId), entity_label: entityLabel,
+    occurred_at: iso,
+  }
+  const extra = {
+    result, nextFollowupDate, followupTaskId, files, hasTime,
+    createdAt: new Date().toISOString(),
+  }
+  const text = description || result || (files.length ? `Attached: ${files.join(', ')}` : '')
+
+  if (kind === 'Note') {
+    return insertEvent({
+      ...common, type: TIMELINE_TYPES.NOTE_ADDED, action: 'added a note', detail: clip(text),
+      metadata: { body: description, visibility: 'internal', ...extra },
+    })
+  }
+  return insertEvent({
+    ...common, type: TIMELINE_TYPES.FOLLOWUP_LOGGED,
+    action: `logged a ${kind.toLowerCase()}`, detail: clip(text),
+    metadata: { followupType: kind, outcome: description, ...extra },
+  })
+}
+
+/** "Follow-up done" / "Follow-up rescheduled" row on the lead's history. */
+export async function logFollowUpStatus({
+  entityType, entityId, entityLabel = '', status, followupType = '', dueDate = '', newDate = '',
+  followupTaskId = null, actorName, actorId = null,
+}) {
+  const done = status === 'done'
+  const what = followupType && followupType !== 'Follow-up' ? `${followupType} follow-up` : 'Follow-up'
+  return insertEvent({
+    type:         done ? TIMELINE_TYPES.FOLLOWUP_DONE : TIMELINE_TYPES.FOLLOWUP_RESCHEDULED,
+    actor:        actorName,
+    actor_id:     actorId,
+    action:       done ? 'completed a follow-up' : 'rescheduled a follow-up',
+    subject:      entityLabel,
+    detail:       done
+      ? `${what} done${dueDate ? ` (was due ${dueDate})` : ''}`
+      : `${what} moved ${dueDate ? `from ${dueDate} ` : ''}to ${newDate}`,
+    entity_type:  entityType,
+    entity_id:    String(entityId),
+    entity_label: entityLabel,
+    metadata:     { followupType, dueDate, newDate, followupTaskId },
     occurred_at:  new Date().toISOString(),
   })
 }

@@ -16,6 +16,7 @@
 // assignee instead of each holding a line behind a divider.
 
 import React from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useLeadsStore, STAGES, STAGE_COLORS, PRIORITY_COLORS } from '../../stores/leadsStore.js'
 import { Avatar } from '../ui/Avatar.jsx'
 import { sourceText, recurringText } from '../../lib/leadValue.js'
@@ -24,7 +25,8 @@ const fmt = (n) =>
   n >= 1000000 ? `৳${(n / 1000000).toFixed(1)}M` : n >= 1000 ? `৳${(n / 1000).toFixed(0)}K` : `৳${n}`
 
 export function LeadsKanban() {
-  const { getFilteredLeads, openDetail, updateStage } = useLeadsStore()
+  const { getFilteredLeads, updateStage } = useLeadsStore()
+  const navigate = useNavigate()
   const leads = getFilteredLeads()
 
   const grouped = STAGES.reduce((acc, stage) => {
@@ -39,7 +41,7 @@ export function LeadsKanban() {
           key={stage}
           stage={stage}
           leads={grouped[stage]}
-          onCardClick={openDetail}
+          onCardClick={(id) => navigate(`/leads/${id}`)}
           onDrop={(leadId) => updateStage(leadId, stage)}
         />
       ))}

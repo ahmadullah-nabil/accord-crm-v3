@@ -599,3 +599,47 @@ Not opened in a browser; 033 not run (syntax-parsed only); the lenient validator
 8. Headcount saves, shows in the panel and record page, appears in the export; CSV import with "Headcount" (good, blank, "abc").
 9. Convert to client copies headcount; Convert to opportunity does not.
 10. Contact → Lead prefill, duplicate detection and the step076 lead flows still work.
+
+## 15. step079 — lead page: master-detail layout + one "Add activity" dialog (UI only)
+
+**No migration, no SQL, no RLS/auth/permission changes.** Nothing was viewed in a browser.
+
+**Navigation.** Table row click, row action "Open" and Kanban cards `navigate('/leads/:id')`. Search / command-menu results still call `openDetail(id)` on the store and land on `/leads`; `LeadsPage` forwards that to `/leads/:id` (so the Contacts "open converted lead" flow works too). `LeadDetailPanel` was only mounted by `LeadsPage` → deleted, along with the step076/078 `LeadWorkspace`, `LeadInfoGrid`, `LeadActivityArea` and the already-unused `LeadRecordContent`. Filters and sort live in `leadsStore` and survive the trip; `LeadsPage` records `<main>`'s scroll and restores it on Back (POP only). Keys on the page: ↑/K previous, ↓/J next, Esc back to the table (ignored while typing or with a dialog open).
+
+**Files.** `pages/LeadRecordPage.jsx` (rewritten), `components/leads/{LeadRail,LeadInfoBlock,NextFollowUpLine,LeadHistory,AddActivityDialog}.jsx`, `lib/leadActivity.js` (pure logic), `hooks/{useLeadActivity,useLeadPageKeys,useFocusTrap}.js`, additions to `services/timelineService.js` (`logActivityEntry`, `logFollowUpStatus`, types `followup_done` / `followup_rescheduled`). Edited: `LeadsPage`, `LeadsTable`, `LeadsKanban`.
+
+**Add activity → what Save writes** (all existing tables):
+| Dialog | Written to |
+|---|---|
+| Note | `activities` `note_added` — `metadata.body` = Description |
+| Call / Meeting / Email / Visit | `activities` `followup_logged`, `metadata.followupType` = the type, `metadata.outcome` = Description (the original contract) |
+| Outcome | `metadata.result` |
+| Date | `activities.occurred_at` (today → now; other day → noon, `metadata.hasTime=false` so the UI shows no time) |
+| Next follow-up date + type | a **task** (`tasks`: type `Call` for Call, else `Follow-up`; title "<Type> follow-up — <company>"; due date; assignee = lead assignee; related to the lead) via the existing `useCreateTask`; the entry stores `metadata.followupTaskId` + `nextFollowupDate`. Tasks page, Dashboard and the Next follow-up line all read the task. |
+| Files | existing attachment upload to the lead; file names also kept on the entry (`metadata.files`) |
+| Created by | `activities.actor` / `actor_id`. (`metadata.createdAt` holds the real save time; the table's Date is the activity date.) |
+- **Meeting type** is logged as an activity of type Meeting (it does not create a `meetings` row: the dialog has no time, attendees or invite). A follow-up date still creates a follow-up task. The Meetings tab also lists real meeting rows.
+- An entry is only written when there is a description, an outcome or a file; a follow-up date alone creates just the task (it then appears as a "Follow-up" row).
+- **Next follow-up line** = earliest open task of type Follow-up/Call with a date. Done → task Completed (`useToggleTaskComplete`) + a "Follow-up done" row. Reschedule → task due date (`useUpdateTask`) + a "Follow-up rescheduled" row.
+- **Overdue** = date before today AND the backing task still open (text "Overdue" + red). Legacy "scheduled" entries have no task, so they are never flagged.
+
+**Known limit — edit/delete of entries.** `activities` has no UPDATE/DELETE policy (append-only, `013_activities_rls.sql`) and this step must not touch RLS, so notes/calls/meetings/emails/visits logged as activities **cannot be edited or deleted**; those rows show no icons. Rows backed by tasks and real meetings do get Edit (opens the existing task/meeting form) and Delete (confirm), gated with `useBatchTaskPermissions` / `useBatchMeetingPermissions`. The dialog therefore has no "edit mode". If you want editable entries, that needs a policy change (a separate, reviewed step).
+
+**Removed from lead pages:** Add-note card, Follow-up (Log completed / Schedule next) card, action-bar buttons Schedule meeting / Add task. Scheduling a real meeting (with attendees and calendar invite) is now done from the Meetings page. `NoteForm`, `FollowUpForm` and `TimelinePanel` are untouched (Contacts, Opportunities and others import them); `FollowUpForm` still has the optional `initialMode`/`initialType` props from step076 (now unused).
+
+**Not changed:** Contacts, Clients, Opportunities, RecordShell, ui/Modal (the focus trap is a hook used only by the new dialog).
+
+**Tests run:** `npm run build`; ESLint no-undef / jsx-no-undef / rules-of-hooks over `src` (0 problems); Node tests of `lib/leadActivity.js` (rows, tab filter and counts, hide system, visible columns, next follow-up, overdue, quick dates incl. year rollover, save rule, default follow-up type) and `lib/hasValue.js`.
+
+**Manual test list**
+1. Leads table → click a row → `/leads/:id`. Browser Back → table with the same filters/sort and scroll position. Also open from global search / ⌘K, and Contacts → convert → lands on the new lead.
+2. Rail: search filters only the rail; "New" opens the create form; selected item highlighted and scrolled into view; Prev/Next; collapse/expand (remembered); ↑↓/J/K move, Esc returns; below the `lg` width the rail is hidden and the header back arrow works.
+3. A lead with every field vs only name + company: no dashes/empty cells, groups reflow, Modules chips / Scope (3 lines + Show more) only when present; Details chevron remembered.
+4. Header: no Email icon without email, no Call without phone; Edit / Convert / To client / Delete follow permissions; Priority and Source chips only if set.
+5. Add activity: each type (Note, Call, Meeting, Email, Visit); placeholder changes; date; with and without Outcome; with a follow-up date via each quick chip and "Pick date"; follow-up type defaults to the activity type (Note → Other) until changed; attach one and several files (also a >limit/empty file to see the failure message); Ctrl+Enter saves; Esc asks to discard only after typing; Tab stays inside the dialog and focus returns to the button after closing. Save is disabled with nothing entered.
+6. After saving: the row appears at the top at once and is briefly highlighted; counts/tabs update; Files tab appears only once a file exists; the follow-up task appears on the Tasks page and Dashboard.
+7. Next follow-up line appears only with an open follow-up; overdue shows "Overdue" in red; Done logs "Follow-up done" and the line moves to the next open one (or disappears); Reschedule changes the date and logs a row.
+8. Row actions: a task row and a meeting row show Edit/Delete on hover (always on touch); activity rows show none.
+9. "Hide system updates" appears only when there are system rows and is remembered.
+10. Display sizes Compact / Default / Large; 1366px with the rail visible and collapsed; tablet/phone single column.
+11. Contacts and Clients pages unchanged (open a record, add a note on a contact).

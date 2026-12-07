@@ -26,6 +26,7 @@
 // not a decision.
 
 import React from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Target, Tag, DollarSign, Flag, Radio, User, Clock,
          Eye, Pencil, Trash2, Calendar , Building2, RefreshCw} from 'lucide-react'
 import { useLeadsStore, STAGE_COLORS, PRIORITY_COLORS, STAGES } from '../../stores/leadsStore.js'
@@ -44,8 +45,9 @@ const fmt = (n) =>
 export function LeadsTable() {
   const {
     getFilteredLeads, sortField, sortDir, setSort,
-    openDetail, openEditModal, openAddModal, deleteLead, updateStage,
+    openEditModal, openAddModal, deleteLead, updateStage,
   } = useLeadsStore()
+  const navigate = useNavigate()
 
   const { openAddModalWithPrefill } = useMeetingsStore()
   const { getPermissions } = useBatchLeadPermissions()
@@ -217,12 +219,12 @@ export function LeadsTable() {
       selectable
       sort={{ field: sortField, dir: sortDir }}
       onSort={setSort}
-      onRowClick={(l) => openDetail(l.id)}
+      onRowClick={(l) => navigate(`/leads/${l.id}`)}
       onAddNew={openAddModal}
       rowActions={(l) => {
         const perms = getPermissions(l)
         return [
-          { label: 'Open', icon: Eye, onClick: () => openDetail(l.id) },
+          { label: 'Open', icon: Eye, onClick: () => navigate(`/leads/${l.id}`) },
           perms.canEdit && {
             label: 'Edit', icon: Pencil, onClick: () => openEditModal(l.id),
           },

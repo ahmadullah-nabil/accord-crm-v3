@@ -15,12 +15,12 @@
 // panels mounted in the same order for the same reasons.
 
 import React, { useEffect } from 'react'
+import { useNavigate, useNavigationType } from 'react-router-dom'
 import { Target, RefreshCw } from 'lucide-react'
 import { LeadsSummaryBar }  from '../components/leads/LeadsSummaryBar.jsx'
 import { LeadsToolbar }     from '../components/leads/LeadsToolbar.jsx'
 import { LeadsTable }       from '../components/leads/LeadsTable.jsx'
 import { LeadsKanban }      from '../components/leads/LeadsKanban.jsx'
-import { LeadDetailPanel }  from '../components/leads/LeadDetailPanel.jsx'
 import { LeadFormModal }    from '../components/leads/LeadFormModal.jsx'
 import { useLeadsStore }    from '../stores/leadsStore.js'
 import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
@@ -31,8 +31,44 @@ import { MeetingDetailPanel } from '../components/meetings/MeetingDetailPanel.js
 import { TaskFormModal }      from '../components/tasks/TaskFormModal.jsx'
 import { TaskDetailPanel }    from '../components/tasks/TaskDetailPanel.jsx'
 import { OppFormModal }       from '../components/opportunities/OppFormModal.jsx'
+// step079: scroll position of <main> when the user opens a lead, restored when
+// they come back with the browser Back button (a POP navigation).
+let savedScroll = 0
+
 export function LeadsPage() {
-  const { viewMode, isLoading, error, initialize, leads, getFilteredLeads } = useLeadsStore()
+  const { viewMode, isLoading, error, initialize, leads, getFilteredLeads,
+          detailPanelOpen, selectedLeadId, closeDetail } = useLeadsStore()
+  const navigate = useNavigate()
+  const navType  = useNavigationType()
+
+  // step079: leads open as a full page, not a side panel. The table and Kanban
+  // navigate directly; anything that still calls openDetail(id) (global search,
+  // the command menu) lands here with the id selected, so forward it.
+  useEffect(() => {
+    if (detailPanelOpen && selectedLeadId) {
+      closeDetail()
+      navigate(`/leads/${selectedLeadId}`)
+    }
+  }, [detailPanelOpen, selectedLeadId, closeDetail, navigate])
+
+  // Remember the scroll position while this page is mounted…
+  useEffect(() => {
+    const main = document.querySelector('main')
+    if (!main) return undefined
+    const onScroll = () => { savedScroll = main.scrollTop }
+    main.addEventListener('scroll', onScroll, { passive: true })
+    return () => main.removeEventListener('scroll', onScroll)
+  }, [])
+
+  // …and put it back once the rows exist, but only on Back (POP), never on a
+  // fresh visit from the sidebar.
+  const restored = React.useRef(false)
+  useEffect(() => {
+    if (restored.current || navType !== 'POP' || isLoading || leads.length === 0) return
+    restored.current = true
+    const target = savedScroll
+    requestAnimationFrame(() => { const m = document.querySelector('main'); if (m) m.scrollTop = target })
+  }, [navType, isLoading, leads.length])
 
   // Fetch leads from Supabase when the page mounts.
   // initialize() is a no-op if the user is not authenticated.
@@ -66,9 +102,6 @@ export function LeadsPage() {
         {/* Kanban is stage-based; with stages off the table is the only view. */}
         {viewMode === 'table' || !LEADS_STAGE_ENABLED ? <LeadsTable /> : <LeadsKanban />}
       </div>
-
-      {/* Detail slide-in panel */}
-      <LeadDetailPanel />
 
       {/* Add / Edit lead modal */}
       <LeadFormModal />
