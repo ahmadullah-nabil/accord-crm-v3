@@ -442,3 +442,68 @@ Side effect to know about: light gray-400 is also used for disabled text, icons 
 - **Dashboard vertical budget at short windows.** Not measured. To protect the calendar's weeks, *Recent deals* is hidden when the viewport is under 760px tall (`[@media(max-height:760px)]:hidden`) and capped at 10.5rem otherwise. If you would rather keep Recent deals on a 1366×768 laptop, remove that variant and check the calendar for a scrollbar.
 - **Sidebar "dead space"** was judged from source, not seen. Width was 228px against ≤ 13-character labels; now 240px with full-width items. If it still looks wide, lower `--sidebar-w` in one place.
 - **Dense spots I did not verify** (timeline rows, badges, calendar chips, composer): sizes grew 9–11 → 12px, so wrapping is possible. They are on the checklist.
+
+---
+
+## 10. step071 — Clients module
+
+Status: **built, `npm run build` passes, not committed, not seen in a browser, migration 032 NOT applied.** Existing, paying clients: which AccordHRM modules each uses, headcount, monthly amount.
+
+### Do first
+1. Read `supabase/clean-install/032_clients.sql`, then run it in the Supabase SQL Editor. Section 0 raises one error naming any missing function/table (it needs the 030 `current_org_id()`), and creates nothing if so. Safe to re-run.
+2. Re-run `supabase/verification/069_migration_state.sql`. The new `032` group should be all PASS; the `ALL` group's "every org_id table has `<table>_tenant_isolation`" check now also covers `clients`.
+3. Without step 1, `/clients` shows "Failed to load clients" (the table does not exist). Nothing else in the app is affected.
+
+### Decisions made (from your answers)
+Modules = `TEXT[]` (no junction, no per-module fee) · contact link = optional `contact_id` only · no third pricing model · all org members read · create = any member (becomes owner), edit/delete role-scoped · CSV only, no new dependency · `visit` and `signing_ceremony` TEXT plus a separate `signing_date` DATE · Registered PF / GF / Fund Management are nullable booleans · client group, status and payment status are free text with suggested lists.
+
+### Database — `032_clients.sql`
+- Only `id`, `org_id`, `created_at`, `updated_at` are NOT NULL. Everything else is nullable; blank = NULL. CHECKs: `pricing_model IN ('per_employee','fixed')` (NULL allowed), and all numeric columns ≥ 0.
+- No `monthly_amount` column; the amount is computed.
+- FKs `contact_id`, `opportunity_id`, `lead_id` are `ON DELETE SET NULL` (deleting a contact must not delete a paying client).
+- Isolation: RESTRICTIVE `clients_tenant_isolation` (same text as 023), `clients_fill_org` trigger (`fill_org_id('owner_id')`), indexes on `org_id`, `(org_id,status)`, `(org_id,client_group)`, GIN on `modules`. It adds these itself because 028 must never be re-run after 030.
+- Policies (permissive, ANDed with the restrictive one): SELECT any org member; INSERT Admin/AGM/Manager or `owner_id = auth.uid()::text`; UPDATE Admin/AGM, owner, assignee-by-name, or a Manager for a subordinate (by owner or assignee); DELETE Admin/AGM or owner. **`owner_id` is compared as text and never cast to uuid** (`owner_id IN (SELECT profile_id::text …)`), so a blank or malformed owner_id makes a policy false, not an error. No policy uses `auth.role()`.
+- `updated_at` is maintained by a trigger (`clients_updated_at`).
+
+### Verification script
+`069_migration_state.sql` gained a `032` group: table, five dependency functions, 29 columns, `org_id` default, "only 4 NOT NULL columns", the pricing CHECK, four FKs with their delete actions, four indexes, RLS enabled, the RESTRICTIVE policy (cmd, shape, both `current_org_id()` and `is_org_member` in USING and WITH CHECK), the four permissive policies, no `auth.role()`, no `owner_id::uuid`, the three write policies check role and owner, `clients_fill_org` (BEFORE INSERT) and `clients_updated_at`, and that `clients` is not in `tenant_isolation_excluded()`. Still one read-only statement; parse-checked only, never run.
+
+### App
+| Area | Files |
+|---|---|
+| Data | `services/clientsService.js` (blank → null by type), `hooks/useClients.js` (React Query), `stores/clientsStore.js` (UI + null-safe filter/sort) |
+| Pricing | `lib/clientPricing.js` — the ONLY place the monthly amount is calculated (list, record, summary, CSV) |
+| Lists | `lib/clientsData.js` suggestions + colours; `HRM_MODULES` gained **Managed Service** (so the Leads form shows it too) |
+| Pages | `pages/ClientsPage.jsx`, `pages/ClientRecordPage.jsx`; routes `/clients`, `/clients/:id`; sidebar item between Contacts and Opportunities; default-module option; command menu "Clients" and "New client" |
+| UI | `components/clients/`: SummaryBar, Toolbar, Table, DetailPanel, RecordContent, FormModal, ConvertToClientButton |
+| Permissions | `getClientPermissions` / `useClientPermissions` / `useBatchClientPermissions`. Client **delete** is Admin/AGM or owner only — narrower than `canDelete()`, to match the DB policy |
+| Import/export | `services/clientImport.js`; `ImportModal` and `ExportButton` take `entityType="client"`; `exportClients` |
+
+### Pricing rules
+`monthly_override` set → it wins; `fixed` → `fixed_fee`; `per_employee` → `rate × headcount`; anything missing → `null` (shows "—", counts as 0 in totals — zero is a real price, null is a missing input). Fixed with headcount above employees covered shows an amber hint, never blocks saving. Totals are per currency and never added across currencies.
+
+**Lead overlap (as proposed):** `leads.mmc` is one monthly figure = the *fixed* model. "Convert to client" copies company (falling back to contact), modules, assignee, contact, `otc`, `mmc → fixed_fee` with model `fixed`, notes, and sets `clients.lead_id`; headcount/covered stay blank. A lead that already has a client shows "View client" instead. Nothing is written to `leads`.
+
+### Import (CSV)
+Accepts all 18 headers you listed plus Signing Date (→ `signing_date`), OTC and Notes. **Signing Ceremony is a text field; Signing Date is a separate date.** Matching is exact after normalising case/punctuation against an alias list ("Company" or "Client Name"; each field binds to one header only); the mapping screen still lets you override. Tolerates `300 tk`, `৳300`, `1,20,000`, `40k`, `1.2m`, `2 lakh`; dates as `yyyy-mm-dd`, `d/m/yyyy` (**day first**), `5 Mar 2025`, Excel serials; Yes/No/Done; modules split on comma/semicolon. A value that cannot be read is left blank and **listed on the Validate step**; the row is still imported. Skipped: entirely blank rows, and any row the database rejects (listed on the last step). Team Lead must match a member name, otherwise blank + note. A blank Pricing Model with only a rate (or only a fixed fee) is inferred silently. Export writes the same columns plus **Monthly Amount** (calculated), and exports the *filtered* rows.
+
+Unit-checked in Node (pricing helper, all parsers, header mapping, `toDb` blank handling): all passed. The import UI and the database were **not** exercised.
+
+### Not done / worth knowing
+- **No Timeline / Tasks / Meetings / Files / Emails tabs** on a client. Those hang off a related-type list that has no `Client`; its own step.
+- **No global-search entry** for clients (command menu has the page and "New client" only).
+- **XLSX is not supported** (no library installed). Export the sheet as CSV.
+- **No activity-feed entry** for imports (the feed's types are a fixed list).
+- `importLeads` still ignores `modules`, `otc` and `mmc` — an older gap, untouched.
+- The create form pre-selects Status = Active and Currency = BDT; both can be cleared. Empty save works either way.
+- Clients is Table only; no Kanban.
+- A Manager's edit right over a subordinate's client is enforced by profile hierarchy in SQL (`get_visible_profile_ids`), like the leads policies — it is not tested here.
+
+### Check by hand (needs 032 applied)
+1. `/clients` loads empty; **New client** → click through all four steps → **Create** with nothing filled → a row appears as "Unnamed client" with "—" in every other column.
+2. Per employee 300 × headcount 120 → ৳36,000 and "300 / employee". Fixed 40,000, covered 50, headcount 70 → ৳40,000, "40,000 fixed (50 emp)", amber hint. Add an override → it wins and the record says "manual override". Sort by Monthly and Headcount with blank rows present — blanks stay last, no crash.
+3. Summary tiles and module/status chips update; chips filter the table; Group / Pricing / Module / Payment / Team lead filters work.
+4. Record: open the panel, expand to `/clients/:id`, up/down arrows, edit, delete. Reload the full page directly.
+5. Lead → **To client** → lands on the new client with company, modules, MMC as a fixed fee. Return to the lead: button reads **View client**. Click it again after deleting the client: the lead can be converted again.
+6. Import your CSV: map step guesses sensibly; Validate lists unreadable values; Import reports skipped rows. Export → open in Excel.
+7. Second user (Employee) in the same org: sees all clients, can create, can edit/delete only their own. A second org sees none of them (needs the second-tenant profile from `VERIFY-CHECKLIST-069.md`).

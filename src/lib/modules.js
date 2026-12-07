@@ -34,6 +34,10 @@ export const HRM_MODULES = [
   'Expense Management',
   'FMS',
   'Reporting',
+  // step071 — Clients records which modules a paying client uses, and Managed
+  // Service is one of them. Added here (not in a Clients-only list) so the
+  // Leads form offers it too and the two never disagree.
+  'Managed Service',
 ]
 
 const MODULE_SET = new Set(HRM_MODULES)

@@ -35,6 +35,7 @@ import { useLeadPermissions }   from '../../hooks/usePermissions.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { Avatar }               from '../ui/Avatar.jsx'
 import { RecordShell }          from '../ui/RecordShell.jsx'
+import { ConvertToClientButton } from '../clients/ConvertToClientButton.jsx'
 import { EmailComposer }        from '../email/EmailComposer.jsx'
 import { LeadFields, LeadBadges, useLeadTabs } from './LeadRecordContent.jsx'
 
@@ -130,6 +131,7 @@ export function LeadDetailPanel() {
                 <TrendingUp size={12} /> Convert
               </button>
             )}
+            {perms.canConvert && <ConvertToClientButton lead={lead} onNavigate={closeDetail} />}
             {perms.canEdit && (
               <button
                 onClick={() => openEditModal(lead.id)}

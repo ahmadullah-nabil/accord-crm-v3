@@ -1,0 +1,102 @@
+// ─── Clients UI Store ─────────────────────────────────────────────────────────
+// step071. UI-only state — all server data lives in React Query (useClients).
+// Same split as opportunitiesStore.
+import { create } from 'zustand'
+import { monthlyAmount } from '../lib/clientPricing.js'
+
+const text = (v) => (typeof v === 'string' ? v.toLowerCase() : '')
+
+/** Sort value per column. null = "no value": sorted LAST in both directions. */
+function sortValue(c, field) {
+  switch (field) {
+    case 'monthly':      return monthlyAmount(c).amount
+    case 'headcount':    return c.headcount
+    case 'signingDate':  return c.signingDate || null
+    case 'name':         return c.name ? c.name.toLowerCase() : null
+    default: {
+      const v = c[field]
+      return typeof v === 'string' && v.trim() ? v.toLowerCase() : null
+    }
+  }
+}
+
+export const useClientsStore = create((set, get) => ({
+  // Filters
+  searchQuery:   '',
+  statusFilter:  'All',
+  groupFilter:   'All',
+  pricingFilter: 'All',      // 'All' | 'per_employee' | 'fixed' | 'none'
+  moduleFilter:  'All',
+  paymentFilter: 'All',
+  assigneeFilter:'All',
+  sortField:     'name',
+  sortDir:       'asc',
+
+  // UI state
+  selectedClientId: null,
+  detailPanelOpen:  false,
+  addModalOpen:     false,
+  editModalOpen:    false,
+
+  setSearchQuery:    (q) => set({ searchQuery: q }),
+  setStatusFilter:   (v) => set({ statusFilter: v }),
+  setGroupFilter:    (v) => set({ groupFilter: v }),
+  setPricingFilter:  (v) => set({ pricingFilter: v }),
+  setModuleFilter:   (v) => set({ moduleFilter: v }),
+  setPaymentFilter:  (v) => set({ paymentFilter: v }),
+  setAssigneeFilter: (v) => set({ assigneeFilter: v }),
+  setSort: (field) =>
+    set((s) => ({
+      sortField: field,
+      sortDir: s.sortField === field && s.sortDir === 'asc' ? 'desc' : 'asc',
+    })),
+  clearFilters: () => set({
+    searchQuery: '', statusFilter: 'All', groupFilter: 'All', pricingFilter: 'All',
+    moduleFilter: 'All', paymentFilter: 'All', assigneeFilter: 'All',
+  }),
+
+  openDetail:     (id) => set({ selectedClientId: id, detailPanelOpen: true }),
+  closeDetail:    ()   => set({ detailPanelOpen: false, selectedClientId: null }),
+  openAddModal:   ()   => set({ addModalOpen: true }),
+  closeAddModal:  ()   => set({ addModalOpen: false }),
+  openEditModal:  (id) => set({ editModalOpen: true, selectedClientId: id }),
+  closeEditModal: ()   => set({ editModalOpen: false }),
+
+  /** Filter + sort. Safe on any null field. */
+  applyFilters: (clients = []) => {
+    const {
+      searchQuery, statusFilter, groupFilter, pricingFilter, moduleFilter,
+      paymentFilter, assigneeFilter, sortField, sortDir,
+    } = get()
+    const q = searchQuery.trim().toLowerCase()
+
+    const rows = clients.filter((c) => {
+      if (q) {
+        const hay = [c.name, c.clientGroup, c.status, c.assignee, c.notes,
+                     c.paymentStatus, ...(c.modules ?? [])].map(text).join(' ')
+        if (!hay.includes(q)) return false
+      }
+      if (statusFilter   !== 'All' && c.status        !== statusFilter)   return false
+      if (groupFilter    !== 'All' && c.clientGroup   !== groupFilter)    return false
+      if (paymentFilter  !== 'All' && c.paymentStatus !== paymentFilter)  return false
+      if (assigneeFilter !== 'All' && c.assignee      !== assigneeFilter) return false
+      if (moduleFilter   !== 'All' && !(c.modules ?? []).includes(moduleFilter)) return false
+      if (pricingFilter  !== 'All') {
+        if (pricingFilter === 'none' ? c.pricingModel : c.pricingModel !== pricingFilter) return false
+      }
+      return true
+    })
+
+    const dir = sortDir === 'asc' ? 1 : -1
+    rows.sort((a, b) => {
+      const av = sortValue(a, sortField)
+      const bv = sortValue(b, sortField)
+      if (av === null && bv === null) return 0
+      if (av === null) return 1            // nulls last, whichever direction
+      if (bv === null) return -1
+      if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir
+      return String(av).localeCompare(String(bv)) * dir
+    })
+    return rows
+  },
+}))

@@ -199,6 +199,31 @@ export function getContactPermissions(user, contact, subordinateNames = []) {
   }
 }
 
+/**
+ * Permissions for a client record (step071).
+ *
+ * Mirrors the 032 RLS policies, which are the real boundary:
+ *   read    every member of the org
+ *   create  any member (they become the owner)
+ *   edit    Admin/AGM, the owner, the account owner (assignee), or a Manager for
+ *           a subordinate's record — the same rule as every other module
+ *   delete  Admin/AGM or the OWNER only. This is deliberately NARROWER than
+ *           canDelete() above, which also lets a Manager delete subordinates'
+ *           records: the clients DELETE policy does not, and a button the
+ *           database will refuse is worse than no button.
+ *   convert a lead to a client: edit-level on the LEAD (see getLeadPermissions)
+ */
+export function getClientPermissions(user, client, subordinateNames = []) {
+  const owner = Boolean(user && client?.ownerId && client.ownerId === user.id)
+  return {
+    canView:   Boolean(user),
+    canCreate: Boolean(user),
+    canEdit:   canEdit(user, client, subordinateNames),
+    canDelete: Boolean(user) && (isSuperUser(user) || owner),
+    canAssign: canAssign(user, client, subordinateNames),
+  }
+}
+
 // ── Settings / admin permissions ──────────────────────────────────────────────
 
 export function getSettingsPermissions(user) {

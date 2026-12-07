@@ -29,7 +29,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   Search, Loader2, AlertCircle, CornerDownLeft, Plus,
   Target, Users, Briefcase, Calendar, CheckSquare,
-  LayoutDashboard, BarChart2, Bell, Settings, UserCog,
+  LayoutDashboard, BarChart2, Bell, Settings, UserCog, BadgeCheck,
 } from 'lucide-react'
 import { useUiStore }       from '../../stores/uiStore.js'
 import { useGlobalSearch }  from '../../hooks/useGlobalSearch.js'
@@ -39,6 +39,7 @@ import { useContactsStore }      from '../../stores/contactsStore.js'
 import { useOpportunitiesStore } from '../../stores/opportunitiesStore.js'
 import { useMeetingsStore }      from '../../stores/meetingsStore.js'
 import { useTasksStore }         from '../../stores/tasksStore.js'
+import { useClientsStore }       from '../../stores/clientsStore.js'
 
 // type → icon, existing route, and the store that owns its detail panel.
 const ENTITY_UI = {
@@ -53,6 +54,7 @@ const NAV_COMMANDS = [
   { label: 'Dashboard',     to: '/dashboard',     icon: LayoutDashboard },
   { label: 'Leads',         to: '/leads',         icon: Target },
   { label: 'Contacts',      to: '/contacts',      icon: Users },
+  { label: 'Clients',       to: '/clients',       icon: BadgeCheck },
   { label: 'Opportunities', to: '/opportunities', icon: Briefcase },
   { label: 'Tasks',         to: '/tasks',         icon: CheckSquare },
   { label: 'Meetings',      to: '/meetings',      icon: Calendar },
@@ -75,6 +77,7 @@ const NAV_COMMANDS = [
 const CREATE_COMMANDS = [
   { label: 'New contact',     route: '/contacts',      store: useContactsStore,      icon: Users },
   { label: 'New lead',        route: '/leads',         store: useLeadsStore,         icon: Target },
+  { label: 'New client',      route: '/clients',       store: useClientsStore,       icon: BadgeCheck },
   { label: 'New opportunity', route: '/opportunities', store: useOpportunitiesStore, icon: Briefcase },
   { label: 'New task',        route: '/tasks',         store: useTasksStore,         icon: CheckSquare },
   { label: 'New meeting',     route: '/meetings',      store: useMeetingsStore,      icon: Calendar },

@@ -3,8 +3,18 @@
 -- Accord CRM
 -- ═══════════════════════════════════════════════════════════════════════════
 --
--- RUN IN THE SUPABASE SQL EDITOR, after 028 and 029.
+-- RUN IN THE SUPABASE SQL EDITOR, after 028 and 029. Run it ONCE, whole.
 -- Project: gopcrwrprpfcieljdyjt  ("Accord CRM (Clone)")
+--
+-- ALL-OR-NOTHING: the file is one explicit transaction (BEGIN ... COMMIT). If
+-- the pre-check, any statement, or the verify at the end raises, the whole
+-- thing rolls back and the database is exactly as it was. Re-running after a
+-- failed attempt is safe; re-running after a success is also safe (CREATE OR
+-- REPLACE / IF NOT EXISTS / DROP POLICY IF EXISTS throughout).
+--
+-- NEVER re-run 028 after this file. 028 redefines tenant_isolation_excluded()
+-- WITHOUT user_org_selection and would then isolate that table and deadlock
+-- org switching.
 --
 -- Closes the last two database-side gaps in multi-tenancy:
 --
@@ -25,6 +35,59 @@
 -- this user last chose to act in". That is session state, so it gets its own
 -- table with a name that cannot be misread as membership.
 -- ═══════════════════════════════════════════════════════════════════════════
+
+BEGIN;
+
+-- ───────────────────────────────────────────────────────────────────────────
+-- SECTION 0: pre-check — 022 to 029 must be applied, in particular 028
+-- ───────────────────────────────────────────────────────────────────────────
+-- Raises ONE error naming everything that is missing, before anything is
+-- created. 028 is detected by verify_tenant_isolation() (created only by 028)
+-- plus at least one *_tenant_isolation policy actually in place.
+DO $$
+DECLARE
+  missing TEXT[] := ARRAY[]::TEXT[];
+  fn      TEXT;
+  tb      TEXT;
+BEGIN
+  FOREACH fn IN ARRAY ARRAY[
+    'public.current_org_id()',
+    'public.custom_access_token_hook(jsonb)',
+    'public.is_org_member(uuid)',
+    'public.tenant_isolation_excluded()',
+    'public.verify_tenant_isolation()'
+  ] LOOP
+    IF to_regprocedure(fn) IS NULL THEN missing := missing || ('function ' || fn); END IF;
+  END LOOP;
+
+  FOREACH tb IN ARRAY ARRAY['organizations','memberships','org_invitations'] LOOP
+    IF to_regclass('public.' || tb) IS NULL THEN missing := missing || ('table public.' || tb); END IF;
+  END LOOP;
+
+  IF to_regclass('public.memberships') IS NOT NULL AND NOT (
+       SELECT COUNT(*) = 3 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'memberships'
+          AND column_name IN ('is_active', 'created_at', 'role')) THEN
+    missing := missing || 'columns memberships.is_active/created_at/role';
+  END IF;
+
+  IF to_regclass('public.org_invitations') IS NOT NULL AND NOT (
+       SELECT COUNT(*) = 6 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'org_invitations'
+          AND column_name IN ('email','role','status','expires_at','accepted_at','created_at')) THEN
+    missing := missing || 'columns org_invitations.email/role/status/expires_at/accepted_at/created_at';
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_policies
+                  WHERE schemaname = 'public' AND policyname LIKE '%\_tenant\_isolation') THEN
+    missing := missing || '028 not applied: no *_tenant_isolation policy exists';
+  END IF;
+
+  IF array_length(missing, 1) > 0 THEN
+    RAISE EXCEPTION '030 cannot run — prerequisites missing: %. Apply 022-029 first (028 once, never again after 030). Nothing was changed.',
+      array_to_string(missing, '; ');
+  END IF;
+END $$;
 
 
 -- ───────────────────────────────────────────────────────────────────────────
@@ -83,32 +146,35 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  -- 1. an explicit selection, but only while it is still a live membership.
-  --    Being removed from an org must drop you out of it, not strand you.
-  SELECT s.org_id
-    FROM public.user_org_selection s
-    JOIN public.memberships   m ON m.user_id = s.user_id AND m.org_id = s.org_id AND m.is_active
-    JOIN public.organizations o ON o.id = s.org_id AND o.status = 'active'
-   WHERE s.user_id = p_user_id
-
-  UNION ALL
-
-  -- 2. otherwise the oldest active membership — the pre-030 behaviour, kept so
-  --    every existing user resolves exactly where they resolved yesterday.
+  -- ONE query, not two stacked SELECTs. The earlier shape ended in
+  -- `ORDER BY m.created_at`, which Postgres rejects after a set operation (42P01:
+  -- missing FROM-clause entry for table "m"), and even without that, "first
+  -- row of a stacked SELECT" is not a guaranteed order.
+  --
+  -- Candidates are the caller's ACTIVE memberships in ACTIVE orgs. A live
+  -- explicit selection sorts first; otherwise the oldest membership wins —
+  -- the pre-030 behaviour, so every existing user resolves where they did
+  -- yesterday. A selection pointing at an org the user was removed from, or a
+  -- suspended one, simply is not a candidate, so it drops them into their
+  -- oldest remaining org instead of stranding them with no org.
   SELECT m.org_id
     FROM public.memberships m
-    JOIN public.organizations o ON o.id = m.org_id AND o.status = 'active'
+    JOIN public.organizations o
+      ON o.id = m.org_id AND o.status = 'active'
+    LEFT JOIN public.user_org_selection s
+      ON s.user_id = m.user_id AND s.org_id = m.org_id
    WHERE m.user_id = p_user_id
      AND m.is_active
-     AND NOT EXISTS (
-       SELECT 1 FROM public.user_org_selection s2
-        JOIN public.memberships m2 ON m2.user_id = s2.user_id AND m2.org_id = s2.org_id AND m2.is_active
-       WHERE s2.user_id = p_user_id
-     )
-   ORDER BY m.created_at
-
-  LIMIT 1;
+   ORDER BY (s.org_id IS NOT NULL) DESC, m.created_at, m.org_id
+   LIMIT 1;
 $$;
+
+
+-- Internal helper: callable by the auth hook and by our own SECURITY DEFINER
+-- functions (they run as the owner, so they need no grant). NOT callable by
+-- API users: it takes an arbitrary user id and would reveal anyone's acting org.
+REVOKE EXECUTE ON FUNCTION public.resolve_acting_org(UUID) FROM PUBLIC, anon, authenticated;
+GRANT  EXECUTE ON FUNCTION public.resolve_acting_org(UUID) TO supabase_auth_admin;
 
 
 -- ── The JWT hook now reads the selection ───────────────────────────────────
@@ -196,6 +262,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+#variable_conflict use_column
 DECLARE
   uid UUID := auth.uid();
   r   TEXT;
@@ -229,6 +296,7 @@ BEGIN
 END;
 $$;
 
+REVOKE EXECUTE ON FUNCTION public.set_current_org(UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.set_current_org(UUID) TO authenticated;
 
 
@@ -250,6 +318,7 @@ AS $$
    ORDER BY o.name;
 $$;
 
+REVOKE EXECUTE ON FUNCTION public.my_organizations() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.my_organizations() TO authenticated;
 
 
@@ -295,6 +364,7 @@ AS $$
    ORDER BY i.created_at DESC;
 $$;
 
+REVOKE EXECUTE ON FUNCTION public.my_pending_invitations() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.my_pending_invitations() TO authenticated;
 
 
@@ -304,6 +374,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+#variable_conflict use_column
 DECLARE
   uid  UUID := auth.uid();
   mail TEXT;
@@ -345,6 +416,7 @@ BEGIN
 END;
 $$;
 
+REVOKE EXECUTE ON FUNCTION public.accept_invitation(UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.accept_invitation(UUID) TO authenticated;
 
 
@@ -363,3 +435,5 @@ END $$;
 
 -- Expect: five rows, including user_org_selection.
 SELECT unnest(public.tenant_isolation_excluded()) AS excluded_from_tenant_isolation;
+
+COMMIT;

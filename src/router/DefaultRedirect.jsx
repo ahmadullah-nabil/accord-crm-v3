@@ -18,6 +18,7 @@ const MODULE_ROUTES = {
   dashboard:     '/dashboard',
   leads:         '/leads',
   contacts:      '/contacts',
+  clients:       '/clients',
   tasks:         '/tasks',
   meetings:      '/meetings',
   opportunities: '/opportunities',

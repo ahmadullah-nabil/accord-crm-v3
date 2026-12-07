@@ -19,6 +19,7 @@ import {
   getMeetingPermissions,
   getOpportunityPermissions,
   getContactPermissions,
+  getClientPermissions,
   getSettingsPermissions,
   canManageUser,
   isSuperUser,
@@ -68,6 +69,22 @@ export function useContactPermissions(contact) {
   const user  = useAuthStore((s) => s.user)
   const subs  = useSubordinateNames()
   return getContactPermissions(user, contact, subs)
+}
+
+/** Permissions for a single client record (step071) */
+export function useClientPermissions(client) {
+  const user  = useAuthStore((s) => s.user)
+  const subs  = useSubordinateNames()
+  return getClientPermissions(user, client, subs)
+}
+
+/** Batch variant for tables — one subordinate lookup for every row */
+export function useBatchClientPermissions() {
+  const user  = useAuthStore((s) => s.user)
+  const subs  = useSubordinateNames()
+  return {
+    getPermissions: (c) => getClientPermissions(user, c, subs),
+  }
 }
 
 /** Global settings/admin permissions — no record needed */

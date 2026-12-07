@@ -12,6 +12,8 @@
 import { getLeads }         from './leadsService.js'
 import { getContacts }      from './contactsService.js'
 import { getOpportunities } from './opportunitiesService.js'
+import { getClients }       from './clientsService.js'
+import { monthlyAmount } from '../lib/clientPricing.js'
 import { todayLocal } from '../lib/dates.js'
 
 // ── CSV builder ───────────────────────────────────────────────────────────────
@@ -113,6 +115,36 @@ const OPPORTUNITY_EXPORT_FIELDS = [
   { key: 'createdAt',         header: 'Created Date'     },
 ]
 
+// step071 — the SAME columns the importer accepts (clientImport.js), plus the
+// CALCULATED Monthly Amount from lib/clientPricing.js — the one helper the list,
+// record and summary use. A blank is an empty cell, never "null" or "NaN".
+const yn  = (v) => (v === true ? 'Yes' : v === false ? 'No' : '')
+const PRICING_TEXT = { per_employee: 'Per employee', fixed: 'Fixed' }
+const CLIENT_EXPORT_FIELDS = [
+  { key: 'name',             header: 'Company' },
+  { key: 'clientGroup',      header: 'Client Group' },
+  { key: 'assignee',         header: 'Team Lead' },
+  { key: 'headcount',        header: 'Headcount' },
+  { key: 'status',           header: 'Client Status' },
+  { key: 'visit',            header: 'Visit' },
+  { key: 'signingCeremony',  header: 'Signing Ceremony' },
+  { key: 'signingDate',      header: 'Signing Date' },
+  { key: 'paymentStatus',    header: 'Payment Status' },
+  { key: 'modules',          header: 'Modules Used', format: (v) => (Array.isArray(v) ? v.join(', ') : '') },
+  { key: 'registeredPf',     header: 'Registered PF', format: yn },
+  { key: 'registeredGf',     header: 'Registered GF', format: yn },
+  { key: 'usesFundMgmt',     header: 'Using AccordHRM for Fund Management', format: yn },
+  { key: 'pricingModel',     header: 'Pricing Model', format: (v) => PRICING_TEXT[v] ?? '' },
+  { key: 'ratePerEmployee',  header: 'Rate Per Employee' },
+  { key: 'fixedFee',         header: 'Fixed Fee' },
+  { key: 'employeesCovered', header: 'Employees Covered' },
+  { key: 'monthlyOverride',  header: 'Monthly Override' },
+  { key: 'currency',         header: 'Currency' },
+  { key: 'otc',              header: 'OTC' },
+  { key: 'monthly',          header: 'Monthly Amount', format: (_v, c) => monthlyAmount(c).amount ?? '' },
+  { key: 'notes',            header: 'Notes' },
+]
+
 // ── Date-stamped filename helper ──────────────────────────────────────────────
 function filename(entity) {
   const date = todayLocal()
@@ -145,5 +177,12 @@ export async function exportOpportunities(records = null) {
   const data = records ?? await getOpportunities()
   const csv  = buildCsvString(OPPORTUNITY_EXPORT_FIELDS, data)
   triggerDownload(csv, filename('opportunities'))
+  return data.length
+}
+
+export async function exportClients(records = null) {
+  const data = records ?? await getClients()
+  const csv  = buildCsvString(CLIENT_EXPORT_FIELDS, data)
+  triggerDownload(csv, filename('clients'))
   return data.length
 }

@@ -1,7 +1,7 @@
 // ─── ExportButton — RBAC-aware CSV export trigger ────────────────────────────
 //
 // Props:
-//   entityType   'lead' | 'contact' | 'opportunity'
+//   entityType   'lead' | 'contact' | 'opportunity' | 'client'
 //   records      optional — pass current filtered records from the page
 //                If omitted, fetches all visible records from Supabase
 //   label        optional button label override
@@ -10,7 +10,7 @@
 import React, { useState } from 'react'
 import { Download, CheckCircle2, AlertTriangle } from 'lucide-react'
 import {
-  exportLeads, exportContacts, exportOpportunities,
+  exportLeads, exportContacts, exportOpportunities, exportClients,
 } from '../../services/exportService.js'
 import { Spinner } from '../ui/Spinner.jsx'
 
@@ -18,6 +18,7 @@ const EXPORT_FNS = {
   lead:        exportLeads,
   contact:     exportContacts,
   opportunity: exportOpportunities,
+  client:      exportClients,
 }
 
 export function ExportButton({ entityType, records, label, variant = 'secondary' }) {

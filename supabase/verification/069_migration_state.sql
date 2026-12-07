@@ -40,7 +40,7 @@
 --   * That isolation WORKS. This runs as a superuser, where RLS does not
 --     apply. Only the two-tenant test proves isolation.
 --
--- PUBLICATION ENTRIES: no migration from 022 to 031 creates one. The only
+-- PUBLICATION ENTRIES: no migration from 022 to 032 creates one. The only
 -- publication entry in the whole install is public.notifications in
 -- supabase_realtime (016); it is checked below as a control, and an INFO row
 -- lists everything currently published.
@@ -673,6 +673,25 @@ checks(mig, what, ok, detail) AS (
     ('accept_invitation','public.accept_invitation(uuid)')
   ) v(f, sig)
 
+  UNION ALL   -- internal helper must not be an API-callable oracle for other users' orgs
+  SELECT '030', 'resolve_acting_org(uuid) NOT callable by authenticated / anon',
+         to_regprocedure('public.resolve_acting_org(uuid)') IS NOT NULL
+           AND NOT has_function_privilege('authenticated', to_regprocedure('public.resolve_acting_org(uuid)'), 'EXECUTE')
+           AND NOT has_function_privilege('anon',          to_regprocedure('public.resolve_acting_org(uuid)'), 'EXECUTE'),
+         '030 revokes it from PUBLIC; only the auth hook and SECURITY DEFINER callers use it'
+
+  UNION ALL   -- the hook must stay executable by the auth service or LOGIN BREAKS
+  SELECT '030', 'custom_access_token_hook(jsonb) executable by supabase_auth_admin',
+         COALESCE(has_function_privilege('supabase_auth_admin', to_regprocedure('public.custom_access_token_hook(jsonb)'), 'EXECUTE'), false),
+         'if this fails, sign-in fails for everyone — re-run the GRANT from 022 line 594'
+
+  UNION ALL
+  SELECT '030', 'resolve_acting_org() is the single-query version (no UNION ALL)',
+         EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname = 'public' AND p.proname = 'resolve_acting_org'
+                   AND p.prosrc NOT ILIKE '%union%' AND p.prosrc ILIKE '%left join%'),
+         'the first draft of 030 used UNION ALL + ORDER BY m.created_at and failed with 42P01'
+
   -- ═══════════════════════ 031 · lead modules + OTC / MMC ═════════════════
   UNION ALL
   SELECT '031', format('column leads.%s %s NOT NULL%s', col, dt,
@@ -692,6 +711,178 @@ checks(mig, what, ok, detail) AS (
   SELECT '031', 'GIN index leads_modules_gin_idx',
          EXISTS (SELECT 1 FROM pg_indexes i WHERE i.schemaname = 'public'
                  AND i.indexname = 'leads_modules_gin_idx' AND i.indexdef ILIKE '%gin%'),
+         NULL
+
+  -- ═══════════════════════ 032 · clients ══════════════════════════════════
+  UNION ALL
+  SELECT '032', 'table public.clients exists',
+         to_regclass('public.clients') IS NOT NULL,
+         'absent = 032 not run; the Clients page shows "Failed to load clients"'
+
+  UNION ALL
+  SELECT '032', format('function %s present (032 depends on it)', f),
+         to_regprocedure(sig) IS NOT NULL,
+         'missing = 032 raises its pre-check error and creates nothing'
+  FROM (VALUES
+    ('current_org_id()',            'public.current_org_id()'),
+    ('is_org_member(uuid)',         'public.is_org_member(uuid)'),
+    ('current_org_role()',          'public.current_org_role()'),
+    ('fill_org_id()',               'public.fill_org_id()'),
+    ('get_visible_profile_ids(uuid)','public.get_visible_profile_ids(uuid)')
+  ) v(f, sig)
+
+  UNION ALL
+  SELECT '032', format('column clients.%s %s', col, dt),
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = 'clients'
+                   AND ic.column_name = col AND ic.data_type = dt),
+         'absent = the client form or import writes a column that does not exist'
+  FROM (VALUES
+    ('org_id','uuid'),('created_at','timestamp with time zone'),
+    ('updated_at','timestamp with time zone'),
+    ('name','text'),('client_group','text'),('status','text'),('payment_status','text'),
+    ('assignee','text'),('modules','ARRAY'),('headcount','integer'),
+    ('visit','text'),('signing_ceremony','text'),('signing_date','date'),
+    ('registered_pf','boolean'),('registered_gf','boolean'),('uses_fund_mgmt','boolean'),
+    ('pricing_model','text'),('rate_per_employee','numeric'),('fixed_fee','numeric'),
+    ('employees_covered','integer'),('monthly_override','numeric'),('otc','numeric'),
+    ('currency','text'),('contact_id','uuid'),('opportunity_id','uuid'),('lead_id','uuid'),
+    ('notes','text'),('created_by','text'),('owner_id','text')
+  ) v(col, dt)
+
+  UNION ALL
+  SELECT '032', 'clients.org_id NOT NULL with DEFAULT current_org_id()',
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = 'clients'
+                   AND ic.column_name = 'org_id' AND ic.is_nullable = 'NO'
+                   AND ic.column_default LIKE '%current_org_id%'),
+         NULL
+
+  UNION ALL
+  SELECT '032', 'clients: ONLY id, org_id, created_at, updated_at are NOT NULL (everything else optional)',
+         to_regclass('public.clients') IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM information_schema.columns ic
+                         WHERE ic.table_schema = 'public' AND ic.table_name = 'clients'
+                           AND ic.is_nullable = 'NO'
+                           AND ic.column_name NOT IN ('id','org_id','created_at','updated_at')),
+         COALESCE((SELECT string_agg(ic.column_name, ', ')
+                   FROM information_schema.columns ic
+                   WHERE ic.table_schema = 'public' AND ic.table_name = 'clients'
+                     AND ic.is_nullable = 'NO'
+                     AND ic.column_name NOT IN ('id','org_id','created_at','updated_at')),
+                  'none')
+
+  UNION ALL
+  SELECT '032', 'CHECK on clients.pricing_model limits it to per_employee / fixed',
+         EXISTS (SELECT 1 FROM pg_constraint c
+                 WHERE c.conrelid = to_regclass('public.clients') AND c.contype = 'c'
+                   AND pg_get_constraintdef(c.oid) LIKE '%pricing_model%'
+                   AND pg_get_constraintdef(c.oid) LIKE '%per_employee%'
+                   AND pg_get_constraintdef(c.oid) LIKE '%fixed%'),
+         'absent = any text can be stored and the calculation silently returns nothing'
+
+  UNION ALL
+  SELECT '032', 'foreign key ' || fk,
+         EXISTS (SELECT 1 FROM pg_constraint c
+                 WHERE c.conrelid = to_regclass('public.clients') AND c.contype = 'f'
+                   AND pg_get_constraintdef(c.oid) LIKE '%(' || col || ')%REFERENCES%' || tgt || '%'
+                   AND pg_get_constraintdef(c.oid) LIKE '%' || act),
+         NULL
+  FROM (VALUES
+    ('org_id → organizations (RESTRICT)',        'org_id',         'organizations', 'ON DELETE RESTRICT'),
+    ('contact_id → contacts (SET NULL)',         'contact_id',     'contacts',      'ON DELETE SET NULL'),
+    ('opportunity_id → opportunities (SET NULL)','opportunity_id', 'opportunities', 'ON DELETE SET NULL'),
+    ('lead_id → leads (SET NULL)',               'lead_id',        'leads',         'ON DELETE SET NULL')
+  ) v(fk, col, tgt, act)
+
+  UNION ALL
+  SELECT '032', 'index ' || idx,
+         EXISTS (SELECT 1 FROM pg_indexes i WHERE i.schemaname = 'public'
+                 AND i.tablename = 'clients' AND i.indexname = idx AND i.indexdef LIKE frag),
+         NULL
+  FROM (VALUES
+    ('clients_org_idx',         '%(org_id)%'),
+    ('clients_org_status_idx',  '%(org_id, status)%'),
+    ('clients_org_group_idx',   '%(org_id, client_group)%'),
+    ('clients_modules_gin_idx', '%gin%(modules)%')
+  ) v(idx, frag)
+
+  UNION ALL
+  SELECT '032', 'RLS enabled on public.clients',
+         COALESCE((SELECT c.relrowsecurity FROM pg_class c
+                   WHERE c.oid = to_regclass('public.clients')), false),
+         NULL
+
+  UNION ALL   -- the RESTRICTIVE isolation policy
+  SELECT '032', 'RESTRICTIVE policy clients_tenant_isolation (FOR ALL, org_id = current_org_id() AND is_org_member)',
+         EXISTS (SELECT 1 FROM pg_policies p
+                 WHERE p.schemaname = 'public' AND p.tablename = 'clients'
+                   AND p.policyname = 'clients_tenant_isolation'
+                   AND p.permissive = 'RESTRICTIVE' AND p.cmd = 'ALL'
+                   AND p.qual       LIKE '%current_org_id()%' AND p.qual       LIKE '%is_org_member%'
+                   AND p.with_check LIKE '%current_org_id()%' AND p.with_check LIKE '%is_org_member%'),
+         'absent or PERMISSIVE = another tenant''s clients are readable (this is the isolation boundary)'
+
+  UNION ALL
+  SELECT '032', format('PERMISSIVE policy "%s" (%s)', pol, c),
+         EXISTS (SELECT 1 FROM pg_policies p
+                 WHERE p.schemaname = 'public' AND p.tablename = 'clients'
+                   AND p.policyname = pol AND p.permissive = 'PERMISSIVE' AND p.cmd = c),
+         NULL
+  FROM (VALUES
+    ('Clients SELECT — org members',      'SELECT'),
+    ('Clients INSERT — owner or manager', 'INSERT'),
+    ('Clients UPDATE — role-scoped',      'UPDATE'),
+    ('Clients DELETE — admin or owner',   'DELETE')
+  ) v(pol, c)
+
+  UNION ALL
+  SELECT '032', 'no clients policy relies on auth.role()',
+         to_regclass('public.clients') IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM pg_policies p
+                         WHERE p.schemaname = 'public' AND p.tablename = 'clients'
+                           AND (COALESCE(p.qual,'') || COALESCE(p.with_check,'')) ILIKE '%auth.role()%'),
+         'the pre-022 policies on leads/opportunities do; clients must not'
+
+  UNION ALL
+  SELECT '032', 'no clients policy casts owner_id to uuid (a bad owner_id must never raise)',
+         to_regclass('public.clients') IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM pg_policies p
+                         WHERE p.schemaname = 'public' AND p.tablename = 'clients'
+                           AND (COALESCE(p.qual,'') || COALESCE(p.with_check,'')) ~* 'owner_id[^,;]*::uuid'),
+         NULL
+
+  UNION ALL
+  SELECT '032', 'INSERT / UPDATE / DELETE policies check the caller''s role or ownership',
+         (SELECT count(*) FROM pg_policies p
+          WHERE p.schemaname = 'public' AND p.tablename = 'clients'
+            AND p.cmd IN ('INSERT','UPDATE','DELETE') AND p.permissive = 'PERMISSIVE'
+            AND (COALESCE(p.qual,'') || COALESCE(p.with_check,'')) LIKE '%current_org_role()%'
+            AND (COALESCE(p.qual,'') || COALESCE(p.with_check,'')) LIKE '%owner_id%') = 3,
+         'a write policy with no role/owner test would let any org member edit any client'
+
+  UNION ALL
+  SELECT '032', 'trigger clients_fill_org (BEFORE INSERT, public.fill_org_id)',
+         EXISTS (SELECT 1 FROM pg_trigger t
+                 WHERE t.tgrelid = to_regclass('public.clients') AND NOT t.tgisinternal
+                   AND t.tgname = 'clients_fill_org' AND t.tgenabled <> 'D'
+                   AND pg_get_triggerdef(t.oid) LIKE '%BEFORE INSERT%'
+                   AND pg_get_triggerdef(t.oid) LIKE '%fill_org_id%'),
+         'absent = a service-role insert with no JWT gets org_id NULL and is rejected'
+
+  UNION ALL
+  SELECT '032', 'trigger clients_updated_at (BEFORE UPDATE)',
+         EXISTS (SELECT 1 FROM pg_trigger t
+                 WHERE t.tgrelid = to_regclass('public.clients') AND NOT t.tgisinternal
+                   AND t.tgname = 'clients_updated_at' AND t.tgenabled <> 'D'
+                   AND pg_get_triggerdef(t.oid) LIKE '%BEFORE UPDATE%'),
+         NULL
+
+  UNION ALL
+  SELECT '032', 'clients is NOT in tenant_isolation_excluded()',
+         NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                     WHERE n.nspname = 'public' AND p.proname = 'tenant_isolation_excluded'
+                       AND p.prosrc LIKE '%clients%'),
          NULL
 
   -- ═══════════════════════ ALL · not tied to one migration ════════════════
@@ -740,7 +931,7 @@ checks(mig, what, ok, detail) AS (
          EXISTS (SELECT 1 FROM pg_publication_tables pt
                  WHERE pt.pubname = 'supabase_realtime' AND pt.schemaname = 'public'
                    AND pt.tablename = 'notifications'),
-         'no migration 022–031 adds a publication entry'
+         'no migration 022–032 adds a publication entry'
 
   UNION ALL
   SELECT 'ALL', 'every auth user has an active membership',

@@ -145,6 +145,7 @@ export const MODULE_OPTIONS = [
   { value: 'dashboard',     label: 'Dashboard'     },
   { value: 'leads',         label: 'Leads'         },
   { value: 'contacts',      label: 'Contacts'      },
+  { value: 'clients',       label: 'Clients'       },
   { value: 'tasks',         label: 'Tasks'         },
   { value: 'meetings',      label: 'Meetings'      },
   { value: 'analytics',     label: 'Analytics'     },

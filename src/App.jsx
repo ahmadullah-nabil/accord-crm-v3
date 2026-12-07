@@ -16,6 +16,8 @@ import { EmailVerificationPage }   from './pages/auth/EmailVerificationPage.jsx'
 import { DashboardPage } from './pages/DashboardPage.jsx'
 import { LeadsPage }     from './pages/LeadsPage.jsx'
 import { LeadRecordPage } from './pages/LeadRecordPage.jsx'
+import { ClientsPage }      from './pages/ClientsPage.jsx'
+import { ClientRecordPage } from './pages/ClientRecordPage.jsx'
 import { ContactsPage }  from './pages/ContactsPage.jsx'
 import { ContactRecordPage } from './pages/ContactRecordPage.jsx'
 import { MeetingsPage }  from './pages/MeetingsPage.jsx'
@@ -87,6 +89,9 @@ export default function App() {
               three above: static segment declared first so the file reads
               the way react-router already ranks it. */}
           <Route path="/tasks/:id" element={<TaskRecordPage />} />
+          {/* step071 — Clients, with the same static-before-dynamic record route. */}
+          <Route path="/clients"     element={<ClientsPage />} />
+          <Route path="/clients/:id" element={<ClientRecordPage />} />
           <Route path="/opportunities" element={<OpportunitiesPage />} />
           {/* step045 — the third record route. Same ordering rule as the two
               above: static segment declared first so the file reads the way

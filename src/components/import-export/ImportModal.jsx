@@ -1,7 +1,7 @@
 // ─── ImportModal — 5-step CSV import wizard ───────────────────────────────────
 //
 // Props:
-//   entityType  'lead' | 'contact'
+//   entityType  'lead' | 'contact' | 'client'
 //   onClose     () => void
 //   onSuccess   (count: number) => void   — called after successful import
 //
@@ -24,6 +24,10 @@ import {
   LEAD_IMPORT_FIELDS, CONTACT_IMPORT_FIELDS,
   downloadTemplate,
 } from '../../services/importService.js'
+import {
+  CLIENT_IMPORT_FIELDS, autoMapClientColumns, validateClientRows,
+  importClients, downloadClientTemplate,
+} from '../../services/clientImport.js'
 import { useAuthStore }        from '../../stores/authStore.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { Spinner }             from '../ui/Spinner.jsx'
@@ -65,8 +69,10 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
   const user   = useAuthStore((s) => s.user)
   const { names: memberNames } = useAssignableMembers()
 
-  const importFields = entityType === 'lead' ? LEAD_IMPORT_FIELDS : CONTACT_IMPORT_FIELDS
-  const entityLabel  = entityType === 'lead' ? 'Leads' : 'Contacts'
+  const isClient     = entityType === 'client'
+  const importFields  = isClient ? CLIENT_IMPORT_FIELDS
+                     : entityType === 'lead' ? LEAD_IMPORT_FIELDS : CONTACT_IMPORT_FIELDS
+  const entityLabel   = isClient ? 'Clients' : entityType === 'lead' ? 'Leads' : 'Contacts'
 
   const [step,        setStep]        = useState(0)
   const [file,        setFile]        = useState(null)
@@ -93,19 +99,24 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
     try {
       const parsed = await parseCSV(f)
       setCsvData(parsed)
-      setColumnMap(autoMapColumns(parsed.headers, importFields))
+      setColumnMap(isClient
+        ? autoMapClientColumns(parsed.headers)
+        : autoMapColumns(parsed.headers, importFields))
       setStep(1)
     } catch (err) {
       setError(err.message)
     } finally {
       setIsWorking(false)
     }
-  }, [importFields])
+  }, [importFields, isClient])
 
   // ── Step 2: Column mapping ──────────────────────────────────────────────────
   const handleMap = () => {
     setIsWorking(true)
-    const res = validateRows(csvData.rows, columnMap, importFields, memberNames)
+    // step071 — clients use the lenient validator: a bad VALUE never skips a row.
+    const res = isClient
+      ? validateClientRows(csvData.rows, columnMap, memberNames)
+      : validateRows(csvData.rows, columnMap, importFields, memberNames)
     setValidation(res)
     setIsWorking(false)
     setStep(2)
@@ -115,6 +126,13 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
   const handleDeduplicate = async () => {
     setIsWorking(true)
     setError('')
+    // Clients have no email/phone to match on; every valid row is new.
+    if (isClient) {
+      setDedupeResult({ unique: validation.valid, duplicates: [] })
+      setStep(3)
+      setIsWorking(false)
+      return
+    }
     try {
       const table  = entityType === 'lead' ? 'leads' : 'contacts'
       const result = await detectDuplicates(validation.valid, table)
@@ -136,7 +154,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
         ? [...dedupeResult.unique, ...dedupeResult.duplicates.map((d) => d.row)]
         : dedupeResult.unique
 
-      const fn     = entityType === 'lead' ? importLeads : importContacts
+      const fn     = isClient ? importClients : entityType === 'lead' ? importLeads : importContacts
       const result = await fn(rowsToImport, user)
       setResult(result)
       setStep(4)
@@ -211,7 +229,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
 
               {/* Template download */}
               <button
-                onClick={() => downloadTemplate(entityType)}
+                onClick={() => (isClient ? downloadClientTemplate() : downloadTemplate(entityType))}
                 className="flex items-center gap-2 text-xs text-teal-600 hover:text-teal-700 font-medium"
               >
                 <Download size={13} /> Download template CSV
@@ -226,7 +244,8 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
             <div className="space-y-3">
               <p className="text-xs text-gray-500 mb-3">
                 Match your CSV columns to the correct CRM fields.
-                <span className="text-red-400 ml-1">* Required</span>
+                {!isClient && <span className="text-red-400 ml-1">* Required</span>}
+                {isClient && <span className="ml-1">Every field is optional; unknown columns are ignored.</span>}
               </p>
               <div className="divide-y divide-gray-100 border border-gray-100 rounded-xl overflow-hidden">
                 {importFields.map((field) => {
@@ -291,7 +310,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                   <div className="bg-red-50 px-4 py-2 flex items-center gap-2">
                     <AlertTriangle size={13} className="text-red-500" />
                     <span className="text-xs font-semibold text-red-700">
-                      {validation.invalid.length} rows have errors and will be skipped
+                      {validation.invalid.length} row{validation.invalid.length !== 1 ? 's' : ''} will be skipped
                     </span>
                   </div>
                   <div className="max-h-[240px] overflow-y-auto divide-y divide-gray-50">
@@ -308,6 +327,25 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                           ))}
                         </ul>
                       </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {validation.notes?.length > 0 && (
+                <div className="border border-amber-100 rounded-xl overflow-hidden">
+                  <div className="bg-amber-50 px-4 py-2 flex items-center gap-2">
+                    <AlertTriangle size={13} className="text-amber-600" />
+                    <span className="text-xs font-semibold text-amber-700">
+                      {validation.notes.length} value{validation.notes.length !== 1 ? 's' : ''} could not be read and will be left blank (the rows are still imported)
+                    </span>
+                  </div>
+                  <div className="max-h-[200px] overflow-y-auto divide-y divide-gray-50">
+                    {validation.notes.map((n, i) => (
+                      <p key={i} className="px-4 py-1.5 bg-white text-xs text-gray-600">
+                        <span className="font-semibold text-gray-700">Row {n.row}</span>
+                        {n.label ? ' · ' + n.label : ''} · {n.field}: {n.message}
+                      </p>
                     ))}
                   </div>
                 </div>
