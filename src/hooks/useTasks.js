@@ -278,6 +278,30 @@ export function useLeadTasks(leadId) {
   })
 }
 
+// ── useClientTasks — tasks linked to a specific client ────────────────────────
+//
+// step085. Matches useLeadTasks exactly, on 'Client'. tasks.related_type is
+// free text (no CHECK; 025 only constrains related_id to a UUID), so no schema
+// change is needed. Same cache entry as every other task query.
+export function useClientTasks(clientId) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+
+  return useQuery({
+    queryKey: taskKeys.all(),
+    queryFn:  getTasks,
+    staleTime: 1000 * 60 * 2,
+    enabled:   isAuthenticated && Boolean(clientId),
+    select: (tasks) =>
+      tasks
+        .filter((t) => t.relatedId === String(clientId) && t.relatedType === 'Client')
+        .sort((a, b) => {
+          if (!a.dueDate) return 1
+          if (!b.dueDate) return -1
+          return a.dueDate.localeCompare(b.dueDate)
+        }),
+  })
+}
+
 // ── useOpportunityTasks — tasks linked to a specific deal ─────────────────────
 //
 // step045. Matches useLeadTasks exactly, on 'Opportunity'. See the note in

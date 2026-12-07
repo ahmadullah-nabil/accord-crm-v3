@@ -13,7 +13,7 @@
 // scroll. Collapsible; the state is remembered in localStorage (try/catch).
 
 import React, { useState } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { DetailsCard } from '../records/DetailsCard.jsx'
 import { useOrgModules } from '../../hooks/useOrgModules.js'
 import { sourceText } from '../../lib/leadValue.js'
 import { hasValue, hasAmount } from '../../lib/hasValue.js'
@@ -22,7 +22,7 @@ import { formatShortDate } from '../../lib/leadActivity.js'
 const KEY = 'accord.leadInfo.collapsed'
 const money = (n) => `৳${Number(n).toLocaleString('en-BD')}`
 
-function Pair({ label, children }) {
+export function Pair({ label, children }) {
   return (
     <div className="flex items-baseline gap-3 min-w-0 py-0.5">
       <span className="text-sm text-gray-500 flex-shrink-0 w-28">{label}</span>
@@ -31,7 +31,7 @@ function Pair({ label, children }) {
   )
 }
 
-function ClampedRow({ label, text }) {
+export function ClampedRow({ label, text }) {
   const [open, setOpen] = useState(false)
   const long = text.length > 200 || text.split('\n').length > 3
   return (
@@ -52,13 +52,6 @@ function ClampedRow({ label, text }) {
 
 export function LeadInfoBlock({ lead }) {
   const { splitModules } = useOrgModules()
-  const [collapsed, setCollapsed] = useState(() => {
-    try { return localStorage.getItem(KEY) === '1' } catch { return false }
-  })
-  const toggle = () => setCollapsed((c) => {
-    try { localStorage.setItem(KEY, c ? '0' : '1') } catch { /* private mode */ }
-    return !c
-  })
   if (!lead) return null
 
   const isAmc = lead.recurringType === 'amc'
@@ -105,45 +98,35 @@ export function LeadInfoBlock({ lead }) {
   if (!anything) return null
 
   return (
-    <div className="mx-4 my-4 px-4 py-4 bg-gray-50 border border-gray-200 rounded-xl">
-      <button type="button" onClick={toggle} aria-expanded={!collapsed}
-        className="flex items-center gap-1 text-sm font-medium text-gray-500 hover:text-gray-900 -ml-1 px-1 rounded">
-        {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-        Details
-      </button>
-
-      {!collapsed && (
-        <div className="mt-3 pt-3 border-t border-gray-200 space-y-1.5">
-          {groups.length > 0 && (
-            <div className="grid gap-x-8 gap-y-1 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-              {groups.map((g, i) => <div key={i} className="min-w-0">{g}</div>)}
-            </div>
-          )}
-          {hasModules && (
-            <div className="flex items-baseline gap-3 py-0.5">
-              <span className="text-sm text-gray-500 flex-shrink-0 w-28">Modules</span>
-              <span className="flex flex-wrap gap-1 min-w-0">
-                {known.map((m) => <span key={m} className="badge bg-gray-100 text-gray-700">{m}</span>)}
-                {custom.map((m) => (
-                  <span key={m} title="Not a standard module"
-                        className="badge border border-dashed border-gray-300 text-gray-500">{m}</span>
-                ))}
-              </span>
-            </div>
-          )}
-          {scope && <ClampedRow label="Scope" text={scope} />}
-          {tags.length > 0 && (
-            <div className="flex items-baseline gap-3 py-0.5">
-              <span className="text-sm text-gray-500 flex-shrink-0 w-28">Tags</span>
-              <span className="flex flex-wrap gap-1">
-                {tags.map((t) => <span key={t} className="badge bg-gray-100 text-gray-700">{t}</span>)}
-              </span>
-            </div>
-          )}
-          {notes && <ClampedRow label="Notes" text={notes} />}
+    <DetailsCard storageKey={KEY}>
+      {groups.length > 0 && (
+        <div className="grid gap-x-8 gap-y-1 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+          {groups.map((g, i) => <div key={i} className="min-w-0">{g}</div>)}
         </div>
       )}
-    </div>
+      {hasModules && (
+        <div className="flex items-baseline gap-3 py-0.5">
+          <span className="text-sm text-gray-500 flex-shrink-0 w-28">Modules</span>
+          <span className="flex flex-wrap gap-1 min-w-0">
+            {known.map((m) => <span key={m} className="badge bg-gray-100 text-gray-700">{m}</span>)}
+            {custom.map((m) => (
+              <span key={m} title="Not a standard module"
+                    className="badge border border-dashed border-gray-300 text-gray-500">{m}</span>
+            ))}
+          </span>
+        </div>
+      )}
+      {scope && <ClampedRow label="Scope" text={scope} />}
+      {tags.length > 0 && (
+        <div className="flex items-baseline gap-3 py-0.5">
+          <span className="text-sm text-gray-500 flex-shrink-0 w-28">Tags</span>
+          <span className="flex flex-wrap gap-1">
+            {tags.map((t) => <span key={t} className="badge bg-gray-100 text-gray-700">{t}</span>)}
+          </span>
+        </div>
+      )}
+      {notes && <ClampedRow label="Notes" text={notes} />}
+    </DetailsCard>
   )
 }
 

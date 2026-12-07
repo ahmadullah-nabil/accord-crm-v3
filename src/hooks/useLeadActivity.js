@@ -25,21 +25,41 @@ import { timelineKeys } from './useTimeline.js'
 import { logActivityEntry, logFollowUpStatus } from '../services/timelineService.js'
 import { todayLocal } from '../lib/dates.js'
 
+/** The lead page's actions — unchanged behaviour; see useRecordActivityActions. */
 export function useLeadActivityActions(lead) {
+  return useRecordActivityActions({
+    record:      lead,
+    entityType:  'lead',
+    relatedType: 'Lead',
+    label:       lead ? `${lead.name || ''}${lead.name && lead.company ? ' — ' : ''}${lead.company || ''}` : '',
+    shortName:   lead ? (lead.company || lead.name) : '',
+    assignee:    lead?.assignee || '',
+  })
+}
+
+/**
+ * step085: the same actions for any record page. The lead page and the client
+ * page both call this; only the entity names differ.
+ *   entityType   activities.entity_type / attachments.related_type ('lead', 'client')
+ *   relatedType  tasks.related_type ('Lead', 'Client')
+ *   label        "Person — Company" / the client name (activity subject, task label)
+ *   shortName    used in the follow-up task title
+ *   assignee     default owner of a follow-up task
+ */
+export function useRecordActivityActions({ record, entityType, relatedType, label, shortName, assignee }) {
   const qc   = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const createTask = useCreateTask()
   const toggle     = useToggleTaskComplete()
   const updateTask = useUpdateTask()
-  const { upload } = useUploadAttachments('lead', lead?.id)
+  const { upload } = useUploadAttachments(entityType, record?.id)
 
-  const label = lead ? `${lead.name || ''}${lead.name && lead.company ? ' — ' : ''}${lead.company || ''}` : ''
   const actor = { actorName: user?.name ?? '', actorId: user?.id ?? null }
 
   // New rows show up at once: prepend to the cache, and re-sync in the background.
   const push = (event) => {
-    qc.setQueryData(timelineKeys.entity('lead', lead.id, null), (old = []) => [event, ...old])
-    qc.invalidateQueries({ queryKey: ['timeline', 'lead', lead.id] })
+    qc.setQueryData(timelineKeys.entity(entityType, record.id, null), (old = []) => [event, ...old])
+    qc.invalidateQueries({ queryKey: ['timeline', entityType, record.id] })
   }
 
   /**
@@ -62,15 +82,15 @@ export function useLeadActivityActions(lead) {
     let taskId = null
     if (followUpDate) {
       const task = await createTask.mutateAsync({
-        title:        `${followUpType} follow-up — ${lead.company || lead.name}`,
+        title:        `${followUpType} follow-up — ${shortName}`,
         description:  (result || description || '').slice(0, 500),
         type:         followUpType === 'Call' ? 'Call' : 'Follow-up',
         status:       'Todo',
         priority:     'Medium',
         dueDate:      followUpDate,
-        assignee:     lead.assignee || user?.name || '',
-        relatedType:  'Lead',
-        relatedId:    lead.id,
+        assignee:     assignee || user?.name || '',
+        relatedType,
+        relatedId:    record.id,
         relatedLabel: label,
       })
       taskId = task.id
@@ -79,7 +99,7 @@ export function useLeadActivityActions(lead) {
     let entryId = null
     if ((description || '').trim() || (result || '').trim() || names.length) {
       const ev = await logActivityEntry({
-        entityType: 'lead', entityId: lead.id, entityLabel: label, kind,
+        entityType, entityId: record.id, entityLabel: label, kind,
         description: (description || '').trim(), result: (result || '').trim(),
         activityDate: date || todayLocal(), nextFollowupDate: followUpDate || null,
         followupTaskId: taskId, files: names, ...actor,
@@ -93,7 +113,7 @@ export function useLeadActivityActions(lead) {
   const markDone = async (next) => {
     await toggle.mutateAsync({ id: next.id, currentStatus: next.task.status })
     const ev = await logFollowUpStatus({
-      entityType: 'lead', entityId: lead.id, entityLabel: label, status: 'done',
+      entityType, entityId: record.id, entityLabel: label, status: 'done',
       followupType: next.kind, dueDate: next.due, followupTaskId: next.id, ...actor,
     })
     push(ev)
@@ -102,7 +122,7 @@ export function useLeadActivityActions(lead) {
   const reschedule = async (next, newDate) => {
     await updateTask.mutateAsync({ id: next.id, data: { dueDate: newDate } })
     const ev = await logFollowUpStatus({
-      entityType: 'lead', entityId: lead.id, entityLabel: label, status: 'rescheduled',
+      entityType, entityId: record.id, entityLabel: label, status: 'rescheduled',
       followupType: next.kind, dueDate: next.due, newDate, followupTaskId: next.id, ...actor,
     })
     push(ev)

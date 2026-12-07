@@ -215,6 +215,27 @@ export function useLeadMeetings(leadId) {
   })
 }
 
+// step085. Meetings linked to a client — matches useLeadMeetings on 'Client'
+// (meetings.related_type is free text, same as tasks). Shares the same cache.
+export function useClientMeetings(clientId) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+
+  return useQuery({
+    queryKey: meetingKeys.all(),
+    queryFn:  getMeetings,
+    staleTime: 1000 * 60 * 2,
+    enabled:   isAuthenticated && Boolean(clientId),
+    select: (meetings) =>
+      meetings
+        .filter((m) => m.relatedId === String(clientId) && m.relatedType === 'Client')
+        .sort((a, b) => {
+          const at = `${a.scheduledDate || ''}T${a.scheduledTime || ''}`
+          const bt = `${b.scheduledDate || ''}T${b.scheduledTime || ''}`
+          return bt.localeCompare(at)
+        }),
+  })
+}
+
 export function useContactMeetings(contactId) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
 

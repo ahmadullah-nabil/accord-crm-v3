@@ -10,6 +10,7 @@
 // than the client has. The hint never blocks anything.
 
 import React from 'react'
+import { useNavigate } from 'react-router-dom'
 import { BadgeCheck, Boxes, Users, Banknote, Tag, Layers, User, Wallet, CalendarDays,
          Eye, Pencil, Trash2, AlertTriangle } from 'lucide-react'
 import { useClientsStore } from '../../stores/clientsStore.js'
@@ -62,7 +63,9 @@ export function MonthlyCell({ client }) {
 }
 
 export function ClientsTable({ clients = [], isLoading = false }) {
-  const { sortField, sortDir, setSort, openDetail, openEditModal, openAddModal } = useClientsStore()
+  const { sortField, sortDir, setSort, openEditModal, openAddModal } = useClientsStore()
+  const navigate = useNavigate()
+  const openDetail = (id) => navigate(`/clients/${id}`)   // step085: full page, not a side panel
   const { getPermissions } = useBatchClientPermissions()
   const del = useDeleteClient()
 

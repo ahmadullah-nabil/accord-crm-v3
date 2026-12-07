@@ -6,19 +6,52 @@
 // Opportunities arrangement, not Leads' Zustand-array-as-cache. Panel and form
 // modal are mounted here, in the order the other module pages mount theirs.
 
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
+import { useNavigate, useNavigationType } from 'react-router-dom'
 import { BadgeCheck, RefreshCw } from 'lucide-react'
 import { useClients }          from '../hooks/useClients.js'
 import { useClientsStore }     from '../stores/clientsStore.js'
 import { ClientsSummaryBar }   from '../components/clients/ClientsSummaryBar.jsx'
 import { ClientsToolbar }      from '../components/clients/ClientsToolbar.jsx'
 import { ClientsTable }        from '../components/clients/ClientsTable.jsx'
-import { ClientDetailPanel }   from '../components/clients/ClientDetailPanel.jsx'
 import { ClientFormModal }     from '../components/clients/ClientFormModal.jsx'
 import { UnauthorizedState }   from '../components/ui/UnauthorizedState.jsx'
 
+// step085: scroll position of <main> when the user opens a client, restored on
+// the browser Back button (a POP navigation) — same as the Leads page.
+let savedScroll = 0
+
 export function ClientsPage() {
   const { data: all = [], isLoading, isError, error, refetch } = useClients()
+  const navigate = useNavigate()
+  const navType  = useNavigationType()
+  const { detailPanelOpen, selectedClientId, closeDetail } = useClientsStore()
+
+  // Clients open as a full page. Anything that still calls openDetail(id)
+  // lands here with the id selected, so forward it.
+  useEffect(() => {
+    if (detailPanelOpen && selectedClientId) {
+      closeDetail()
+      navigate(`/clients/${selectedClientId}`)
+    }
+  }, [detailPanelOpen, selectedClientId, closeDetail, navigate])
+
+  useEffect(() => {
+    const main = document.querySelector('main')
+    if (!main) return undefined
+    const onScroll = () => { savedScroll = main.scrollTop }
+    main.addEventListener('scroll', onScroll, { passive: true })
+    return () => main.removeEventListener('scroll', onScroll)
+  }, [])
+
+  const restored = useRef(false)
+  useEffect(() => {
+    if (restored.current || navType !== 'POP' || isLoading || all.length === 0) return
+    restored.current = true
+    const target = savedScroll
+    requestAnimationFrame(() => { const m = document.querySelector('main'); if (m) m.scrollTop = target })
+  }, [navType, isLoading, all.length])
+
   const applyFilters = useClientsStore((s) => s.applyFilters)
   // Subscribe to every filter so the list re-derives when any of them changes.
   useClientsStore((s) => [
@@ -58,7 +91,6 @@ export function ClientsPage() {
         <ClientsTable clients={filtered} isLoading={isLoading} />
       </div>
 
-      <ClientDetailPanel />
       <ClientFormModal />
     </>
   )

@@ -69,8 +69,12 @@ function Description({ row }) {
   )
 }
 
+// step085: shared with the client page. Defaults keep the lead page exactly as it
+// was; the client page passes recordId / relatedType / noun, and canAdd={false}
+// where an entry could not be read back (see ClientRecordPage).
 export function LeadHistory({
   lead, rows, fileCount, hideSystem, onToggleSystem, highlightId, onAdd,
+  recordId = lead?.id, relatedType = 'lead', noun = 'lead', canAdd = true,
 }) {
   const [tab, setTab] = useState('history')
   const openTask    = useTasksStore((s) => s.openEditModal)
@@ -130,13 +134,13 @@ export function LeadHistory({
       </div>
 
       {current === 'files' ? (
-        <div className="p-4"><AttachmentPanel relatedType="lead" relatedId={lead.id} compact /></div>
+        <div className="p-4"><AttachmentPanel relatedType={relatedType} relatedId={recordId} compact /></div>
       ) : shown.length === 0 ? (
         <div className="py-12 px-4 text-center">
           <p className="text-sm text-gray-500 mb-3">
-            {current === 'history' ? 'Nothing has happened with this lead yet.' : `No ${TABS.find((t) => t.key === current).label.toLowerCase()} yet.`}
+            {current === 'history' ? `Nothing has happened with this ${noun} yet.` : `No ${TABS.find((t) => t.key === current).label.toLowerCase()} yet.`}
           </p>
-          <button type="button" onClick={onAdd} className="btn-primary"><Plus size={14} /> Add activity</button>
+          {canAdd && <button type="button" onClick={onAdd} className="btn-primary"><Plus size={14} /> Add activity</button>}
         </div>
       ) : (
         <table className="w-full text-sm">
