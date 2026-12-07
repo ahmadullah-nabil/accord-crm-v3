@@ -507,3 +507,56 @@ Unit-checked in Node (pricing helper, all parsers, header mapping, `toDb` blank 
 5. Lead → **To client** → lands on the new client with company, modules, MMC as a fixed fee. Return to the lead: button reads **View client**. Click it again after deleting the client: the lead can be converted again.
 6. Import your CSV: map step guesses sensibly; Validate lists unreadable values; Import reports skipped rows. Export → open in Excel.
 7. Second user (Employee) in the same org: sees all clients, can create, can edit/delete only their own. A second org sees none of them (needs the second-tenant profile from `VERIFY-CHECKLIST-069.md`).
+
+---
+
+## 11. Step 072 — lead form: optional email, derived value, importer fix
+
+UI plus a small data-handling change. Nothing committed; no SQL run. **One new migration to run yourself: `supabase/clean-install/033_leads_optional_email.sql`.**
+
+### Findings
+- **Email required in:** `LeadFormModal` (validation + `required` marker). That was the only place. `leads.email` was already nullable in the DB (no NOT NULL / CHECK / UNIQUE / trigger) but had `DEFAULT ''`.
+- **Reads of `lead.value`:** table column + footer total, Kanban card + column total, record page + badge, panel "Convert to opportunity" prefill, My Pipeline, export, sort. The dashboard / Analytics "Pipeline value" tiles read **opportunities**, not leads, so they are unaffected.
+- **DB requires on insert:** nothing (`value` nullable default 0).
+
+### Decisions
+- **Value is derived, and the column is kept and synced.** One helper, `src/lib/leadValue.js`: `value = OTC + 12 × MMC`. Why not "compute everywhere it is read": a dozen readers, SQL-side readers that can only see the column, and old leads that carry a typed value and no OTC/MMC. So:
+  - **Read** (`leadsService.toApp`): `effectiveLeadValue` — derived when OTC/MMC exist, else the stored value (legacy leads keep their figure).
+  - **Write** (`leadsService.toDb`): recomputes `value` whenever a write carries OTC/MMC. The form uses `valueForSave` (legacy value kept; cleared pricing on a priced lead → 0).
+  - **DB** (033): trigger `leads_sync_value` enforces the same rule for any other writer, plus a one-off backfill.
+- **Email blank = `null`** everywhere: form payload, `toDb`, contact→lead conversion, importer. A typed email is still format-checked; empty is always valid.
+- Name, Company and Assignee are **still required** on the form (not asked to change).
+
+### Changes
+| Area | Change |
+|---|---|
+| `LeadFormModal.jsx` | Email optional (no asterisk, no "required"; format checked only if typed). Deal value input removed. Assignee stays; live "Est. value (OTC + 12 × MMC)" line under OTC/MMC; Summary row "Est. value". |
+| `lib/leadValue.js` (new) | `computeLeadValue`, `effectiveLeadValue`, `valueForSave`, `toAmount`, label constants. |
+| `leadsService.js` | email → null; derived value on read and write; contact→lead email null. |
+| `importService.js` | New `validateLeadRows` (lenient) + OTC / MMC / Modules fields; `importLeads` writes nulls, modules, otc, mmc; template updated. |
+| `ImportModal.jsx` | Leads use `validateLeadRows`; amber "left blank or adjusted" panel (shared with clients). |
+| Labels | "Est. value" on table column, record page, badge tooltip, Kanban tooltip, footer "Est. pipeline", export header. |
+| `leadsStore.js` | Search tolerates a missing email. |
+| `033_leads_optional_email.sql` (new) | Pre-check; email DROP DEFAULT; `''`→NULL; value trigger; backfill; verify; single transaction. |
+| `069_migration_state.sql` | New `033` group (5 checks). |
+
+### Importer behaviour (leads)
+Columns: Name, Company, Email, Phone, Stage, Priority, Source, Value, **OTC, MMC, Modules**, Assignee, Notes.
+- Email blank → null; typed but malformed → **row skipped**, reason listed.
+- OTC / MMC / Value unreadable → left blank, **row kept**, listed as a note. `৳`, commas, `50k`, `2 lakh` accepted.
+- Value is **ignored when the row has OTC or MMC** (noted); used alone for legacy files.
+- Modules: comma/semicolon separated, matched case-insensitively to the list; an unknown name is **kept as typed** and reported.
+- Blank optional text → null. Skipped = blank rows, bad Stage/Priority/Source, malformed email, unknown Assignee, missing Name.
+
+### Manual test list
+1. New lead with only Name, Company, Assignee: saves; table shows "—" email; open panel + record page: "No email", mail button disabled with tooltip.
+2. Type `abc` in Email → "Enter a valid email address" on Continue; clear it → continues.
+3. Deal step has no Deal value field; typing OTC 1000 + MMC 100 shows Est. value ৳2,200 and the Summary agrees. After saving, table, Kanban card and column total show ৳2.2K.
+4. Edit an old lead (stored value, no OTC/MMC): value unchanged after save. Then add OTC → value becomes derived. Clear OTC/MMC on a priced lead → value 0.
+5. Convert a contact with no email to a lead; convert a lead to an opportunity (value prefilled from Est. value).
+6. Search leads by text with some email-less leads (no crash). Export: header "Est. value", email cells empty.
+7. Import a CSV with: a blank-email row, an `OTC` of `abc`, `Modules` with `payroll, Foo`, a Value plus OTC row, a malformed email. Validate step lists skipped rows and notes; imported leads show modules/OTC/MMC.
+8. After running 033: re-run `069_migration_state.sql`, the `033` group should be all PASS; run 033 a second time to confirm it is idempotent.
+
+### Not verified
+Not opened in a browser; 033 not run (syntax-parsed only); the lenient validator and value helper were unit-checked in Node. Contacts still require an email (out of scope).

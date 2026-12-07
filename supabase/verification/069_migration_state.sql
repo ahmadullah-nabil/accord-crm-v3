@@ -885,6 +885,41 @@ checks(mig, what, ok, detail) AS (
                        AND p.prosrc LIKE '%clients%'),
          NULL
 
+  -- ═══════════════════════ 033 · leads optional email + derived value ═════
+  UNION ALL
+  SELECT '033', 'leads.email is nullable with NO default',
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = 'leads'
+                   AND ic.column_name = 'email' AND ic.is_nullable = 'YES'
+                   AND ic.column_default IS NULL),
+         'a default of '''' here = 033 not applied'
+
+  UNION ALL
+  SELECT '033', 'no lead has an empty-string email',
+         to_regclass('public.leads') IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM public.leads WHERE email IS NOT NULL AND btrim(email) = ''),
+         NULL
+
+  UNION ALL
+  SELECT '033', 'function leads_sync_value()',
+         to_regprocedure('public.leads_sync_value()') IS NOT NULL, NULL
+
+  UNION ALL
+  SELECT '033', 'trigger leads_sync_value (BEFORE INSERT OR UPDATE)',
+         EXISTS (SELECT 1 FROM pg_trigger t
+                 WHERE t.tgrelid = to_regclass('public.leads') AND NOT t.tgisinternal
+                   AND t.tgname = 'leads_sync_value' AND t.tgenabled <> 'D'
+                   AND pg_get_triggerdef(t.oid) LIKE '%BEFORE INSERT OR UPDATE%'),
+         NULL
+
+  UNION ALL
+  SELECT '033', 'every lead with otc/mmc has value = otc + 12 * mmc',
+         to_regclass('public.leads') IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM public.leads
+                           WHERE (COALESCE(otc,0) > 0 OR COALESCE(mmc,0) > 0)
+                             AND value IS DISTINCT FROM COALESCE(otc,0) + 12 * COALESCE(mmc,0)),
+         NULL
+
   -- ═══════════════════════ ALL · not tied to one migration ════════════════
   UNION ALL   -- RLS enabled on EVERY public table
   SELECT 'ALL', 'RLS enabled on public.' || c.relname,
@@ -931,7 +966,7 @@ checks(mig, what, ok, detail) AS (
          EXISTS (SELECT 1 FROM pg_publication_tables pt
                  WHERE pt.pubname = 'supabase_realtime' AND pt.schemaname = 'public'
                    AND pt.tablename = 'notifications'),
-         'no migration 022–032 adds a publication entry'
+         'no migration 022–033 adds a publication entry'
 
   UNION ALL
   SELECT 'ALL', 'every auth user has an active membership',

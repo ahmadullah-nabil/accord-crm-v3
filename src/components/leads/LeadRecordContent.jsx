@@ -72,7 +72,7 @@ export function LeadBadges({ lead }) {
       <span className={`badge ${PRIORITY_COLORS[lead.priority] || 'bg-gray-100 text-gray-600'}`}>
         {lead.priority} priority
       </span>
-      <span className="ml-auto font-medium text-gray-900 tnum">
+      <span className="ml-auto font-medium text-gray-900 tnum" title="Est. value: OTC + 12 × MMC">
         {fmtCurrency(lead.value)}
       </span>
     </div>
@@ -106,7 +106,7 @@ export function LeadFields({ lead, assigneeRole }) {
       </FieldGroup>
 
       <FieldGroup title="Deal">
-        <RecordField label="Value" icon={DollarSign} mono>
+        <RecordField label="Est. value" icon={DollarSign} mono>   {/* step072: OTC + 12 × MMC */}
           {fmtCurrency(lead.value)}
         </RecordField>
         {/* step067 — one-time and recurring, stated separately and labelled

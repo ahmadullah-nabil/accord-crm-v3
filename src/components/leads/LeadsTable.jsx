@@ -106,7 +106,7 @@ export function LeadsTable() {
     },
     {
       key: 'value',
-      label: 'Deal value',
+      label: 'Est. value',   // step072: OTC + 12 × MMC; see lib/leadValue.js
       icon: DollarSign,
       sortable: true,
       align: 'right',
@@ -118,7 +118,8 @@ export function LeadsTable() {
       // already looking. Hidden entirely when both are zero, which is every
       // lead created before 031.
       render: (l) => (
-        <span className="inline-flex flex-col items-end leading-tight">
+        <span className="inline-flex flex-col items-end leading-tight"
+              title="Estimated value: OTC + 12 × MMC">
           <span className="font-medium text-gray-800 tnum">{fmt(l.value)}</span>
           {(l.otc > 0 || l.mmc > 0) && (
             <span className="text-xs text-gray-400 tnum">
@@ -220,7 +221,7 @@ export function LeadsTable() {
       }}
       aggregates={[
         { label: 'Leads',    value: leads.length },
-        { label: 'Pipeline', value: fmt(pipeline) },
+        { label: 'Est. pipeline', value: fmt(pipeline) },
         { label: 'Won',      value: won },
       ]}
       empty={{

@@ -25,6 +25,9 @@ import { logActivity, ACTIVITY_TYPES } from './activityService.js'
 import { insertLead }     from './leadsService.js'
 import { insertContact }  from './contactsService.js'
 import { ownershipStamp } from '../lib/users.js'
+import { parseMoney, parseModules } from './clientImport.js'
+import { HRM_MODULES } from '../lib/modules.js'
+import { computeLeadValue } from '../lib/leadValue.js'
 import {
   STAGES, PRIORITIES, SOURCES,
 } from '../stores/leadsStore.js'
@@ -42,7 +45,12 @@ export const LEAD_IMPORT_FIELDS = [
   { key: 'stage',    label: 'Stage',    required: false, allowed: STAGES     },
   { key: 'priority', label: 'Priority', required: false, allowed: PRIORITIES },
   { key: 'source',   label: 'Source',   required: false, allowed: SOURCES    },
+  // step072: Value is a LEGACY column. It is used only when the row has neither
+  // OTC nor MMC; otherwise the lead's value is derived as OTC + 12 × MMC.
   { key: 'value',    label: 'Value',    required: false },
+  { key: 'otc',      label: 'OTC',      required: false },
+  { key: 'mmc',      label: 'MMC',      required: false },
+  { key: 'modules',  label: 'Modules',  required: false },
   { key: 'assignee', label: 'Assignee', required: false },
   { key: 'notes',    label: 'Notes',    required: false },
 ]
@@ -197,6 +205,100 @@ export function validateRows(rawRows, columnMap, importFields, validAssigneeName
   return { valid, invalid }
 }
 
+// ── Step 3 (leads): lenient validation ────────────────────────────────────────
+//
+// step072. Leads get their own validator because the generic one cannot do
+// what leads need now:
+//   • Email is OPTIONAL. Blank is fine and is written as null. A TYPED email
+//     must still look like an address — such a row is skipped and reported.
+//   • OTC, MMC and Value that cannot be read do NOT skip the row. The value is
+//     left blank and listed in `notes` so nothing disappears silently.
+//   • Modules are matched to HRM_MODULES case-insensitively. A name that matches
+//     none is KEPT as typed (the column allows free text) and listed in `notes`.
+//   • Value is ignored when the row has OTC or MMC.
+//
+// Returns { valid, invalid, notes }
+//   invalid: { _idx, _raw, _mapped, errors[] }   — skipped rows, with reasons
+//   notes:   { row, label, field, message }      — values that were adjusted
+export function validateLeadRows(rawRows, columnMap, importFields, validAssigneeNames = []) {
+  const valid = [], invalid = [], notes = []
+  const assigneeSet = new Set(validAssigneeNames.map((n) => n.toLowerCase()))
+  const canonModules = new Set(HRM_MODULES.map((m) => m.toLowerCase()))
+  const blank = (v) => v === undefined || v === null || String(v).trim() === ''
+
+  rawRows.forEach((raw, idx) => {
+    const errors = []
+    const mapped = { _idx: idx + 1 }
+    for (const [csvHeader, crmKey] of Object.entries(columnMap)) {
+      if (crmKey && raw[csvHeader] !== undefined) mapped[crmKey] = raw[csvHeader]
+    }
+    const label = (mapped.company || mapped.name || '').toString().trim()
+    const note = (field, message) => notes.push({ row: idx + 1, label, field, message })
+
+    // Blank row (every mapped cell empty) — skipped quietly as a CSV artefact.
+    const anyData = Object.entries(mapped).some(([k, v]) => k !== '_idx' && !blank(v))
+    if (!anyData) return
+
+    for (const field of importFields) {
+      if (field.required && blank(mapped[field.key])) errors.push(`"${field.label}" is required`)
+    }
+
+    for (const field of importFields) {
+      if (field.allowed && !blank(mapped[field.key])) {
+        const v = mapped[field.key].toString().trim()
+        const match = field.allowed.find((a) => a.toLowerCase() === v.toLowerCase())
+        if (!match) errors.push(`"${field.label}" value "${v}" is not valid. Allowed: ${field.allowed.join(', ')}`)
+        else mapped[field.key] = match
+      }
+    }
+
+    // Email: optional. Blank → null. Typed → must look like an address.
+    if (blank(mapped.email)) mapped.email = null
+    else {
+      mapped.email = mapped.email.toString().trim()
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mapped.email)) {
+        errors.push(`Email "${mapped.email}" is not a valid email address`)
+      }
+    }
+
+    if (!blank(mapped.assignee)) {
+      const a = mapped.assignee.toString().trim()
+      if (!assigneeSet.has(a.toLowerCase())) {
+        errors.push(`Assignee "${a}" is not a workspace member. Leave blank or use a valid name from your team.`)
+      } else mapped.assignee = a
+    } else mapped.assignee = null
+
+    // Money. Unreadable → null + note (never skips the row).
+    const hadOtcOrMmc = !blank(mapped.otc) || !blank(mapped.mmc)
+    for (const key of ['otc', 'mmc', 'value']) {
+      const r = parseMoney(mapped[key])
+      mapped[key] = r.value
+      if (r.note) note(key === 'otc' ? 'OTC' : key === 'mmc' ? 'MMC' : 'Value', `${r.note} — left blank`)
+    }
+    if (hadOtcOrMmc) {
+      if (mapped.value != null) note('Value', 'ignored because this row has OTC/MMC (value = OTC + 12 × MMC)')
+      mapped.value = null
+    }
+
+    // Modules
+    const pm = parseModules(mapped.modules)
+    mapped.modules = pm.value
+    for (const m of pm.value ?? []) {
+      if (!canonModules.has(m.toLowerCase())) note('Modules', `"${m}" is not a known module — kept as typed`)
+    }
+
+    // Blank optional text → null, never ''.
+    for (const k of ['company', 'phone', 'source', 'notes']) {
+      mapped[k] = blank(mapped[k]) ? null : mapped[k].toString().trim()
+    }
+
+    if (errors.length) invalid.push({ _idx: idx + 1, _raw: raw, _mapped: mapped, errors })
+    else valid.push(mapped)
+  })
+
+  return { valid, invalid, notes }
+}
+
 // ── Step 4: Duplicate detection ───────────────────────────────────────────────
 
 /**
@@ -276,15 +378,22 @@ export async function importLeads(rows, user) {
       try {
         const result = await insertLead({
           name:      row.name     ?? '',
-          company:   row.company  ?? '',
-          email:     row.email    ?? '',
-          phone:     row.phone    ?? '',
+          // step072: blank optional values go in as null, never ''.
+          company:   row.company  ?? null,
+          email:     row.email    ?? null,
+          phone:     row.phone    ?? null,
           stage:     row.stage    ?? 'New',
           priority:  row.priority ?? 'Medium',
-          source:    row.source   ?? '',
-          value:     row.value    ?? 0,
-          assignee:  row.assignee ?? '',
-          notes:     row.notes    ?? '',
+          source:    row.source   ?? null,
+          assignee:  row.assignee ?? null,
+          notes:     row.notes    ?? null,
+          modules:   row.modules  ?? [],
+          // OTC/MMC blank = 0 (NOT NULL columns). leadsService.toDb derives
+          // value = OTC + 12 × MMC; `value` here is only the legacy figure for a
+          // row that has neither.
+          otc:       row.otc      ?? 0,
+          mmc:       row.mmc      ?? 0,
+          value:     computeLeadValue(row) > 0 ? undefined : (row.value ?? 0),
           createdBy,
           ownerId,
         })
@@ -359,7 +468,7 @@ export function downloadTemplate(entityType) {
   const headers = fields.map((f) => f.label)
   const exampleRow = {
     lead: ['Farhan Hossain', 'GreenTech BD', 'farhan@greentech.io', '+8801711000001',
-           'New', 'Medium', 'Referral', '50000', 'Rezwan Ahmed', ''],
+           'New', 'Medium', 'Referral', '', '50000', '300', '"Payroll, Attendance"', 'Rezwan Ahmed', ''],
     contact: ['Tanvir Ahmed', 'Apex Corp', 'Sales Manager', 'tanvir@apex.io',
               '+8801711000002', 'Prospect', 'Active', 'Rezwan Ahmed', 'Dhaka, BD', '', ''],
   }

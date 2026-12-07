@@ -20,10 +20,15 @@ import { Modal, ModalBody }     from '../ui/Modal.jsx'
 import { Stepper, StepHeading } from '../ui/Stepper.jsx'
 import { FormSection, FormRow, FormField, ReviewRow } from '../ui/FormKit.jsx'
 import { HRM_MODULES, splitModules, parseCustomModules } from '../../lib/modules.js'
+import { computeLeadValue, valueForSave, LEAD_VALUE_LABEL, LEAD_VALUE_FORMULA } from '../../lib/leadValue.js'
+
+// step072: email is OPTIONAL. An empty email is always valid; a typed one must
+// still look like an address.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const EMPTY = {
   name: '', company: '', email: '', phone: '',
-  value: '', stage: 'New', priority: 'Medium',
+  stage: 'New', priority: 'Medium',
   source: 'Website', assignee: '', notes: '', tags: '',
   // step067 — the form holds these SPLIT, the database holds them JOINED.
   // `modules` is the checkbox set; `customModules` is the free-text box. They
@@ -43,7 +48,7 @@ const STEPS = [
 
 const STEP_FIELDS = [
   ['name', 'company', 'email'],
-  ['value', 'assignee'],
+  ['assignee'],
   [],
 ]
 
@@ -70,7 +75,6 @@ export function LeadFormModal() {
         setForm({
           ...existingLead,
           tags: (existingLead.tags || []).join(', '),
-          value: String(existingLead.value),
           modules: known,
           customModules: custom.join(', '),
           otc: String(existingLead.otc ?? ''),
@@ -91,9 +95,8 @@ export function LeadFormModal() {
     const e = {}
     if (!form.name.trim())    e.name     = 'Name is required'
     if (!form.company.trim()) e.company  = 'Company is required'
-    if (!form.email.trim())   e.email    = 'Email is required'
+    if (form.email.trim() && !EMAIL_RE.test(form.email.trim())) e.email = 'Enter a valid email address'
     if (!form.assignee)       e.assignee = 'Assignee is required'
-    if (!form.value || isNaN(Number(form.value))) e.value = 'Valid deal value required'
     return e
   }
 
@@ -125,7 +128,9 @@ export function LeadFormModal() {
 
     const payload = {
       ...form,
-      value: Number(form.value),
+      // step072: derived from OTC/MMC; no value input exists any more.
+      value: valueForSave(form, existingLead),
+      email: form.email.trim() || null,
       tags: form.tags ? form.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
       // Checked boxes first, then anything typed. Deduped, because a user who
       // types "Payroll" into the custom box after ticking it should not create
@@ -151,8 +156,8 @@ export function LeadFormModal() {
     setErrors((err) => { const next = { ...err }; delete next[field]; return next })
   }
 
-  // Shown as a hint under Deal value; never written. See the Pricing block.
-  const annualised = (Number(form.otc) || 0) + (Number(form.mmc) || 0) * 12
+  // The live Est. value shown under the pricing inputs. Same helper the save uses.
+  const annualised = computeLeadValue(form)
 
   const isLast = step === STEPS.length - 1
 
@@ -237,7 +242,7 @@ export function LeadFormModal() {
               </FormRow>
 
               <FormRow>
-                <FormField label="Email" error={errors.email} required>
+                <FormField label="Email" error={errors.email}>
                   <input type="email" className="input-base" placeholder="name@company.com"
                          value={form.email} onChange={set('email')} />
                 </FormField>
@@ -274,38 +279,21 @@ export function LeadFormModal() {
                 </FormField>
               </FormRow>
 
-              <FormRow>
-                <FormField
-                  label="Deal value (BDT)"
-                  error={errors.value}
-                  required
-                  hint={annualised
-                    ? `OTC + 12 × MMC = ৳${annualised.toLocaleString('en-BD')}`
-                    : 'The pipeline figure. Not derived from OTC/MMC.'}
-                >
-                  <input type="number" className="input-base tabular-nums" placeholder="500000"
-                         value={form.value} onChange={set('value')} />
-                </FormField>
-                <FormField label="Assignee" error={errors.assignee} required>
-                  <select className="input-base" value={form.assignee} onChange={set('assignee')}>
-                    <option value="">Select assignee…</option>
-                    {assigneeNames.map((a) => <option key={a}>{a}</option>)}
-                  </select>
-                </FormField>
-              </FormRow>
+              <FormField label="Assignee" error={errors.assignee} required>
+                <select className="input-base" value={form.assignee} onChange={set('assignee')}>
+                  <option value="">Select assignee…</option>
+                  {assigneeNames.map((a) => <option key={a}>{a}</option>)}
+                </select>
+              </FormField>
 
               {/* ── Pricing ──────────────────────────────────────────────────
                   Two parts, because an AccordHRM deal is priced in two parts:
                   what it costs to stand up once, and what it costs every month
-                  after. Adding them together produces a number that means
-                  nothing, so they never share a field.
+                  after. Both are optional; blank counts as 0.
 
-                  DEAL VALUE IS NOT COMPUTED FROM THESE. It is the figure the
-                  pipeline strip, the KPI tiles, the Analytics funnel and the
-                  Kanban column totals all read, and quietly redefining it
-                  would move every one of those numbers with nothing to point
-                  at. The hint above shows OTC + 12 × MMC so you can decide
-                  what to put in Deal value; it does not write it for you. */}
+                  There is NO deal-value input (step072). The lead's value is
+                  derived — OTC + 12 × MMC, lib/leadValue.js — and the hint
+                  under the pair shows it live. */}
               <FormRow>
                 <FormField label="One-time cost — OTC (BDT)" hint="Setup / implementation">
                   <input type="number" min="0" className="input-base tabular-nums"
@@ -316,6 +304,12 @@ export function LeadFormModal() {
                          placeholder="0" value={form.mmc} onChange={set('mmc')} />
                 </FormField>
               </FormRow>
+              <p className="text-xs text-gray-500 -mt-2">
+                {LEAD_VALUE_LABEL} ({LEAD_VALUE_FORMULA}):{' '}
+                <span className="tnum font-medium text-gray-700">
+                  {annualised ? `৳${annualised.toLocaleString('en-BD')}` : '—'}
+                </span>
+              </p>
 
               <FormField label="Tags" hint="Comma-separated">
                 <input className="input-base" placeholder="Enterprise, Q2, Healthcare"
@@ -385,7 +379,7 @@ export function LeadFormModal() {
                 <ReviewRow label="Stage"      value={form.stage} />
                 <ReviewRow label="Priority"   value={form.priority} />
                 <ReviewRow label="Source"     value={form.source} />
-                <ReviewRow label="Deal value" value={form.value ? `৳${form.value}` : ''} />
+                <ReviewRow label={LEAD_VALUE_LABEL} value={annualised ? `৳${annualised.toLocaleString('en-BD')}` : ''} />
                 <ReviewRow label="OTC"        value={form.otc ? `৳${form.otc}` : ''} />
                 <ReviewRow label="MMC"        value={form.mmc ? `৳${form.mmc}/mo` : ''} />
                 <ReviewRow label="Assignee"   value={form.assignee} />

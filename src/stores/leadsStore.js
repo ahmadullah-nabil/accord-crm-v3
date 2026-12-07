@@ -316,7 +316,7 @@ export const useLeadsStore = create((set, get) => ({
       const q = searchQuery.toLowerCase()
       if (q && !l.name.toLowerCase().includes(q) &&
           !l.company.toLowerCase().includes(q) &&
-          !l.email.toLowerCase().includes(q)) return false
+          !(l.email || '').toLowerCase().includes(q)) return false
       if (stageFilter    !== 'All' && l.stage    !== stageFilter)    return false
       if (priorityFilter !== 'All' && l.priority !== priorityFilter) return false
       if (sourceFilter   !== 'All' && l.source   !== sourceFilter)   return false

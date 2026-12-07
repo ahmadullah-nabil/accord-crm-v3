@@ -49,7 +49,7 @@ export function LeadsKanban() {
 function KanbanColumn({ stage, leads, onCardClick, onDrop }) {
   const [dragOver, setDragOver] = React.useState(false)
   const sc = STAGE_COLORS[stage]
-  const total = leads.reduce((s, l) => s + l.value, 0)
+  const total = leads.reduce((s, l) => s + (Number(l.value) || 0), 0)
 
   return (
     <div
@@ -120,7 +120,7 @@ function KanbanCard({ lead, onClick }) {
         <span className={`text-xs font-medium px-1 py-0.5 rounded ${pc}`}>
           {lead.priority}
         </span>
-        <span className="text-xs font-medium text-gray-800 tnum">{fmt(lead.value)}</span>
+        <span className="text-xs font-medium text-gray-800 tnum" title="Est. value: OTC + 12 × MMC">{fmt(lead.value)}</span>
         {/* step067 — the recurring half, only when there is one. A card is
             three lines; a permanent "৳0/mo" on every one of them is noise. */}
         {lead.mmc > 0 && (

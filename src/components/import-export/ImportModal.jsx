@@ -19,7 +19,7 @@ import {
   FileText, Users, ArrowRight,
 } from 'lucide-react'
 import {
-  parseCSV, autoMapColumns, validateRows, detectDuplicates,
+  parseCSV, autoMapColumns, validateRows, validateLeadRows, detectDuplicates,
   importLeads, importContacts,
   LEAD_IMPORT_FIELDS, CONTACT_IMPORT_FIELDS,
   downloadTemplate,
@@ -116,6 +116,8 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
     // step071 — clients use the lenient validator: a bad VALUE never skips a row.
     const res = isClient
       ? validateClientRows(csvData.rows, columnMap, memberNames)
+      : entityType === 'lead'
+      ? validateLeadRows(csvData.rows, columnMap, importFields, memberNames)   // step072: lenient, returns notes
       : validateRows(csvData.rows, columnMap, importFields, memberNames)
     setValidation(res)
     setIsWorking(false)
@@ -337,7 +339,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                   <div className="bg-amber-50 px-4 py-2 flex items-center gap-2">
                     <AlertTriangle size={13} className="text-amber-600" />
                     <span className="text-xs font-semibold text-amber-700">
-                      {validation.notes.length} value{validation.notes.length !== 1 ? 's' : ''} could not be read and will be left blank (the rows are still imported)
+                      {validation.notes.length} value{validation.notes.length !== 1 ? 's' : ''} were left blank or adjusted (the rows are still imported)
                     </span>
                   </div>
                   <div className="max-h-[200px] overflow-y-auto divide-y divide-gray-50">

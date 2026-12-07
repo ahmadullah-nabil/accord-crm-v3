@@ -22,6 +22,7 @@
 import { supabase }         from '../lib/supabaseClient.js'
 import { throwClassified }  from '../lib/supabaseErrors.js'
 import { todayLocal } from '../lib/dates.js'
+import { computeLeadValue, effectiveLeadValue, toAmount } from '../lib/leadValue.js'
 
 // ── Field mappers ─────────────────────────────────────────────────────────────
 
@@ -35,7 +36,9 @@ function toApp(row) {
     email:        row.email         ?? '',
     phone:        row.phone         ?? '',
     stage:        row.stage         ?? 'New',
-    value:        Number(row.value) || 0,
+    // step072: derived (OTC + 12 × MMC) when pricing exists, else the stored
+    // value. See lib/leadValue.js.
+    value:        effectiveLeadValue(row),
     source:       row.source        ?? '',
     assignee:     row.assignee      ?? '',
     priority:     row.priority      ?? 'Medium',
@@ -64,22 +67,33 @@ function toDb(payload) {
   const row = {}
   if (payload.name     !== undefined) row.name     = payload.name
   if (payload.company  !== undefined) row.company  = payload.company
-  if (payload.email    !== undefined) row.email    = payload.email
+  // step072: email is optional. Blank is NULL, never ''.
+  if (payload.email    !== undefined) row.email    = String(payload.email ?? '').trim() || null
   if (payload.phone    !== undefined) row.phone    = payload.phone
   if (payload.stage    !== undefined) row.stage    = payload.stage
   if (payload.source   !== undefined) row.source   = payload.source
   if (payload.assignee !== undefined) row.assignee = payload.assignee
   if (payload.priority !== undefined) row.priority = payload.priority
   if (payload.notes    !== undefined) row.notes    = payload.notes
-  if (payload.value    !== undefined) row.value    = Number(payload.value) || 0
   if (payload.tags     !== undefined) {
     row.tags = Array.isArray(payload.tags) ? payload.tags : []
   }
   if (payload.modules  !== undefined) {
     row.modules = Array.isArray(payload.modules) ? payload.modules : []
   }
-  if (payload.otc      !== undefined) row.otc = Number(payload.otc) || 0
-  if (payload.mmc      !== undefined) row.mmc = Number(payload.mmc) || 0
+  if (payload.otc      !== undefined) row.otc = toAmount(payload.otc)
+  if (payload.mmc      !== undefined) row.mmc = toAmount(payload.mmc)
+  // step072: leads.value is DERIVED. Whenever a write carries OTC or MMC the
+  // stored value is recomputed from them. If that comes to zero, an explicit
+  // payload.value (the form's legacy-value rule, see valueForSave) is honoured.
+  // Callers that touch pricing send BOTH otc and mmc.
+  if (payload.otc !== undefined || payload.mmc !== undefined) {
+    const derived = computeLeadValue(payload)
+    if (derived > 0)                     row.value = derived
+    else if (payload.value !== undefined) row.value = toAmount(payload.value)
+  } else if (payload.value !== undefined) {
+    row.value = toAmount(payload.value)
+  }
   // Ownership fields — only written on insert, never on update
   if (payload.createdBy  !== undefined) row.created_by  = payload.createdBy  ?? ''
   if (payload.ownerId    !== undefined) row.owner_id    = payload.ownerId    ?? null
@@ -237,7 +251,7 @@ export async function convertContactToLead(contact, user) {
     .insert({
       name:          contact.name,
       company:       contact.company  ?? '',
-      email:         contact.email    ?? '',
+      email:         (contact.email || '').trim() || null,   // step072: optional, null not ''
       phone:         contact.phone    ?? '',
       stage:         'New',
       priority:      'Medium',

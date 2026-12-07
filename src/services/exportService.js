@@ -69,7 +69,7 @@ const LEAD_EXPORT_FIELDS = [
   { key: 'stage',        header: 'Stage'          },
   { key: 'priority',     header: 'Priority'       },
   { key: 'source',       header: 'Source'         },
-  { key: 'value',        header: 'Value'          },
+  { key: 'value',        header: 'Est. value'     },   // step072: derived, OTC + 12 × MMC
   // step067 — three money columns, deliberately. Value is the pipeline figure;
   // OTC and MMC are what was actually quoted. A spreadsheet that collapses
   // them cannot answer "what is our monthly recurring revenue if these close".
