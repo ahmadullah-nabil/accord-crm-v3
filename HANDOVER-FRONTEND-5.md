@@ -726,3 +726,27 @@ Not opened in a browser; 033 not run (syntax-parsed only); the lenient validator
 - **Clients:** `ClientsSummaryBar` no longer renders the four tiles (Clients, Monthly revenue, Per employee, Fixed fee, "Override only"), the multi-currency note or the per-module count chips; it is now just the status chips (All, Active, Paused, Closed, Lost) as plain labels — `FacetChips` omits the number badge when `count` is not passed (other pages still pass counts). The module filter dropdown, search, Import/Export/New client, the table and its footer totals are unchanged, and `lib/clientPricing.js` (used by the table, record page, form and exports) is untouched; the summary component file stays because it is still the status chips. Not verified in a browser (display sizes, sidebar expanded/collapsed, both companies).
 
 **step084 (collapsed sidebar logo):** collapsed mode now shows a 32px square mark — `public/brand/<slug>-icon.svg|png|webp` via `lib/orgBranding.js` (`iconCandidates`), else the initials badge ("A" for Accord, "AA" for ACE) — never the wide logo; expanded mode is unchanged. The project has no square Accord asset (`favicon.svg` is the same wide lockup and the brand note forbids cropping it), so Accord shows the "A" badge until `public/brand/accord-icon.png` is added. The company list is now portalled (`position: fixed`) beside the collapsed column (and under the expanded logo) so the narrow sidebar can't clip it, and the sidebar has `overflow-x-clip` so the wide logo cannot draw outside the column while the width animates. Not verified in a browser (both companies, three display sizes, the collapse animation).
+
+
+## 21. step 1 of AUDIT-2026-12 — profiles column guard (migration 040, no frontend change)
+
+**Run:** `supabase/clean-install/040_profiles_column_guard.sql` — paste the whole file into the SQL Editor and run it once (after 039; safe to re-run). Then re-run `supabase/verification/069_migration_state.sql`: the four new `040` rows must be PASS.
+
+**What it does.** Adds a trigger `profiles_column_guard` on `public.profiles`. For a browser session (`authenticated`/`anon`) it rejects any change to `role`, `is_active`, `email`, `manager_id`, `team_id` unless the caller is an **Admin of the active company** (memberships, via `current_org_role()`) and the target is a member of that company or has no membership yet. It also rejects inserting a profile whose role is not `Employee`. Unchanged columns are ignored, so name/phone/department/avatar saves and `upsertProfile()` are unaffected. Statements run by SECURITY DEFINER functions (`sync_profile_role_from_membership`, `handle_new_user`, `accept_invitation_on_signup`), the SQL Editor, `service_role` and Auth are skipped. No policy was changed; no frontend file was changed.
+
+**Known consequences.**
+- An Admin of company B can no longer change the role/active/manager of a person who belongs only to company A (intended).
+- `createWorkspaceUser` patches the new user's role right after `signUp`. If sign-up replaces the admin's session in the browser (dashboard "Confirm email" off), that patch now runs as the new user and is refused: the user stays Employee until an Admin sets the role on the Members page (audit item FE-14, not part of this step).
+- An Admin by `profiles.role` who is not Admin by membership in the active company loses these edits until the membership role matches (per-org roles step).
+- `profiles.name` is still self-editable (policies still match on it; separate step).
+
+**How to test (after running 040).**
+1. Sign in as a normal Employee. In the browser console on the app: `await supabase.from('profiles').update({ role: 'Admin' }).eq('id', '<your id>')` (or use the REST API with your token) → expect an error, code `42501`, "not allowed to change role". Reload: still Employee. Also try `is_active:false`, `email`, `manager_id` → same error.
+2. As the same Employee, change your own name/phone on the Settings/profile page → saves normally.
+3. Sign in as an Admin. Members page → change another member's role, manager, active flag → saves; the person's role changes after reload.
+4. Admin in ACE Advisory (switcher) → change a member who is only in Accord → refused with a clear error; a member of ACE → works.
+5. Company switch Accord ↔ ACE still works and the Members list stays correct (the guard never touches `user_org_selection`).
+6. In the SQL Editor (runs as postgres): `update public.profiles set role = role where false;` and an actual role change both work (editor is exempt).
+7. A membership role change for an Accord member (SQL or accept_invitation) still mirrors into `profiles.role` (the sync trigger is exempt).
+
+Local verification: the migration was applied twice on a scratch PGlite database with stubbed org functions; 14 scenarios behaved as listed above (self-escalation blocked, own-profile saves, Admin edits, other-org targets, fresh sign-up, insert with role Admin, definer-function path). It was not run on the real database.

@@ -1068,6 +1068,41 @@ checks(mig, what, ok, detail) AS (
                        WHERE o.slug = 'ace-advisory' AND m.status = 'active'),
          'absent = run 037/038, then re-run 039 (or 037 alone, it seeds every org)'
 
+  -- ═══════════════════════ 040 · profiles column guard (audit A-01) ═══════
+  UNION ALL
+  SELECT '040', 'trigger profiles_column_guard exists on public.profiles and is enabled',
+         EXISTS (SELECT 1 FROM pg_trigger t
+                 WHERE t.tgrelid = 'public.profiles'::regclass AND t.tgname = 'profiles_column_guard'
+                   AND NOT t.tgisinternal AND t.tgenabled <> 'D'),
+         'absent = 040 not run: any user can UPDATE their own profiles.role to Admin'
+
+  UNION ALL
+  SELECT '040', 'profiles_column_guard() is SECURITY INVOKER with a locked search_path and covers all 5 columns',
+         EXISTS (SELECT 1 FROM pg_proc p
+                 WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'profiles_column_guard'
+                   AND NOT p.prosecdef
+                   AND EXISTS (SELECT 1 FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%')
+                   AND p.prosrc LIKE '%current_org_role()%'
+                   AND p.prosrc LIKE '%''authenticated'', ''anon''%'
+                   AND p.prosrc LIKE '%team_id%' AND p.prosrc LIKE '%manager_id%'
+                   AND p.prosrc LIKE '%is_active%' AND p.prosrc LIKE '%email%' AND p.prosrc LIKE '%role%'),
+         'a SECURITY DEFINER guard would see its owner and never fire; missing markers = an older/edited body'
+
+  UNION ALL
+  SELECT '040', 'profiles_column_guard() is not executable by anon / authenticated / PUBLIC',
+         EXISTS (SELECT 1 FROM pg_proc p
+                 WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'profiles_column_guard')
+           AND NOT has_function_privilege('anon', 'public.profiles_column_guard()', 'EXECUTE')
+           AND NOT has_function_privilege('authenticated', 'public.profiles_column_guard()', 'EXECUTE'),
+         'trigger-only function; EXECUTE for clients is unnecessary'
+
+  UNION ALL
+  SELECT '040', 'the permissive profile UPDATE policies are still present (guard sits on top, 001/014)',
+         (SELECT count(*) FROM pg_policies
+           WHERE schemaname = 'public' AND tablename = 'profiles' AND cmd = 'UPDATE'
+             AND policyname IN ('Users can update own profile', 'Admins can update any profile')) = 2,
+         'missing = the Members page or own-profile saves would fail for a different reason than the guard'
+
   -- ═══════════════════════ ALL · not tied to one migration ════════════════
   UNION ALL   -- RLS enabled on EVERY public table
   SELECT 'ALL', 'RLS enabled on public.' || c.relname,
