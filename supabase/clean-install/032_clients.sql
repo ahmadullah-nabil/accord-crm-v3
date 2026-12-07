@@ -61,18 +61,18 @@ DO $$
 DECLARE
   missing TEXT[] := ARRAY[]::TEXT[];
 BEGIN
-  IF to_regprocedure('public.current_org_id()')               IS NULL THEN missing := missing || 'function current_org_id() (022/030)'; END IF;
-  IF to_regprocedure('public.is_org_member(uuid)')            IS NULL THEN missing := missing || 'function is_org_member(uuid) (022)'; END IF;
-  IF to_regprocedure('public.current_org_role()')             IS NULL THEN missing := missing || 'function current_org_role() (022)'; END IF;
-  IF to_regprocedure('public.fill_org_id()')                  IS NULL THEN missing := missing || 'function fill_org_id() (022a)'; END IF;
-  IF to_regprocedure('public.get_visible_profile_ids(uuid)')  IS NULL THEN missing := missing || 'function get_visible_profile_ids(uuid) (008/022)'; END IF;
+  IF to_regprocedure('public.current_org_id()')               IS NULL THEN missing := array_append(missing, 'function current_org_id() (022/030)'); END IF;
+  IF to_regprocedure('public.is_org_member(uuid)')            IS NULL THEN missing := array_append(missing, 'function is_org_member(uuid) (022)'); END IF;
+  IF to_regprocedure('public.current_org_role()')             IS NULL THEN missing := array_append(missing, 'function current_org_role() (022)'); END IF;
+  IF to_regprocedure('public.fill_org_id()')                  IS NULL THEN missing := array_append(missing, 'function fill_org_id() (022a)'); END IF;
+  IF to_regprocedure('public.get_visible_profile_ids(uuid)')  IS NULL THEN missing := array_append(missing, 'function get_visible_profile_ids(uuid) (008/022)'); END IF;
 
-  IF to_regclass('public.organizations')  IS NULL THEN missing := missing || 'table organizations (022)'; END IF;
-  IF to_regclass('public.memberships')    IS NULL THEN missing := missing || 'table memberships (022)'; END IF;
-  IF to_regclass('public.profiles')       IS NULL THEN missing := missing || 'table profiles (001)'; END IF;
-  IF to_regclass('public.contacts')       IS NULL THEN missing := missing || 'table contacts (002)'; END IF;
-  IF to_regclass('public.opportunities')  IS NULL THEN missing := missing || 'table opportunities (010)'; END IF;
-  IF to_regclass('public.leads')          IS NULL THEN missing := missing || 'table leads (003)'; END IF;
+  IF to_regclass('public.organizations')  IS NULL THEN missing := array_append(missing, 'table organizations (022)'); END IF;
+  IF to_regclass('public.memberships')    IS NULL THEN missing := array_append(missing, 'table memberships (022)'); END IF;
+  IF to_regclass('public.profiles')       IS NULL THEN missing := array_append(missing, 'table profiles (001)'); END IF;
+  IF to_regclass('public.contacts')       IS NULL THEN missing := array_append(missing, 'table contacts (002)'); END IF;
+  IF to_regclass('public.opportunities')  IS NULL THEN missing := array_append(missing, 'table opportunities (010)'); END IF;
+  IF to_regclass('public.leads')          IS NULL THEN missing := array_append(missing, 'table leads (003)'); END IF;
 
   IF array_length(missing, 1) IS NOT NULL THEN
     RAISE EXCEPTION

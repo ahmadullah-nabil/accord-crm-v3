@@ -18,6 +18,7 @@
 import React from 'react'
 import { useLeadsStore, STAGES, STAGE_COLORS, PRIORITY_COLORS } from '../../stores/leadsStore.js'
 import { Avatar } from '../ui/Avatar.jsx'
+import { sourceText, recurringText } from '../../lib/leadValue.js'
 
 const fmt = (n) =>
   n >= 1000000 ? `৳${(n / 1000000).toFixed(1)}M` : n >= 1000 ? `৳${(n / 1000).toFixed(0)}K` : `৳${n}`
@@ -123,11 +124,11 @@ function KanbanCard({ lead, onClick }) {
         <span className="text-xs font-medium text-gray-800 tnum" title="Est. value: OTC + 12 × MMC">{fmt(lead.value)}</span>
         {/* step067 — the recurring half, only when there is one. A card is
             three lines; a permanent "৳0/mo" on every one of them is noise. */}
-        {lead.mmc > 0 && (
-          <span className="text-xs text-gray-400 tnum">{fmt(lead.mmc)}/mo</span>
+        {recurringText(lead, fmt) && (
+          <span className="text-xs text-gray-400 tnum">{recurringText(lead, fmt)}</span>
         )}
         {lead.source && (
-          <span className="text-xs text-gray-400 truncate">· {lead.source}</span>
+          <span className="text-xs text-gray-400 truncate">· {sourceText(lead)}</span>
         )}
         {lead.assignee && (
           <span className="ml-auto flex-shrink-0" title={lead.assignee}>

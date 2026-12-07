@@ -36,12 +36,12 @@ DO $$
 DECLARE missing TEXT[] := ARRAY[]::TEXT[]; c TEXT;
 BEGIN
   IF to_regclass('public.leads') IS NULL THEN
-    missing := missing || 'table public.leads';
+    missing := array_append(missing, 'table public.leads');
   ELSE
     FOREACH c IN ARRAY ARRAY['email','value','otc','mmc'] LOOP
       IF NOT EXISTS (SELECT 1 FROM information_schema.columns
                       WHERE table_schema = 'public' AND table_name = 'leads' AND column_name = c) THEN
-        missing := missing || ('column leads.' || c || CASE WHEN c IN ('otc','mmc') THEN ' (031 not applied)' ELSE '' END);
+        missing := array_append(missing, ('column leads.' || c || CASE WHEN c IN ('otc','mmc') THEN ' (031 not applied)' ELSE '' END));
       END IF;
     END LOOP;
   END IF;

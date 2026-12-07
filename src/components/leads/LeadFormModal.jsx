@@ -38,6 +38,9 @@ const EMPTY = {
   // both. See lib/modules.js.
   modules: [], customModules: '',
   otc: '', mmc: '',
+  // step074: recurring fee is monthly (mmc) or annual (amc); one box edits the chosen one.
+  recurringType: 'mmc', amc: '',
+  scopeOfCustomization: '', sourceOther: '',
 }
 
 const STEPS = [
@@ -79,6 +82,8 @@ export function LeadFormModal() {
           customModules: custom.join(', '),
           otc: String(existingLead.otc ?? ''),
           mmc: String(existingLead.mmc ?? ''),
+          amc: String(existingLead.amc ?? ''),
+          recurringType: existingLead.recurringType === 'amc' ? 'amc' : 'mmc',
         })
       } else {
         setForm(EMPTY)
@@ -140,7 +145,11 @@ export function LeadFormModal() {
         ...parseCustomModules(form.customModules),
       ])),
       otc: Number(form.otc) || 0,
-      mmc: Number(form.mmc) || 0,
+      // Only the chosen recurring fee is kept; the other is zeroed.
+      mmc: form.recurringType === 'amc' ? 0 : Number(form.mmc) || 0,
+      amc: form.recurringType === 'amc' ? Number(form.amc) || 0 : 0,
+      scopeOfCustomization: form.scopeOfCustomization.trim() || null,
+      sourceOther: form.source === 'Other' ? form.sourceOther.trim() || null : null,
     }
     delete payload.customModules   // form-only field; there is no such column
 
@@ -158,6 +167,7 @@ export function LeadFormModal() {
 
   // The live Est. value shown under the pricing inputs. Same helper the save uses.
   const annualised = computeLeadValue(form)
+  const isAmc = form.recurringType === 'amc'
 
   const isLast = step === STEPS.length - 1
 
@@ -294,14 +304,38 @@ export function LeadFormModal() {
                   There is NO deal-value input (step072). The lead's value is
                   derived — OTC + 12 × MMC, lib/leadValue.js — and the hint
                   under the pair shows it live. */}
+              {form.source === 'Other' && (
+                <FormField label="Specify source">
+                  <input className="input-base" placeholder="Where did this lead come from?"
+                         value={form.sourceOther} onChange={set('sourceOther')} />
+                </FormField>
+              )}
+
               <FormRow>
                 <FormField label="One-time cost — OTC (BDT)" hint="Setup / implementation">
                   <input type="number" min="0" className="input-base tabular-nums"
                          placeholder="0" value={form.otc} onChange={set('otc')} />
                 </FormField>
-                <FormField label="Monthly maintenance — MMC (BDT/mo)" hint="Recurring, per month">
+                <FormField
+                  label={isAmc ? 'Annual maintenance — AMC (BDT/yr)' : 'Monthly maintenance — MMC (BDT/mo)'}
+                  hint={
+                    <span className="inline-flex gap-1">
+                      {[['mmc', 'MMC (monthly)'], ['amc', 'AMC (annual)']].map(([v, l]) => (
+                        <button
+                          key={v} type="button"
+                          onClick={() => setForm((f) => ({ ...f, recurringType: v }))}
+                          className={`px-1.5 rounded border text-xs ${form.recurringType === v
+                            ? 'bg-teal-50 border-teal-300 text-teal-700 font-medium'
+                            : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}
+                        >{l}</button>
+                      ))}
+                    </span>
+                  }
+                >
                   <input type="number" min="0" className="input-base tabular-nums"
-                         placeholder="0" value={form.mmc} onChange={set('mmc')} />
+                         placeholder="0"
+                         value={isAmc ? form.amc : form.mmc}
+                         onChange={set(isAmc ? 'amc' : 'mmc')} />
                 </FormField>
               </FormRow>
               <p className="text-xs text-gray-500 -mt-2">
@@ -310,6 +344,12 @@ export function LeadFormModal() {
                   {annualised ? `৳${annualised.toLocaleString('en-BD')}` : '—'}
                 </span>
               </p>
+
+              <FormField label="Scope of customization" hint="Optional">
+                <textarea className="input-base resize-none" rows={3}
+                          placeholder="Custom work the client has asked for…"
+                          value={form.scopeOfCustomization} onChange={set('scopeOfCustomization')} />
+              </FormField>
 
               <FormField label="Tags" hint="Comma-separated">
                 <input className="input-base" placeholder="Enterprise, Q2, Healthcare"
@@ -378,10 +418,11 @@ export function LeadFormModal() {
                 <ReviewRow label="Phone"      value={form.phone} />
                 <ReviewRow label="Stage"      value={form.stage} />
                 <ReviewRow label="Priority"   value={form.priority} />
-                <ReviewRow label="Source"     value={form.source} />
+                <ReviewRow label="Source"     value={form.source === 'Other' && form.sourceOther.trim() ? `Other: ${form.sourceOther.trim()}` : form.source} />
                 <ReviewRow label={LEAD_VALUE_LABEL} value={annualised ? `৳${annualised.toLocaleString('en-BD')}` : ''} />
                 <ReviewRow label="OTC"        value={form.otc ? `৳${form.otc}` : ''} />
-                <ReviewRow label="MMC"        value={form.mmc ? `৳${form.mmc}/mo` : ''} />
+                <ReviewRow label={isAmc ? 'AMC' : 'MMC'}
+                           value={isAmc ? (form.amc ? `৳${form.amc}/yr` : '') : (form.mmc ? `৳${form.mmc}/mo` : '')} />
                 <ReviewRow label="Assignee"   value={form.assignee} />
                 <ReviewRow label="Tags"       value={form.tags} />
                 <ReviewRow

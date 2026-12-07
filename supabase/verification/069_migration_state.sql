@@ -915,10 +915,28 @@ checks(mig, what, ok, detail) AS (
   UNION ALL
   SELECT '033', 'every lead with otc/mmc has value = otc + 12 * mmc',
          to_regclass('public.leads') IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM public.leads
+           AND NOT EXISTS (SELECT 1 FROM public.leads l
                            WHERE (COALESCE(otc,0) > 0 OR COALESCE(mmc,0) > 0)
+                             AND COALESCE(to_jsonb(l)->>'recurring_type','mmc') <> 'amc'   -- 034 AMC rows use otc + amc
                              AND value IS DISTINCT FROM COALESCE(otc,0) + 12 * COALESCE(mmc,0)),
          NULL
+
+  -- ═══════════════════════ 034 · leads AMC / scope / other source ═════════
+  UNION ALL
+  SELECT '034', format('column leads.%s (%s)', col, dt),
+         EXISTS (SELECT 1 FROM information_schema.columns ic
+                 WHERE ic.table_schema = 'public' AND ic.table_name = 'leads'
+                   AND ic.column_name = col AND ic.data_type = dt),
+         NULL
+  FROM (VALUES ('recurring_type','text'),('amc','numeric'),
+               ('scope_of_customization','text'),('source_other','text')) v(col, dt)
+
+  UNION ALL
+  SELECT '034', 'leads_sync_value() handles AMC (034 version)',
+         EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname = 'public' AND p.proname = 'leads_sync_value'
+                   AND p.prosrc LIKE '%amc%'),
+         '033 version = MMC only; an AMC lead would get the wrong value'
 
   -- ═══════════════════════ ALL · not tied to one migration ════════════════
   UNION ALL   -- RLS enabled on EVERY public table
@@ -966,7 +984,7 @@ checks(mig, what, ok, detail) AS (
          EXISTS (SELECT 1 FROM pg_publication_tables pt
                  WHERE pt.pubname = 'supabase_realtime' AND pt.schemaname = 'public'
                    AND pt.tablename = 'notifications'),
-         'no migration 022–033 adds a publication entry'
+         'no migration 022–034 adds a publication entry'
 
   UNION ALL
   SELECT 'ALL', 'every auth user has an active membership',

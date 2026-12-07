@@ -75,6 +75,7 @@ const LEAD_EXPORT_FIELDS = [
   // them cannot answer "what is our monthly recurring revenue if these close".
   { key: 'otc',          header: 'OTC'            },
   { key: 'mmc',          header: 'MMC (monthly)'  },
+  { key: 'amc',          header: 'AMC (annual)'   },   // step075: 034 added the column; the export lacked it
   { key: 'assignee',     header: 'Assignee'       },
   { key: 'notes',        header: 'Notes'          },
   // step067. "Which open leads want Payroll" is a spreadsheet question before

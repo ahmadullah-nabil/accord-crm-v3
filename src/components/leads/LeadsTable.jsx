@@ -27,11 +27,12 @@
 
 import React from 'react'
 import { Target, Tag, DollarSign, Flag, Radio, User, Clock,
-         Eye, Pencil, Trash2, Calendar , Building2} from 'lucide-react'
+         Eye, Pencil, Trash2, Calendar , Building2, RefreshCw} from 'lucide-react'
 import { useLeadsStore, STAGE_COLORS, PRIORITY_COLORS, STAGES } from '../../stores/leadsStore.js'
 import { useMeetingsStore }         from '../../stores/meetingsStore.js'
 import { useBatchLeadPermissions }  from '../../hooks/usePermissions.js'
 import { Avatar }    from '../ui/Avatar.jsx'
+import { sourceText } from '../../lib/leadValue.js'
 import { DataTable } from '../ui/DataTable.jsx'
 
 const fmt = (n) =>
@@ -105,31 +106,41 @@ export function LeadsTable() {
       ),
     },
     {
-      key: 'value',
-      label: 'Est. value',   // step072: OTC + 12 × MMC; see lib/leadValue.js
+      // step075 — the single Est. value column became two: what is paid once,
+      // and what is paid on a schedule. Est. value (OTC + 12 × MMC / OTC + AMC)
+      // is still on the panel, record page and Kanban. A legacy lead with only a
+      // stored value has neither, so both cells show a dash rather than an
+      // invented number.
+      key: 'otc',
+      label: 'One-time cost',
       icon: DollarSign,
       sortable: true,
       align: 'right',
       width: '120px',
-      // step067 — OTC/MMC ride UNDER the pipeline figure rather than taking
-      // two more columns. The table is already nine columns wide on a laptop;
-      // a second line inside a cell that is right-aligned and mostly empty
-      // costs nothing horizontally and puts the three numbers where you are
-      // already looking. Hidden entirely when both are zero, which is every
-      // lead created before 031.
-      render: (l) => (
-        <span className="inline-flex flex-col items-end leading-tight"
-              title="Estimated value: OTC + 12 × MMC">
-          <span className="font-medium text-gray-800 tnum">{fmt(l.value)}</span>
-          {(l.otc > 0 || l.mmc > 0) && (
-            <span className="text-xs text-gray-400 tnum">
-              {l.otc > 0 && fmt(l.otc)}
-              {l.otc > 0 && l.mmc > 0 && ' · '}
-              {l.mmc > 0 && `${fmt(l.mmc)}/mo`}
-            </span>
-          )}
-        </span>
-      ),
+      render: (l) => l.otc > 0
+        ? <span className="font-medium text-gray-800 tnum whitespace-nowrap"
+                title={`৳${Number(l.otc).toLocaleString('en-BD')}`}>{fmt(l.otc)}</span>
+        : <span className="text-gray-300">—</span>,
+    },
+    {
+      key: 'recurring',   // sorts on the annualised recurring amount (see leadsStore)
+      label: 'MMC / AMC',
+      icon: RefreshCw,
+      sortable: true,
+      align: 'right',
+      width: '140px',
+      render: (l) => {
+        const isAmc  = l.recurringType === 'amc'
+        const amount = isAmc ? l.amc : l.mmc
+        if (!(amount > 0)) return <span className="text-gray-300">—</span>
+        return (
+          <span className="whitespace-nowrap tnum"
+                title={`৳${Number(amount).toLocaleString('en-BD')} ${isAmc ? 'per year' : 'per month'}`}>
+            <span className="font-medium text-gray-800">{fmt(amount)} /{isAmc ? 'yr' : 'mo'}</span>
+            <span className="ml-1 text-xs text-gray-400">{isAmc ? 'AMC' : 'MMC'}</span>
+          </span>
+        )
+      },
     },
     {
       key: 'priority',
@@ -147,7 +158,7 @@ export function LeadsTable() {
       label: 'Source',
       icon: Radio,
       width: '120px',
-      render: (l) => l.source || <span className="text-gray-300">—</span>,
+      render: (l) => sourceText(l) || <span className="text-gray-300">—</span>,
     },
     {
       key: 'assignee',
@@ -178,7 +189,11 @@ export function LeadsTable() {
     },
   ]
 
-  const pipeline = leads.reduce((sum, l) => sum + (Number(l.value) || 0), 0)
+  // Footer totals. Monthly (MMC) and annual (AMC) are never added together.
+  const sumOf = (f) => leads.reduce((t, l) => t + f(l), 0)
+  const totalOtc = sumOf((l) => Number(l.otc) || 0)
+  const totalMmc = sumOf((l) => (l.recurringType === 'amc' ? 0 : Number(l.mmc) || 0))
+  const totalAmc = sumOf((l) => (l.recurringType === 'amc' ? Number(l.amc) || 0 : 0))
   const won      = leads.filter((l) => l.stage === 'Won').length
 
   return (
@@ -221,7 +236,9 @@ export function LeadsTable() {
       }}
       aggregates={[
         { label: 'Leads',    value: leads.length },
-        { label: 'Est. pipeline', value: fmt(pipeline) },
+        { label: 'Total OTC', value: fmt(totalOtc) },
+        { label: 'Total MMC', value: `${fmt(totalMmc)}/mo` },
+        ...(totalAmc > 0 ? [{ label: 'Total AMC', value: `${fmt(totalAmc)}/yr` }] : []),
         { label: 'Won',      value: won },
       ]}
       empty={{

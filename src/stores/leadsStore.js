@@ -327,7 +327,13 @@ export const useLeadsStore = create((set, get) => ({
     result.sort((a, b) => {
       let av = a[sortField] ?? ''
       let bv = b[sortField] ?? ''
-      if (sortField === 'value') { av = Number(av); bv = Number(bv) }
+      if (sortField === 'value' || sortField === 'otc') { av = Number(av) || 0; bv = Number(bv) || 0 }
+      // step075: 'recurring' is not a field. Sort on the annualised recurring fee
+      // (AMC as is, MMC × 12) so monthly and annual leads are comparable.
+      if (sortField === 'recurring') {
+        const ann = (l) => (l.recurringType === 'amc' ? Number(l.amc) || 0 : 12 * (Number(l.mmc) || 0))
+        av = ann(a); bv = ann(b)
+      }
       if (av < bv) return sortDir === 'asc' ? -1 : 1
       if (av > bv) return sortDir === 'asc' ? 1  : -1
       return 0
@@ -347,7 +353,7 @@ export const useLeadsStore = create((set, get) => ({
 
 export const STAGES     = ['New', 'Contacted', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost']
 export const PRIORITIES = ['High', 'Medium', 'Low']
-export const SOURCES    = ['Referral', 'Website', 'Cold Call', 'LinkedIn', 'Partner', 'Trade Show']
+export const SOURCES    = ['Referral', 'Website', 'Cold Call', 'LinkedIn', 'Partner', 'Trade Show', 'Tender', 'Other']
 // Derived from the central team registry in lib/users.js
 export const ASSIGNEES  = TEAM_MEMBER_NAMES
 

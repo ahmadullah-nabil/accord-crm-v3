@@ -51,6 +51,7 @@ import { STAGE_COLORS, PRIORITY_COLORS } from '../../stores/leadsStore.js'
 import { Avatar }            from '../ui/Avatar.jsx'
 import { FieldGroup, RecordField } from '../ui/FieldGroup.jsx'
 import { splitModules } from '../../lib/modules.js'
+import { sourceText } from '../../lib/leadValue.js'
 import { TimelinePanel }     from '../timeline/TimelinePanel.jsx'
 import { AttachmentPanel }   from '../attachments/AttachmentPanel.jsx'
 import { RelatedList, EmptyBlock } from '../ui/RelatedList.jsx'
@@ -72,7 +73,7 @@ export function LeadBadges({ lead }) {
       <span className={`badge ${PRIORITY_COLORS[lead.priority] || 'bg-gray-100 text-gray-600'}`}>
         {lead.priority} priority
       </span>
-      <span className="ml-auto font-medium text-gray-900 tnum" title="Est. value: OTC + 12 × MMC">
+      <span className="ml-auto font-medium text-gray-900 tnum" title="Est. value: OTC + 12 × MMC, or OTC + AMC">
         {fmtCurrency(lead.value)}
       </span>
     </div>
@@ -101,7 +102,7 @@ export function LeadFields({ lead, assigneeRole }) {
           {lead.company || null}
         </RecordField>
         <RecordField label="Source" icon={Globe} placeholder="No source">
-          {lead.source || null}
+          {sourceText(lead) || null}
         </RecordField>
       </FieldGroup>
 
@@ -116,9 +117,20 @@ export function LeadFields({ lead, assigneeRole }) {
                      placeholder="Not quoted">
           {lead.otc > 0 ? fmtCurrency(lead.otc) : null}
         </RecordField>
-        <RecordField label="Monthly maintenance (MMC)" icon={RefreshCw} mono
-                     placeholder="Not quoted">
-          {lead.mmc > 0 ? `${fmtCurrency(lead.mmc)}/mo` : null}
+        {/* step074: the recurring fee is monthly (MMC) or annual (AMC). */}
+        {lead.recurringType === 'amc' ? (
+          <RecordField label="Annual maintenance (AMC)" icon={RefreshCw} mono placeholder="Not quoted">
+            {lead.amc > 0 ? `${fmtCurrency(lead.amc)}/yr` : null}
+          </RecordField>
+        ) : (
+          <RecordField label="Monthly maintenance (MMC)" icon={RefreshCw} mono placeholder="Not quoted">
+            {lead.mmc > 0 ? `${fmtCurrency(lead.mmc)}/mo` : null}
+          </RecordField>
+        )}
+        <RecordField label="Scope of customization" icon={FileText} placeholder="Not specified">
+          {lead.scopeOfCustomization
+            ? <span className="whitespace-pre-wrap">{lead.scopeOfCustomization}</span>
+            : null}
         </RecordField>
         <RecordField label="Stage" icon={TrendingUp}>{lead.stage}</RecordField>
         <RecordField label="Priority" icon={Activity}>{lead.priority}</RecordField>

@@ -57,30 +57,30 @@ BEGIN
     'public.tenant_isolation_excluded()',
     'public.verify_tenant_isolation()'
   ] LOOP
-    IF to_regprocedure(fn) IS NULL THEN missing := missing || ('function ' || fn); END IF;
+    IF to_regprocedure(fn) IS NULL THEN missing := array_append(missing, ('function ' || fn)); END IF;
   END LOOP;
 
   FOREACH tb IN ARRAY ARRAY['organizations','memberships','org_invitations'] LOOP
-    IF to_regclass('public.' || tb) IS NULL THEN missing := missing || ('table public.' || tb); END IF;
+    IF to_regclass('public.' || tb) IS NULL THEN missing := array_append(missing, ('table public.' || tb)); END IF;
   END LOOP;
 
   IF to_regclass('public.memberships') IS NOT NULL AND NOT (
        SELECT COUNT(*) = 3 FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'memberships'
           AND column_name IN ('is_active', 'created_at', 'role')) THEN
-    missing := missing || 'columns memberships.is_active/created_at/role';
+    missing := array_append(missing, 'columns memberships.is_active/created_at/role');
   END IF;
 
   IF to_regclass('public.org_invitations') IS NOT NULL AND NOT (
        SELECT COUNT(*) = 6 FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'org_invitations'
           AND column_name IN ('email','role','status','expires_at','accepted_at','created_at')) THEN
-    missing := missing || 'columns org_invitations.email/role/status/expires_at/accepted_at/created_at';
+    missing := array_append(missing, 'columns org_invitations.email/role/status/expires_at/accepted_at/created_at');
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM pg_policies
                   WHERE schemaname = 'public' AND policyname LIKE '%\_tenant\_isolation') THEN
-    missing := missing || '028 not applied: no *_tenant_isolation policy exists';
+    missing := array_append(missing, '028 not applied: no *_tenant_isolation policy exists');
   END IF;
 
   IF array_length(missing, 1) > 0 THEN

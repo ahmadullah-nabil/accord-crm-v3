@@ -38,7 +38,7 @@ function toApp(row) {
     stage:        row.stage         ?? 'New',
     // step072: derived (OTC + 12 × MMC) when pricing exists, else the stored
     // value. See lib/leadValue.js.
-    value:        effectiveLeadValue(row),
+    value:        effectiveLeadValue({ ...row, recurringType: row.recurring_type }),
     source:       row.source        ?? '',
     assignee:     row.assignee      ?? '',
     priority:     row.priority      ?? 'Medium',
@@ -53,6 +53,11 @@ function toApp(row) {
     // reads 0 rather than undefined and nothing downstream has to guard.
     otc:          Number(row.otc) || 0,
     mmc:          Number(row.mmc) || 0,
+    // step074
+    amc:          Number(row.amc) || 0,
+    recurringType: row.recurring_type === 'amc' ? 'amc' : 'mmc',
+    scopeOfCustomization: row.scope_of_customization ?? '',
+    sourceOther:  row.source_other  ?? '',
     createdAt:    row.created_at    ?? '',
     lastActivity: row.last_activity ?? '',
     // Ownership fields (nullable — not present on rows created before the patch)
@@ -83,11 +88,20 @@ function toDb(payload) {
   }
   if (payload.otc      !== undefined) row.otc = toAmount(payload.otc)
   if (payload.mmc      !== undefined) row.mmc = toAmount(payload.mmc)
+  // step074: annual alternative to MMC, the scope text and the free-text source.
+  if (payload.amc      !== undefined) row.amc = toAmount(payload.amc)
+  if (payload.recurringType !== undefined) row.recurring_type = payload.recurringType === 'amc' ? 'amc' : 'mmc'
+  if (payload.scopeOfCustomization !== undefined) {
+    row.scope_of_customization = String(payload.scopeOfCustomization ?? '').trim() || null
+  }
+  if (payload.sourceOther !== undefined) {
+    row.source_other = String(payload.sourceOther ?? '').trim() || null
+  }
   // step072: leads.value is DERIVED. Whenever a write carries OTC or MMC the
   // stored value is recomputed from them. If that comes to zero, an explicit
   // payload.value (the form's legacy-value rule, see valueForSave) is honoured.
   // Callers that touch pricing send BOTH otc and mmc.
-  if (payload.otc !== undefined || payload.mmc !== undefined) {
+  if (payload.otc !== undefined || payload.mmc !== undefined || payload.amc !== undefined) {
     const derived = computeLeadValue(payload)
     if (derived > 0)                     row.value = derived
     else if (payload.value !== undefined) row.value = toAmount(payload.value)

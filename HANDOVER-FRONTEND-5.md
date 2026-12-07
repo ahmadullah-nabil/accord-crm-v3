@@ -560,3 +560,9 @@ Columns: Name, Company, Email, Phone, Stage, Priority, Source, Value, **OTC, MMC
 
 ### Not verified
 Not opened in a browser; 033 not run (syntax-parsed only); the lenient validator and value helper were unit-checked in Node. Contacts still require an email (out of scope).
+
+## 12. Step 074 — lead form: AMC/MMC, scope, Other source
+- Run `supabase/clean-install/034_leads_amc_scope_source.sql` (after 033) BEFORE using the new form: it adds `recurring_type`, `amc`, `scope_of_customization`, `source_other` and replaces `leads_sync_value()` (value = OTC + 12×MMC, or OTC + AMC).
+- `lib/leadValue.js`: `computeLeadValue` takes `recurringType`; new `recurringText`, `sourceText`. Form zeroes the unchosen fee on save.
+- Sources gain "Tender" and "Other" (+ "Specify source" box); shown as "Other: text" in table, Kanban, panel, record page. Importer untouched (its Source list now also accepts these two).
+- Manual: toggle AMC, enter 40000 + OTC 10000 → Est. value ৳50,000; switch back to MMC → 12× again; "Other" with text; scope text shows in panel and record page.

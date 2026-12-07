@@ -26,7 +26,7 @@ export const MONTHS_PER_YEAR = 12
 
 /** Label for this figure everywhere the UI names it. */
 export const LEAD_VALUE_LABEL = 'Est. value'
-export const LEAD_VALUE_FORMULA = 'OTC + 12 × MMC'
+export const LEAD_VALUE_FORMULA = 'OTC + 12 × MMC, or OTC + AMC'
 
 /** Any input → a non-negative finite number. Blank, NaN, text and negatives → 0. */
 export function toAmount(n) {
@@ -35,9 +35,29 @@ export function toAmount(n) {
   return Number.isFinite(v) && v > 0 ? v : 0
 }
 
-/** OTC + 12 × MMC. Blank counts as 0. */
-export function computeLeadValue({ otc, mmc } = {}) {
-  return toAmount(otc) + MONTHS_PER_YEAR * toAmount(mmc)
+/**
+ * step074. Recurring fee is either monthly (MMC) or annual (AMC):
+ *   mmc → OTC + 12 × MMC        amc → OTC + AMC
+ * Blank counts as 0. `recurringType` defaults to 'mmc', so callers that only
+ * know otc/mmc (the importer) behave as before.
+ */
+export function computeLeadValue({ otc, mmc, amc, recurringType } = {}) {
+  const recurring = recurringType === 'amc'
+    ? toAmount(amc)
+    : MONTHS_PER_YEAR * toAmount(mmc)
+  return toAmount(otc) + recurring
+}
+
+/** "৳300/mo (MMC)" / "৳40,000/yr (AMC)", or null when there is no recurring fee. */
+export function recurringText(lead, fmt) {
+  if (lead?.recurringType === 'amc') return toAmount(lead.amc) > 0 ? `${fmt(toAmount(lead.amc))}/yr (AMC)` : null
+  return toAmount(lead?.mmc) > 0 ? `${fmt(toAmount(lead.mmc))}/mo (MMC)` : null
+}
+
+/** "Other: <text>" for source = Other, else the source. */
+export function sourceText(lead) {
+  if (!lead?.source) return ''
+  return lead.source === 'Other' && lead.sourceOther ? `Other: ${lead.sourceOther}` : lead.source
 }
 
 /** True when the lead carries any OTC/MMC pricing. */
