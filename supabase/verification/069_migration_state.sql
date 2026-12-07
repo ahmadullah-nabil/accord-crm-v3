@@ -975,6 +975,70 @@ checks(mig, what, ok, detail) AS (
                    AND conname = 'leads_headcount_nonneg'),
          'absent = a negative headcount could be stored'
 
+  -- ═══════════════════════ 037/038 · managed modules (step077) ═════════════
+  UNION ALL
+  SELECT '037', 'table org_modules exists', to_regclass('public.org_modules') IS NOT NULL,
+         'absent = Modules page and every module picker fall back to the built-in list'
+
+  UNION ALL
+  SELECT '037', 'org_modules has RLS enabled',
+         COALESCE((SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.org_modules')), false),
+         'off = any signed-in user of any org could read every org''s module list'
+
+  UNION ALL
+  SELECT '037', 'org_modules_tenant_isolation is RESTRICTIVE',
+         EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'org_modules'
+                 AND policyname = 'org_modules_tenant_isolation' AND permissive = 'RESTRICTIVE'),
+         'absent/permissive = no tenant isolation on org_modules'
+
+  UNION ALL
+  SELECT '037', 'org_modules has PERMISSIVE SELECT + INSERT + UPDATE + DELETE policies',
+         (SELECT count(DISTINCT cmd) FROM pg_policies WHERE schemaname = 'public' AND tablename = 'org_modules'
+            AND permissive = 'PERMISSIVE' AND cmd IN ('SELECT','INSERT','UPDATE','DELETE')) = 4,
+         'missing = nobody (or everybody) can read/write the list'
+
+  UNION ALL
+  SELECT '037', 'org_modules is NOT in tenant_isolation_excluded()',
+         NOT ('org_modules' = ANY (public.tenant_isolation_excluded())), 'excluded = no isolation'
+
+  UNION ALL
+  SELECT '037', 'unique index (org_id, lower(name)) on org_modules',
+         EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'org_modules'
+                 AND indexname = 'org_modules_org_name_uq' AND indexdef ILIKE '%UNIQUE%lower%'),
+         'absent = duplicate module names possible'
+
+  UNION ALL
+  SELECT '037', 'index (org_id, status, sort_order) on org_modules',
+         EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'org_modules'
+                 AND indexname = 'org_modules_org_status_sort_idx'), 'absent = slower list reads'
+
+  UNION ALL
+  SELECT '037', 'triggers org_modules_fill_org + org_modules_updated_at + organizations_seed_modules',
+         (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname IN
+            ('org_modules_fill_org','org_modules_updated_at','organizations_seed_modules')) = 3,
+         'absent = new orgs get no default modules / updated_at not maintained'
+
+  UNION ALL
+  SELECT '037', 'every organization has at least one active module',
+         NOT EXISTS (SELECT 1 FROM public.organizations o
+                     WHERE NOT EXISTS (SELECT 1 FROM public.org_modules m
+                                       WHERE m.org_id = o.id AND m.status = 'active')),
+         COALESCE((SELECT string_agg(o.name, ', ') FROM public.organizations o
+                   WHERE NOT EXISTS (SELECT 1 FROM public.org_modules m
+                                     WHERE m.org_id = o.id AND m.status = 'active')), 'none lacking')
+
+  UNION ALL
+  SELECT '038', 'function ' || f, to_regprocedure('public.' || f) IS NOT NULL,
+         'absent = the Modules page cannot count, rename or remove'
+  FROM unnest(ARRAY['org_module_usage(uuid)','rename_org_module(uuid,text)','remove_org_module(uuid)']) AS f
+
+  UNION ALL
+  SELECT '038', 'rename/remove_org_module are SECURITY DEFINER with a locked search_path',
+         (SELECT count(*) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
+            AND p.proname IN ('rename_org_module','remove_org_module') AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%')) = 2,
+         'not definer / unlocked path = either fails for admins or is injectable'
+
   -- ═══════════════════════ ALL · not tied to one migration ════════════════
   UNION ALL   -- RLS enabled on EVERY public table
   SELECT 'ALL', 'RLS enabled on public.' || c.relname,
@@ -1021,7 +1085,7 @@ checks(mig, what, ok, detail) AS (
          EXISTS (SELECT 1 FROM pg_publication_tables pt
                  WHERE pt.pubname = 'supabase_realtime' AND pt.schemaname = 'public'
                    AND pt.tablename = 'notifications'),
-         'no migration 022–036 adds a publication entry'
+         'no migration 022–038 adds a publication entry'
 
   UNION ALL
   SELECT 'ALL', 'every auth user has an active membership',

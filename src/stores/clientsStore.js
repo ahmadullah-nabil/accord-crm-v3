@@ -80,7 +80,7 @@ export const useClientsStore = create((set, get) => ({
       if (groupFilter    !== 'All' && c.clientGroup   !== groupFilter)    return false
       if (paymentFilter  !== 'All' && c.paymentStatus !== paymentFilter)  return false
       if (assigneeFilter !== 'All' && c.assignee      !== assigneeFilter) return false
-      if (moduleFilter   !== 'All' && !(c.modules ?? []).includes(moduleFilter)) return false
+      if (moduleFilter   !== 'All' && !(c.modules ?? []).some((m) => String(m).trim().toLowerCase() === moduleFilter.trim().toLowerCase())) return false
       if (pricingFilter  !== 'All') {
         if (pricingFilter === 'none' ? c.pricingModel : c.pricingModel !== pricingFilter) return false
       }

@@ -29,6 +29,7 @@ import { OppRecordPage } from './pages/OppRecordPage.jsx'
 import { AnalyticsPage }       from './pages/AnalyticsPage.jsx'
 import { SettingsPage }         from './pages/SettingsPage.jsx'
 import { UsersPage }            from './pages/UsersPage.jsx'
+import { ModulesPage }          from './pages/ModulesPage.jsx'
 import { NotificationsPage }    from './pages/NotificationsPage.jsx'
 import { NotFoundPage }         from './pages/NotFoundPage.jsx'
 
@@ -106,6 +107,14 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={['Admin']}>
                 <SettingsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/modules"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <ModulesPage />
               </ProtectedRoute>
             }
           />

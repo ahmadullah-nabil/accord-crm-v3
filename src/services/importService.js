@@ -221,17 +221,17 @@ export function validateRows(rawRows, columnMap, importFields, validAssigneeName
 //     must still look like an address — such a row is skipped and reported.
 //   • OTC, MMC and Value that cannot be read do NOT skip the row. The value is
 //     left blank and listed in `notes` so nothing disappears silently.
-//   • Modules are matched to HRM_MODULES case-insensitively. A name that matches
+//   • Modules are matched case-insensitively to the managed list (step077; HRM_MODULES if none passed). A name that matches
 //     none is KEPT as typed (the column allows free text) and listed in `notes`.
 //   • Value is ignored when the row has OTC or MMC.
 //
 // Returns { valid, invalid, notes }
 //   invalid: { _idx, _raw, _mapped, errors[] }   — skipped rows, with reasons
 //   notes:   { row, label, field, message }      — values that were adjusted
-export function validateLeadRows(rawRows, columnMap, importFields, validAssigneeNames = []) {
+export function validateLeadRows(rawRows, columnMap, importFields, validAssigneeNames = [], moduleNames = HRM_MODULES) {
   const valid = [], invalid = [], notes = []
   const assigneeSet = new Set(validAssigneeNames.map((n) => n.toLowerCase()))
-  const canonModules = new Set(HRM_MODULES.map((m) => m.toLowerCase()))
+  const canonModules = new Set(moduleNames.map((m) => m.toLowerCase()))
   const blank = (v) => v === undefined || v === null || String(v).trim() === ''
 
   rawRows.forEach((raw, idx) => {
@@ -300,7 +300,7 @@ export function validateLeadRows(rawRows, columnMap, importFields, validAssignee
     }
 
     // Modules
-    const pm = parseModules(mapped.modules)
+    const pm = parseModules(mapped.modules, moduleNames)
     mapped.modules = pm.value
     for (const m of pm.value ?? []) {
       if (!canonModules.has(m.toLowerCase())) note('Modules', `"${m}" is not a known module — kept as typed`)

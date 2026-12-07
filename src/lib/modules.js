@@ -1,5 +1,9 @@
 // ─── lib/modules.js ───────────────────────────────────────────────────────────
 //
+// step077: this file is now ONLY the fallback list (shown if the managed list cannot
+// load) and the seed source for 037_org_modules.sql. Read modules through
+// hooks/useOrgModules.js; do not import HRM_MODULES in new code.
+//
 // step067. The canonical list of AccordHRM modules a lead can be interested in.
 //
 // ONE SOURCE. The form's checkboxes, the record view's chips and anything that

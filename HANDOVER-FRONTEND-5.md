@@ -643,3 +643,36 @@ Not opened in a browser; 033 not run (syntax-parsed only); the lenient validator
 9. "Hide system updates" appears only when there are system rows and is remembered.
 10. Display sizes Compact / Default / Large; 1366px with the rail visible and collapsed; tablet/phone single column.
 11. Contacts and Clients pages unchanged (open a record, add a note on a contact).
+
+## 16. step080 (UI only)
+- Lead page Details is now its own card (`bg-gray-50`, `border-gray-200`, `rounded-xl`, 16px padding/margins, divider under the chevron header); History stays on white with a stronger tab-row bottom border. Same component serves wide, medium and single-column layouts.
+- "Est. value" row removed from the Details block only (leadValue.js, leads.value, form hint, exports and table totals untouched). Remaining Deal rows reflow; no SQL, no schema change.
+
+## 17. step077 — Module Management (managed AccordHRM module list)
+
+**Run order (Supabase SQL editor, nothing was run by me):** `036` (if not yet) → **`037_org_modules.sql`** → **`038_org_module_functions.sql`** → `supabase/verification/069_migration_state.sql` (new 037/038 checks). 037 needs 030 and 032 applied first (it pre-checks and stops with a message). Both files are idempotent and transactional.
+
+**Database.** `org_modules` (037): RESTRICTIVE `org_modules_tenant_isolation`, PERMISSIVE SELECT for org members, INSERT/UPDATE/DELETE for **Admin only** (there is no "owner" role; AGM is excluded to match the Admin-only `/users` and `/settings` routes), unique `(org_id, lower(name))`, index `(org_id, status, sort_order)`, fill_org_id + updated_at triggers; not in `tenant_isolation_excluded()`. Seeded for every existing org from the built-in list + "Managed Service". New organizations are seeded by an AFTER INSERT trigger on `organizations` (`provision_organization` in 024 is NOT edited; it is the only creation path found). 038: `org_module_usage(org)` (SECURITY INVOKER, respects RLS), `rename_org_module(id, name)` and `remove_org_module(id)` (SECURITY DEFINER, `search_path=public`, Admin + same-org checks; rename rewrites lead and client arrays case-insensitively without duplicates; remove returns `deleted` or `archived`). Tested in a throw-away PGlite with stubbed helpers (idempotent re-run, seed, new-org trigger, usage, rename incl. duplicate collapse, refusal of duplicate name / non-admin / cross-org, delete vs archive) — not against your real database.
+
+**UI.** Administration → **Modules** (`/modules`, Admin only: sidebar link hidden and route blocked). Table: Name, Description, Status, Used by, row actions (Edit, Move up/down, Remove / Restore). Status segmented filter (Active default / Archived / All) and name search; reorder is disabled while a search is active. Rename shows "Renaming 'X' will update N leads and M clients" and needs a second click; Remove shows what will happen before the click (deleted vs archived); results show in a status banner (the app has no toast component; this is an `aria-live` banner that clears after 6 s).
+
+**Wired to the managed list:** Lead form and Client form pickers (archived modules already on the record still show, marked "(archived)", and are saved back), Clients toolbar module filter and summary-bar chips (archived not offered; free-text names still listed), lead and client chips (known vs free-text split now comes from the managed list), both importers (`validateLeadRows` / `validateClientRows` take an optional `moduleNames`; ImportModal passes all names incl. archived). If the list cannot be loaded every picker shows the built-in list and a red notice; the Modules page shows an error with Retry. **Leads have no module filter today and none was added.** `HRM_MODULES` in `src/lib/modules.js` stays only as the fallback and seed source (comment added there). No other module (Contacts, Opportunities, Tasks, Meetings, Analytics, Dashboard) used it.
+
+**How another module adopts the managed list.**
+`import { useOrgModules } from '../hooks/useOrgModules.js'` then `const { modules, allModules, names, byName, getSelectableModules, splitModules, isError } = useOrgModules()`. Use `modules`/`names` (active, sort order) for filter choices, `getSelectableModules(currentSelection)` for a picker (active + archived-already-on-record), `splitModules(storedNames)` to separate managed from free-text chips, `byName.get(name.toLowerCase())` to look one up. Store module NAMES in a `TEXT[]` as Leads/Clients do. For a non-React importer take a `moduleNames` array like `clientImport.parseModules(raw, moduleNames)`; pure helpers (`validateModuleName`, `canonicalizeNames`, `getSelectableModules`…) are in `src/lib/moduleList.js`. A new table that stores module names must ALSO be added to `org_module_usage`, `rename_org_module` and `remove_org_module` in a new migration, or rename/remove will miss it. Never import `lib/modules.js` directly or query `org_modules` outside `services/modulesService.js`.
+
+**Known limits.** Modules are matched by name, not id, so a record keeps working if the list is unreachable. Counts on the Modules page cover leads and clients only. Restoring is a plain status change. The managed list is per organization; the Leads store reloads after a rename/remove, an already-open lead tab elsewhere does not.
+
+**Tests run:** `npm run build`; ESLint no-undef / jsx-no-undef / rules-of-hooks over `src` (0 problems); Node tests of `lib/moduleList.js` (normalization, duplicate detection, selectable-modules helper, split, canonicalize, reorder/renumber, messages); PGlite run of 037/038.
+
+**Manual test list**
+1. Run 037, 038, then 069: every new check PASS. Sign in as Admin: Administration → Modules lists the 16 modules in the old order. Sign in as a non-Admin: no sidebar link, `/modules` redirects.
+2. Add a module "Recruitment" (blank name and a duplicate name are refused); it appears last and in the Lead and Client form pickers.
+3. Select it on one lead and one client. Modules page "Used by" shows 1 lead · 1 client.
+4. Rename it to "Recruitment Pro": the dialog says it will update 1 lead and 1 client; after confirming both records show the new name; counts unchanged. Rename to an existing name (any case): refused.
+5. Remove an unused module: the dialog says it will be deleted; it disappears. Remove a used module: the dialog says archived; it shows with an Archived badge, still appears as a chip on its records, is gone from pickers and the Clients filter, and editing such a record keeps it ticked ("(archived)") and saves without error.
+6. Restore it: back in pickers. Status filter Active / Archived / All, and search.
+7. Move up / down: order changes, persists after reload, pickers follow.
+8. Block `org_modules` (e.g. before running 037, or disconnect): pickers show the built-in list with a red notice; the Modules page shows the error and Retry.
+9. Clients toolbar Module filter and summary chips offer the active modules; Leads have none.
+10. Import a CSV whose Modules column holds the renamed module in a different case: it matches; an unknown name is reported as before.

@@ -7,12 +7,14 @@
 // reflows. Modules (chips), Scope (clamped to 3 lines), Tags and Notes sit below
 // as full-width rows, only when present.
 //
+// step080: sits in its own card (bg-gray-50, border, rounded-xl); Est. value row removed
+// (calculation and stored value are untouched elsewhere).
 // Natural height, no clipping, no scroll box of its own — the page owns the
 // scroll. Collapsible; the state is remembered in localStorage (try/catch).
 
 import React, { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
-import { splitModules } from '../../lib/modules.js'
+import { useOrgModules } from '../../hooks/useOrgModules.js'
 import { sourceText } from '../../lib/leadValue.js'
 import { hasValue, hasAmount } from '../../lib/hasValue.js'
 import { formatShortDate } from '../../lib/leadActivity.js'
@@ -49,6 +51,7 @@ function ClampedRow({ label, text }) {
 }
 
 export function LeadInfoBlock({ lead }) {
+  const { splitModules } = useOrgModules()
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(KEY) === '1' } catch { return false }
   })
@@ -84,7 +87,6 @@ export function LeadInfoBlock({ lead }) {
         <span className="tnum">{money(recurring)} /{isAmc ? 'yr' : 'mo'}</span>
       </Pair>
     ),
-    hasAmount(lead.value) && <Pair key="v" label="Est. value"><span className="tnum">{money(lead.value)}</span></Pair>,
     hasValue(src) && <Pair key="s" label="Source">{src}</Pair>,
   ].filter(Boolean)
 
@@ -103,7 +105,7 @@ export function LeadInfoBlock({ lead }) {
   if (!anything) return null
 
   return (
-    <div className="px-4 pt-2 pb-3 border-b border-gray-100">
+    <div className="mx-4 my-4 px-4 py-4 bg-gray-50 border border-gray-200 rounded-xl">
       <button type="button" onClick={toggle} aria-expanded={!collapsed}
         className="flex items-center gap-1 text-sm font-medium text-gray-500 hover:text-gray-900 -ml-1 px-1 rounded">
         {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
@@ -111,7 +113,7 @@ export function LeadInfoBlock({ lead }) {
       </button>
 
       {!collapsed && (
-        <div className="mt-1.5 space-y-1.5">
+        <div className="mt-3 pt-3 border-t border-gray-200 space-y-1.5">
           {groups.length > 0 && (
             <div className="grid gap-x-8 gap-y-1 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
               {groups.map((g, i) => <div key={i} className="min-w-0">{g}</div>)}

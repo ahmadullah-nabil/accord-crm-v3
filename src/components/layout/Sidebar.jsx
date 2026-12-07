@@ -36,6 +36,7 @@ import {
   CheckSquare,
   BarChart2,
   Settings,
+  Boxes,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -66,6 +67,7 @@ const WORKSPACE_ITEMS = [
 
 const ADMIN_ITEMS = [
   { label: 'Members', to: '/users',    icon: UserCog },
+  { label: 'Modules', to: '/modules',  icon: Boxes },
   { label: 'Settings', to: '/settings', icon: Settings },
 ]
 

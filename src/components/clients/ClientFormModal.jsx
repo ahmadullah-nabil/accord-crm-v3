@@ -30,7 +30,8 @@ import { useOpportunities } from '../../hooks/useOpportunities.js'
 import { Modal, ModalBody }     from '../ui/Modal.jsx'
 import { Stepper, StepHeading } from '../ui/Stepper.jsx'
 import { FormSection, FormRow, FormField, FormError } from '../ui/FormKit.jsx'
-import { HRM_MODULES, splitModules, parseCustomModules } from '../../lib/modules.js'
+import { parseCustomModules } from '../../lib/modules.js'
+import { useOrgModules } from '../../hooks/useOrgModules.js'
 import { monthlyAmount, pricingLabel, fmtMoney, PRICING_MODELS } from '../../lib/clientPricing.js'
 import {
   CLIENT_GROUPS, CLIENT_STATUSES, PAYMENT_STATUSES, CLIENT_CURRENCIES,
@@ -57,7 +58,7 @@ const STEPS = [
 const s    = (v) => (v === null || v === undefined ? '' : String(v))
 const tri  = (v) => (v === true ? 'true' : v === false ? 'false' : '')
 
-function fromClient(c) {
+function fromClient(c, splitModules) {
   const { known, custom } = splitModules(c.modules || [])
   return {
     name: s(c.name), clientGroup: s(c.clientGroup), status: s(c.status),
@@ -90,6 +91,7 @@ export function ClientFormModal() {
   const createM = useCreateClient()
   const updateM = useUpdateClient()
   const { names: memberNames } = useAssignableMembers()
+  const { getSelectableModules, splitModules, isError: modulesError } = useOrgModules()
   const { data: contacts = [] }      = useContacts()
   const { data: opportunities = [] } = useOpportunities()
 
@@ -103,7 +105,7 @@ export function ClientFormModal() {
 
   useEffect(() => {
     if (!isOpen) return
-    setForm(isEdit && existing ? fromClient(existing) : EMPTY)
+    setForm(isEdit && existing ? fromClient(existing, splitModules) : EMPTY)
     setStep(0)
     setSubmitError('')
     createM.reset(); updateM.reset()
@@ -248,12 +250,19 @@ export function ClientFormModal() {
               <StepHeading title="Modules & size" description="Which AccordHRM modules they use, and how many people." />
               <div>
                 <label className="label-base">Modules used</label>
+                {modulesError && (
+                  <p role="alert" className="text-xs text-red-600 mb-1">
+                    Could not load your module list — showing the built-in one.
+                  </p>
+                )}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1.5 border border-gray-200 rounded-md p-2.5">
-                  {HRM_MODULES.map((m) => (
-                    <label key={m} className="flex items-center gap-1.5 cursor-pointer min-w-0">
+                  {getSelectableModules(form.modules).map((m) => (
+                    <label key={m.name} className="flex items-center gap-1.5 cursor-pointer min-w-0">
                       <input type="checkbox" className="shrink-0"
-                             checked={form.modules.includes(m)} onChange={() => toggleModule(m)} />
-                      <span className="text-sm text-gray-700 truncate" title={m}>{m}</span>
+                             checked={form.modules.includes(m.name)} onChange={() => toggleModule(m.name)} />
+                      <span className="text-sm text-gray-700 truncate" title={m.archived ? `${m.name} (archived)` : m.name}>
+                        {m.name}{m.archived && <span className="text-gray-400"> (archived)</span>}
+                      </span>
                     </label>
                   ))}
                 </div>

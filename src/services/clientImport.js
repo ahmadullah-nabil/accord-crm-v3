@@ -140,9 +140,11 @@ export function parseDate(raw) {
   return v ? { value: v } : { value: null, note: `"${s}" is not a recognised date` }
 }
 
-export function parseModules(raw) {
+// step077: `moduleNames` = the organisation's managed list (useOrgModules().allModules
+// names, archived included so an old CSV still matches). Defaults to the built-in list.
+export function parseModules(raw, moduleNames = HRM_MODULES) {
   if (blank(raw)) return { value: null }
-  const canon = new Map(HRM_MODULES.map((m) => [m.toLowerCase(), m]))
+  const canon = new Map(moduleNames.map((m) => [m.toLowerCase(), m]))
   const list = String(raw).split(/[,;|\n]/).map((x) => x.trim()).filter(Boolean)
     .map((x) => canon.get(x.toLowerCase()) ?? x)
   return { value: list.length ? Array.from(new Set(list)) : null }
@@ -183,7 +185,7 @@ const suggest = (list, raw) => {
  *   invalid rows skipped: only entirely blank rows (the DB may still reject later)
  *   notes   [{ row, field, message }] every value that could not be parsed
  */
-export function validateClientRows(rawRows, columnMap, memberNames = []) {
+export function validateClientRows(rawRows, columnMap, memberNames = [], moduleNames = HRM_MODULES) {
   const valid = [], invalid = [], notes = []
   const members = new Map(memberNames.map((n) => [n.toLowerCase(), n]))
 
@@ -223,7 +225,7 @@ export function validateClientRows(rawRows, columnMap, memberNames = []) {
 
     row.headcount        = note('Headcount',          parseCount(cells.headcount))
     row.signingDate      = note('Signing Date',       parseDate(cells.signingDate))
-    row.modules          = note('Modules Used',       parseModules(cells.modules))
+    row.modules          = note('Modules Used',       parseModules(cells.modules, moduleNames))
     row.registeredPf     = note('Registered PF',      parseBool(cells.registeredPf))
     row.registeredGf     = note('Registered GF',      parseBool(cells.registeredGf))
     row.usesFundMgmt     = note('Fund Management',    parseBool(cells.usesFundMgmt))

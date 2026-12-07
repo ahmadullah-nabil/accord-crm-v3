@@ -18,7 +18,7 @@ import {
 import { Link } from 'react-router-dom'
 import { Avatar } from '../ui/Avatar.jsx'
 import { FieldGroup, RecordField } from '../ui/FieldGroup.jsx'
-import { splitModules } from '../../lib/modules.js'
+import { useOrgModules } from '../../hooks/useOrgModules.js'
 import { monthlyAmount, pricingLabel, fmtMoney } from '../../lib/clientPricing.js'
 import { statusColor, paymentStatusColor, fmtDate, fmtBool } from '../../lib/clientsData.js'
 import { useContacts } from '../../hooks/useContacts.js'
@@ -43,6 +43,7 @@ export function ClientBadges({ client }) {
 }
 
 function ModulesValue({ modules }) {
+  const { splitModules } = useOrgModules()
   if (!modules?.length) return null
   const { known, custom } = splitModules(modules)
   return (

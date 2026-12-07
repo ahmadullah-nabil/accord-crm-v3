@@ -30,6 +30,7 @@ import {
 } from '../../services/clientImport.js'
 import { useAuthStore }        from '../../stores/authStore.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
+import { useOrgModules } from '../../hooks/useOrgModules.js'
 import { Spinner }             from '../ui/Spinner.jsx'
 
 // ── Step indicator ────────────────────────────────────────────────────────────
@@ -68,6 +69,8 @@ function StepBar({ current }) {
 export function ImportModal({ entityType, onClose, onSuccess }) {
   const user   = useAuthStore((s) => s.user)
   const { names: memberNames } = useAssignableMembers()
+  const { allModules } = useOrgModules()   // step077: managed names (archived too, so old CSVs still match)
+  const moduleNames = allModules.map((m) => m.name)
 
   const isClient     = entityType === 'client'
   const importFields  = isClient ? CLIENT_IMPORT_FIELDS
@@ -115,9 +118,9 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
     setIsWorking(true)
     // step071 — clients use the lenient validator: a bad VALUE never skips a row.
     const res = isClient
-      ? validateClientRows(csvData.rows, columnMap, memberNames)
+      ? validateClientRows(csvData.rows, columnMap, memberNames, moduleNames)
       : entityType === 'lead'
-      ? validateLeadRows(csvData.rows, columnMap, importFields, memberNames)   // step072: lenient, returns notes
+      ? validateLeadRows(csvData.rows, columnMap, importFields, memberNames, moduleNames)   // step072: lenient, returns notes
       : validateRows(csvData.rows, columnMap, importFields, memberNames)
     setValidation(res)
     setIsWorking(false)

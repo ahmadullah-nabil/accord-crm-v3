@@ -14,6 +14,8 @@ import React, { useMemo } from 'react'
 import { useClientsStore } from '../../stores/clientsStore.js'
 import { FacetChips } from '../ui/FacetChips.jsx'
 import { totalsByCurrency, fmtMoney } from '../../lib/clientPricing.js'
+import { useOrgModules } from '../../hooks/useOrgModules.js'
+import { moduleKey } from '../../lib/moduleList.js'
 import { CLIENT_STATUSES, optionsFrom, statusDot } from '../../lib/clientsData.js'
 
 function Tile({ label, children, sub }) {
@@ -30,6 +32,7 @@ function Tile({ label, children, sub }) {
 
 export function ClientsSummaryBar({ clients = [] }) {
   const { statusFilter, setStatusFilter, moduleFilter, setModuleFilter } = useClientsStore()
+  const { byName } = useOrgModules()   // step077: canonical names; archived ones are not facets
 
   const totals = useMemo(() => totalsByCurrency(clients), [clients])
   const unpriced = useMemo(
@@ -46,14 +49,21 @@ export function ClientsSummaryBar({ clients = [] }) {
 
   const moduleItems = useMemo(() => {
     const counts = new Map()
-    for (const c of clients) for (const m of c.modules ?? []) counts.set(m, (counts.get(m) ?? 0) + 1)
+    for (const c of clients) {
+      for (const raw of c.modules ?? []) {
+        const mod = byName.get(moduleKey(raw))
+        if (mod && mod.status === 'archived') continue          // step077: not a facet choice
+        const m = mod ? mod.name : raw
+        counts.set(m, (counts.get(m) ?? 0) + 1)
+      }
+    }
     return [
       { key: 'All', label: 'All modules', count: clients.length },
       ...[...counts.entries()]
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
         .map(([m, n]) => ({ key: m, label: m, count: n })),
     ]
-  }, [clients])
+  }, [clients, byName])
 
   const multi = totals.length > 1
 

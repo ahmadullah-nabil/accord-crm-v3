@@ -14,7 +14,8 @@ import { useClientsStore } from '../../stores/clientsStore.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { useAuthStore } from '../../stores/authStore.js'
 import { isManager } from '../../lib/permissions.js'
-import { HRM_MODULES } from '../../lib/modules.js'
+import { useOrgModules } from '../../hooks/useOrgModules.js'
+import { moduleKey } from '../../lib/moduleList.js'
 import {
   CLIENT_GROUPS, PAYMENT_STATUSES, optionsFrom,
 } from '../../lib/clientsData.js'
@@ -43,13 +44,16 @@ export function ClientsToolbar({ clients = [], filtered = [], total }) {
   const [showImport, setShowImport] = useState(false)
   const qc = useQueryClient()
   const { names: assigneeNames } = useAssignableMembers()
+  const { names: activeModuleNames, byName } = useOrgModules()
 
   const groups   = useMemo(() => optionsFrom(CLIENT_GROUPS,    clients, 'clientGroup'),   [clients])
   const payments = useMemo(() => optionsFrom(PAYMENT_STATUSES, clients, 'paymentStatus'), [clients])
-  const modules  = useMemo(
-    () => optionsFrom(HRM_MODULES, clients.flatMap((c) => (c.modules ?? []).map((m) => ({ m }))), 'm'),
-    [clients],
-  )
+  // step077: active managed modules, plus free-text names clients carry. An
+  // ARCHIVED module is not offered here (it still shows as a chip on records).
+  const modules  = useMemo(() => {
+    const extra = clients.flatMap((c) => c.modules ?? []).filter((m) => !byName.has(moduleKey(m)))
+    return optionsFrom(activeModuleNames, extra.map((m) => ({ m })), 'm')
+  }, [clients, activeModuleNames, byName])
 
   const hasFilters =
     Boolean(searchQuery) || statusFilter !== 'All' || groupFilter !== 'All' ||
