@@ -25,6 +25,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../stores/authStore.js'
+import { useActiveOrg } from './useOrganizations.js'
 import {
   useMyProfileData,
   useUpdateProfile as useUpdateTeamProfile,
@@ -53,7 +54,7 @@ export const settingsKeys = {
   all:           ()       => ['settings'],
   profile:       ()       => ['settings', 'profile'],
   profileExtras: (userId) => ['settings', 'profile-extras', userId ?? 'anon'],
-  company:       ()       => ['settings', 'company'],
+  company:       (orgId)  => ['settings', 'company', orgId ?? 'none'],   // step073: per company
   notifications: (userId) => ['settings', 'notifications', userId ?? 'anon'],
   appearance:    (userId) => ['settings', 'appearance',    userId ?? 'anon'],
   security:      (userId) => ['settings', 'security',      userId ?? 'anon'],
@@ -144,8 +145,9 @@ export function useUpdateProfile() {
 // rather than a silent no-op.
 export function useCompanySettings() {
   const { enabled } = useSettingsAuth()
+  const { orgId } = useActiveOrg()
   return useQuery({
-    queryKey:  settingsKeys.company(),
+    queryKey:  settingsKeys.company(orgId),
     queryFn:   getCompanySettings,
     enabled,
     staleTime: STALE,
@@ -154,10 +156,11 @@ export function useCompanySettings() {
 
 export function useUpdateCompany() {
   const qc = useQueryClient()
+  const { orgId } = useActiveOrg()
   return useMutation({
     mutationFn: saveCompanySettings,
     onSuccess: (updated) => {
-      qc.setQueryData(settingsKeys.company(), updated)
+      qc.setQueryData(settingsKeys.company(orgId), updated)
     },
     onError: (err) => console.error('[useSettings] company save failed:', err?.message),
   })

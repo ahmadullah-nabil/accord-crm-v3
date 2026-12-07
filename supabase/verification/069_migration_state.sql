@@ -1039,6 +1039,35 @@ checks(mig, what, ok, detail) AS (
             AND EXISTS (SELECT 1 FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%')) = 2,
          'not definer / unlocked path = either fails for admins or is injectable'
 
+  -- ═══════════════════════ 039 · ACE Advisory (step073) ═══════════════════
+  UNION ALL
+  SELECT '039', 'organization ACE Advisory exists (slug ace-advisory, active)',
+         EXISTS (SELECT 1 FROM public.organizations WHERE slug = 'ace-advisory' AND status = 'active'),
+         'absent = 039 not run (or its e-mail line was not edited)'
+
+  UNION ALL
+  SELECT '039', 'ACE Advisory has at least one active member',
+         EXISTS (SELECT 1 FROM public.memberships m JOIN public.organizations o ON o.id = m.org_id
+                 WHERE o.slug = 'ace-advisory' AND m.is_active),
+         'none = nobody can switch into it'
+
+  UNION ALL
+  SELECT '039', 'an Admin holds active memberships in BOTH Accord and ACE Advisory',
+         EXISTS (SELECT 1
+                 FROM public.memberships a
+                 JOIN public.organizations oa ON oa.id = a.org_id AND oa.slug = 'accord'
+                 JOIN public.memberships b ON b.user_id = a.user_id
+                 JOIN public.organizations ob ON ob.id = b.org_id AND ob.slug = 'ace-advisory'
+                 WHERE a.is_active AND b.is_active AND b.role = 'Admin'),
+         'absent = the company switcher does not appear for anyone'
+
+  UNION ALL
+  SELECT '039', 'ACE Advisory has at least one active module',
+         to_regclass('public.org_modules') IS NOT NULL
+           AND EXISTS (SELECT 1 FROM public.org_modules m JOIN public.organizations o ON o.id = m.org_id
+                       WHERE o.slug = 'ace-advisory' AND m.status = 'active'),
+         'absent = run 037/038, then re-run 039 (or 037 alone, it seeds every org)'
+
   -- ═══════════════════════ ALL · not tied to one migration ════════════════
   UNION ALL   -- RLS enabled on EVERY public table
   SELECT 'ALL', 'RLS enabled on public.' || c.relname,
@@ -1085,7 +1114,7 @@ checks(mig, what, ok, detail) AS (
          EXISTS (SELECT 1 FROM pg_publication_tables pt
                  WHERE pt.pubname = 'supabase_realtime' AND pt.schemaname = 'public'
                    AND pt.tablename = 'notifications'),
-         'no migration 022–038 adds a publication entry'
+         'no migration 022–039 adds a publication entry'
 
   UNION ALL
   SELECT 'ALL', 'every auth user has an active membership',

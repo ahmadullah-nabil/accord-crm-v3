@@ -16,6 +16,8 @@
 //   manager_id → managerId, is_active → isActive, updated_at → updatedAt
 
 import { supabase } from '../lib/supabaseClient.js'
+import { getActiveOrgMemberIds } from './orgMembersService.js'
+import { filterToMembers } from '../lib/orgMembersFilter.js'
 
 function toApp(row) {
   if (!row) return null
@@ -48,7 +50,8 @@ export async function listWorkspaceUsers() {
     if (error.code === '42P01') return []   // table doesn't exist yet
     throw error
   }
-  return (data ?? []).map(toApp)
+  // step073: only people in the company I am acting in.
+  return filterToMembers((data ?? []).map(toApp), await getActiveOrgMemberIds())
 }
 
 // ── Update helpers — each patches a single concern ───────────────────────────

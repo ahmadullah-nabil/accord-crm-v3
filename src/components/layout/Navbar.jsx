@@ -35,6 +35,8 @@ import { useUiStore }     from '../../stores/uiStore.js'
 import { Avatar }         from '../ui/Avatar.jsx'
 import { Badge }          from '../ui/Badge.jsx'
 import { useUnreadCount } from '../../hooks/useNotifications.js'
+import { useActiveOrg } from '../../hooks/useOrganizations.js'
+import { accentFor } from '../../lib/orgBranding.js'
 
 const PAGE_TITLES = {
   '/dashboard':     'Dashboard',
@@ -66,6 +68,10 @@ export function Navbar() {
 
   const title = PAGE_TITLES[location.pathname] || 'Accord CRM'
   const { data: unread = 0 } = useUnreadCount()
+  // step073: with 2+ companies, always say which one you are in.
+  const { name: orgName, slug: orgSlug, organizations } = useActiveOrg()
+  const showOrg = organizations.length >= 2 && Boolean(orgName)
+  const accent = showOrg ? accentFor(orgSlug) : null
 
   // Close dropdowns on outside click.
   //
@@ -90,7 +96,8 @@ export function Navbar() {
   }
 
   return (
-    <header className="h-12 bg-white border-b border-gray-200 flex items-center px-3 gap-2 flex-shrink-0 z-20">
+    <header className="relative h-12 bg-white border-b border-gray-200 flex items-center px-3 gap-2 flex-shrink-0 z-20">
+      {accent && <span aria-hidden="true" className={`absolute inset-x-0 bottom-0 h-0.5 ${accent}`} />}
       {/* Mobile menu toggle */}
       <button
         className="lg:hidden p-1.5 rounded-md text-gray-500 hover:bg-gray-100 transition-colors duration-120"
@@ -103,6 +110,9 @@ export function Navbar() {
       <h1 className="font-display font-semibold text-gray-900 text-sm truncate">
         {title}
       </h1>
+      {showOrg && (
+        <span className="text-xs text-gray-500 truncate" title={orgName}>· {orgName}</span>
+      )}
 
       <div className="flex items-center gap-0.5 ml-auto">
         {/* Command menu — the same surface the sidebar's Search button opens.

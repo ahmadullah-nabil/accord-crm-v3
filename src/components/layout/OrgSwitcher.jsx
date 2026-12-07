@@ -1,130 +1,183 @@
 // ─── OrgSwitcher ──────────────────────────────────────────────────────────────
 //
-// step066. Sits under the wordmark in the sidebar.
+// step073 (replaces the step066 "Workspace" row). This IS the sidebar's logo
+// block: the active company's logo (or initials badge), its name in small text,
+// and — only when the user belongs to 2+ companies — a chevron that opens a list
+// of companies. One company: no chevron, no menu, and the block is a plain link
+// to the dashboard exactly as before.
 //
-// RENDERS NOTHING FOR A SINGLE-ORG USER, which is everyone today. A control
-// that only ever offers what you already have is furniture, and this rail has
-// had furniture removed from it twice already. It appears the moment a second
-// membership exists and not before — so the first person to hold two will see
-// it without anyone shipping anything.
+// Keyboard: Enter / Space / ArrowDown on the trigger opens the list on the
+// current company; ArrowUp/Down, Home, End move; Enter/Space chooses; Esc closes
+// and returns focus to the trigger; Tab closes. Collapsed sidebar: only the mark
+// shows, and the list opens to the side.
 //
-// The confirm step is deliberate. Switching drops the whole query cache and
-// reloads the workspace; done by accident from a hover menu it reads as the app
-// losing your data. One click opens the list, one click picks, and the pending
-// state says which org it is moving to.
+// What "switch" does is in hooks/useOrganizations.js (set_current_org → refresh
+// session → clear caches → reset org-scoped stores). Here: disable while it runs,
+// spin on the mark, show the error, then leave a record page that cannot exist
+// in the other company.
 
-import React, { useState, useRef, useEffect } from 'react'
-import { Building2, Check, ChevronsUpDown, Loader2 } from 'lucide-react'
-import { useMyOrganizations, useSwitchOrg } from '../../hooks/useOrganizations.js'
+import React, { useState, useRef, useEffect, useCallback } from 'react'
+import { useNavigate, useLocation } from 'react-router-dom'
+import { Check, ChevronDown, Loader2 } from 'lucide-react'
+import { useActiveOrg, useSwitchOrg } from '../../hooks/useOrganizations.js'
+import { OrgMark } from './OrgMark.jsx'
+import { DEFAULT_SLUG } from '../../lib/orgBranding.js'
+
+const RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500'
+// /leads/:id, /clients/:id, … — an id that belongs to the company we are leaving.
+const RECORD_PATH = /^\/[^/]+\/[^/]+/
 
 export function OrgSwitcher({ collapsed = false }) {
-  const { data: orgs = [], isLoading } = useMyOrganizations()
+  const { orgId, name, slug, organizations, isError } = useActiveOrg()
   const switchOrg = useSwitchOrg()
+  const navigate  = useNavigate()
+  const location  = useLocation()
 
-  const [open, setOpen]       = useState(false)
-  const [target, setTarget]   = useState(null)
+  const [open, setOpen]     = useState(false)
+  const [focusIdx, setFocus] = useState(0)
   const wrapRef = useRef(null)
+  const trigRef = useRef(null)
+  const itemRefs = useRef([])
 
-  // Close on an outside click or Escape. Registered only while open.
+  const multi = organizations.length >= 2
+  const busy  = switchOrg.isPending
+
+  const close = useCallback((returnFocus = true) => {
+    setOpen(false)
+    if (returnFocus) trigRef.current?.focus()
+  }, [])
+
+  const openList = () => {
+    if (!multi || busy) return
+    setFocus(Math.max(0, organizations.findIndex((o) => o.org_id === orgId)))
+    setOpen(true)
+  }
+
   useEffect(() => {
-    if (!open) return
+    if (!open) return undefined
     const onDown = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false) }
-    const onKey  = (e) => { if (e.key === 'Escape') setOpen(false) }
     document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
+    return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
-  // See the header: nothing to switch between, nothing to render.
-  if (isLoading || orgs.length < 2) return null
+  useEffect(() => { if (open) itemRefs.current[focusIdx]?.focus() }, [open, focusIdx])
 
-  const current = orgs.find((o) => o.is_current) ?? orgs[0]
-
-  const handlePick = (org) => {
-    if (org.org_id === current?.org_id) { setOpen(false); return }
-    setTarget(org.org_id)
+  const pick = (org) => {
+    if (org.org_id === orgId) { close(); return }
+    setOpen(false)
     switchOrg.mutate(org.org_id, {
-      onSettled: () => { setTarget(null); setOpen(false) },
+      onSuccess: () => {
+        // A record page (/leads/abc) cannot exist in the other company.
+        if (RECORD_PATH.test(location.pathname)) navigate('/dashboard', { replace: true })
+      },
     })
   }
 
-  if (collapsed) {
-    return (
-      <div className="px-3 pb-1">
-        <button
-          onClick={() => setOpen((v) => !v)}
-          title={current?.org_name}
-          aria-label={`Workspace: ${current?.org_name}`}
-          className="w-full flex items-center justify-center p-1.5 rounded-md
-                     text-gray-500 hover:text-gray-900 hover:bg-gray-200
-                     transition-colors duration-120"
-        >
-          <Building2 size={15} />
-        </button>
-      </div>
-    )
+  const onListKey = (e) => {
+    const last = organizations.length - 1
+    if (e.key === 'Escape')    { e.preventDefault(); close() }
+    else if (e.key === 'Tab')  { setOpen(false) }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); setFocus((i) => Math.min(last, i + 1)) }
+    else if (e.key === 'ArrowUp')   { e.preventDefault(); setFocus((i) => Math.max(0, i - 1)) }
+    else if (e.key === 'Home') { e.preventDefault(); setFocus(0) }
+    else if (e.key === 'End')  { e.preventDefault(); setFocus(last) }
   }
 
-  return (
-    <div ref={wrapRef} className="relative px-3 pb-2">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        disabled={switchOrg.isPending}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md
-                   border border-gray-200 bg-white
-                   hover:border-gray-300 transition-colors duration-120
-                   disabled:opacity-60 disabled:cursor-wait"
-      >
-        <Building2 size={14} className="text-gray-400 shrink-0" />
-        <span className="min-w-0 flex-1 text-left">
-          <span className="block text-xs uppercase tracking-wide text-gray-400 leading-none">
-            Workspace
-          </span>
-          <span className="block text-xs font-medium text-gray-900 truncate mt-0.5">
-            {switchOrg.isPending
-              ? orgs.find((o) => o.org_id === target)?.org_name ?? current?.org_name
-              : current?.org_name}
-          </span>
+  const onTrigKey = (e) => {
+    if (!multi) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openList() }
+  }
+
+  // Nothing known yet (first load / no membership): render nothing rather than a
+  // flash of the wrong company. AppLayout already gates the no-membership case.
+  if (!orgId) {
+    // The list could not be loaded: keep the old logo link rather than a blank block.
+    if (isError && !collapsed) {
+      return (
+        <button type="button" onClick={() => navigate('/dashboard')} aria-label="Go to dashboard"
+                className={`flex items-center rounded-md p-1 -m-1 hover:bg-gray-200 ${RING}`}>
+          <OrgMark slug={DEFAULT_SLUG} name="" height={24} />
+        </button>
+      )
+    }
+    return null
+  }
+  if (collapsed && !multi) return null      // one company: collapsed sidebar is exactly as before
+
+  const mark = (
+    <span className="relative inline-flex">
+      <OrgMark slug={slug} name={name} height={collapsed ? 28 : 24} className={busy ? 'opacity-40' : ''} />
+      {busy && <Loader2 size={14} className="absolute inset-0 m-auto animate-spin text-gray-600" />}
+    </span>
+  )
+
+  const onTrigClick = () => (multi ? (open ? close(false) : openList()) : navigate('/dashboard'))
+
+  const trigger = (
+    <button
+      ref={trigRef}
+      type="button"
+      onClick={onTrigClick}
+      onKeyDown={onTrigKey}
+      disabled={busy}
+      aria-haspopup={multi ? 'listbox' : undefined}
+      aria-expanded={multi ? open : undefined}
+      aria-label={multi ? `Company: ${name}. Switch company` : `${name}. Go to dashboard`}
+      title={collapsed ? name : undefined}
+      className={`flex items-center gap-1.5 rounded-md p-1 -m-1 min-w-0 text-left
+                  hover:bg-gray-200 transition-colors duration-120 disabled:cursor-wait ${RING}`}
+    >
+      {collapsed ? mark : (
+        <span className="min-w-0 flex flex-col items-start gap-0.5">
+          {mark}
+          <span className="max-w-full text-xs text-gray-500 truncate leading-none">{name}</span>
         </span>
-        {switchOrg.isPending
-          ? <Loader2 size={13} className="text-gray-400 shrink-0 animate-spin" />
-          : <ChevronsUpDown size={13} className="text-gray-400 shrink-0" />}
-      </button>
+      )}
+      {multi && !collapsed && <ChevronDown size={13} className="text-gray-400 flex-shrink-0" />}
+    </button>
+  )
+
+  return (
+    <div ref={wrapRef} className="relative min-w-0">
+      {trigger}
 
       {switchOrg.isError && (
-        <p className="text-xs text-red-500 mt-1 px-0.5">
-          {switchOrg.error?.message || 'Could not switch workspace.'}
+        <p role="alert" className="absolute left-0 top-full mt-1 z-50 w-60 rounded-md border border-red-200
+                                   bg-red-50 px-2 py-1.5 text-xs text-red-700 shadow-sm">
+          {switchOrg.error?.message || 'Could not switch company.'}{' '}
+          <button type="button" className="underline" onClick={() => switchOrg.reset()}>Dismiss</button>
         </p>
       )}
 
-      {open && !switchOrg.isPending && (
+      {open && multi && (
         <div
           role="listbox"
-          className="absolute left-2 right-2 top-full mt-1 z-40
-                     bg-white border border-gray-200 rounded-md shadow-lg
-                     py-1 max-h-64 overflow-y-auto"
+          aria-label="Companies"
+          onKeyDown={onListKey}
+          className={`absolute z-50 w-64 bg-white border border-gray-200 rounded-lg shadow-lg py-1
+                      max-h-72 overflow-y-auto
+                      ${collapsed ? 'left-full top-0 ml-2' : 'left-0 top-full mt-2'}`}
         >
-          {orgs.map((org) => {
-            const isCurrent = org.org_id === current?.org_id
+          {organizations.map((o, i) => {
+            const isCurrent = o.org_id === orgId
             return (
               <button
-                key={org.org_id}
+                key={o.org_id}
+                ref={(el) => { itemRefs.current[i] = el }}
                 role="option"
+                type="button"
                 aria-selected={isCurrent}
-                onClick={() => handlePick(org)}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left
-                           hover:bg-gray-50 transition-colors duration-120"
+                tabIndex={i === focusIdx ? 0 : -1}
+                onClick={() => pick(o)}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 text-left hover:bg-gray-50
+                            transition-colors duration-120 ${RING}`}
               >
+                <OrgMark slug={o.org_slug} name={o.org_name} height={24} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-xs text-gray-900 truncate">{org.org_name}</span>
-                  <span className="block text-xs text-gray-400">{org.org_role}</span>
+                  <span className="block text-sm text-gray-900 truncate">{o.org_name}</span>
+                  <span className="block text-xs text-gray-500">{o.org_role}</span>
                 </span>
-                {isCurrent && <Check size={13} className="text-gray-900 shrink-0" />}
+                {isCurrent && <Check size={14} className="text-teal-600 flex-shrink-0" aria-label="Current company" />}
               </button>
             )
           })}

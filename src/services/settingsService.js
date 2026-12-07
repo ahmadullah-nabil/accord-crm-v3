@@ -49,14 +49,20 @@ import { todayLocal } from '../lib/dates.js'
 
 // ── Workspace identity ────────────────────────────────────────────────────────
 //
-// company_settings is keyed by org_id (its primary key), but this CRM has no
-// organisations table and no multi-tenant concept — one deployment serves one
-// company. A fixed sentinel UUID gives that single row a stable key so .upsert()
-// updates it instead of inserting a new row on every save.
+// company_settings is keyed by org_id (its primary key).
 //
-// This is a constant, not a new column and not a new table. If the product ever
-// becomes multi-tenant, this is the single place that changes.
+// step073: the CRM is multi-company now, so the key is the ACTIVE organization,
+// not a fixed sentinel. activeOrgId() asks my_organizations() (030), which reads
+// the stored selection and so is right whether or not the access-token hook is
+// on. WORKSPACE_ORG_ID (Accord's id) is kept only as the fallback when that RPC
+// is unavailable, which is the single-company behaviour this file always had.
 export const WORKSPACE_ORG_ID = '00000000-0000-0000-0000-000000000001'
+
+async function activeOrgId() {
+  const { data, error } = await supabase.rpc('my_organizations')
+  if (error) return WORKSPACE_ORG_ID
+  return (data ?? []).find((o) => o.is_current)?.org_id ?? WORKSPACE_ORG_ID
+}
 
 // ── Error classification ──────────────────────────────────────────────────────
 // 42P01 = table does not exist · PGRST205 = table missing from the schema cache.
@@ -111,10 +117,11 @@ function toDbCompany(payload = {}) {
 
 /** Read the workspace company profile. Returns blank defaults if never saved. */
 export async function getCompanySettings() {
+  const orgId = await activeOrgId()
   const { data, error } = await supabase
     .from('company_settings')
     .select('*')
-    .eq('org_id', WORKSPACE_ORG_ID)
+    .eq('org_id', orgId)
     .maybeSingle()          // no row yet is normal, not an error
 
   if (error) {
@@ -130,10 +137,11 @@ export async function getCompanySettings() {
  * surfaced, never swallowed, so a non-admin cannot believe a save succeeded.
  */
 export async function saveCompanySettings(payload) {
+  const orgId = await activeOrgId()
   const { data, error } = await supabase
     .from('company_settings')
     .upsert(
-      { ...toDbCompany(payload), org_id: WORKSPACE_ORG_ID, updated_at: new Date().toISOString() },
+      { ...toDbCompany(payload), org_id: orgId, updated_at: new Date().toISOString() },
       { onConflict: 'org_id' },
     )
     .select()

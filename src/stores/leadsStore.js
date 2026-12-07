@@ -54,6 +54,12 @@ import { todayLocal } from '../lib/dates.js'
 // feels instant, then the Supabase call is awaited. On failure, isLoading
 // is cleared and a console error is logged (errors propagate to callers).
 
+// step073 — a load that started before a company switch must not write the OLD
+// company's rows into the store after it was reset. Every initialize() takes a
+// ticket; a switch voids all outstanding tickets.
+let loadSeq = 0
+export function invalidatePendingLeadsLoad() { loadSeq += 1 }
+
 export const useLeadsStore = create((set, get) => ({
   // ── Server state ───────────────────────────────────────────────────────────
   leads:     [],
@@ -82,11 +88,14 @@ export const useLeadsStore = create((set, get) => ({
     const { isAuthenticated } = useAuthStore.getState()
     if (!isAuthenticated) return
 
+    const ticket = ++loadSeq
     set({ isLoading: true, error: null })
     try {
       const leads = await getLeads()
+      if (ticket !== loadSeq) return          // superseded or voided by a company switch
       set({ leads, isLoading: false })
     } catch (err) {
+      if (ticket !== loadSeq) return
       console.error('[leadsStore] initialize failed:', err)
       set({ isLoading: false, error: err.message ?? 'Failed to load leads.' })
     }

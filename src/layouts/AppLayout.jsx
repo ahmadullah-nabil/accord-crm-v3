@@ -9,6 +9,8 @@ import { useNotificationsRealtime } from '../hooks/useNotifications.js'
 import { useAppliedAppearance } from '../hooks/useAppliedAppearance.js'
 import { useCommandMenu } from '../hooks/useCommandMenu.js'
 import { useMembershipStatus }  from '../hooks/useInvitations.js'
+import { useActiveOrg }         from '../hooks/useOrganizations.js'
+import { useWorkspaceStore }    from '../stores/workspaceStore.js'
 import { NoOrganization }       from '../components/auth/NoOrganization.jsx'
 import { PendingInviteBanner }  from '../components/auth/PendingInviteBanner.jsx'
 
@@ -32,6 +34,18 @@ export function AppLayout() {
   // Same rule as the two above: exactly once. A second mount would register a
   // second keydown listener and Ctrl+K would toggle twice per press.
   useCommandMenu()
+
+  // step073 — company switch. `epoch` changes once per completed switch: it is the
+  // React key on the routed page and the command menu, so both remount with fresh
+  // local state and fetch the new company's data. Also in the notifications
+  // effect's deps (useNotificationsRealtime) so the realtime channel re-subscribes.
+  const epoch = useWorkspaceStore((s) => s.epoch)
+  const { name: orgName, organizations } = useActiveOrg()
+  useEffect(() => {
+    const base = 'Accord CRM'
+    document.title = organizations.length >= 2 && orgName ? `${orgName} · ${base}` : base
+    return () => { document.title = base }
+  }, [orgName, organizations.length])
 
   // Close mobile menu on route change
   useEffect(() => {
@@ -115,7 +129,7 @@ export function AppLayout() {
               exactly as before and <main> still scrolls; a shorter page just
               sits in a taller invisible box. */}
           <div className="p-3 lg:p-4 animate-fade-in h-full">
-            <Outlet />
+            <Outlet key={epoch} />
           </div>
         </main>
       </div>
@@ -123,7 +137,7 @@ export function AppLayout() {
       {/* Command menu — rendered at the layout root so it overlays everything,
           and outside <main> so page scroll position is untouched when it opens.
           It returns null when closed; there is no cost to mounting it here. */}
-      <CommandMenu />
+      <CommandMenu key={epoch} />
     </div>
   )
 }

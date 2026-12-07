@@ -13,7 +13,7 @@ import { useMemo, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../stores/authStore.js'
 import { useLeadsStore } from '../stores/leadsStore.js'
-import { useMyOrganizations } from './useOrganizations.js'
+import { useActiveOrg } from './useOrganizations.js'
 import {
   listOrgModules, createOrgModule, updateOrgModuleDescription, setOrgModuleStatus,
   saveOrgModuleOrder, getModuleUsage, renameOrgModule, removeOrgModule,
@@ -29,9 +29,8 @@ export const moduleKeys = {
 }
 
 function useActiveOrgId() {
-  const orgs = useMyOrganizations()
-  const id = orgs.data?.find((o) => o.is_current)?.org_id ?? null
-  return { orgId: id, settled: Boolean(id) || orgs.isError }
+  const { orgId, isError } = useActiveOrg()
+  return { orgId, settled: Boolean(orgId) || isError }
 }
 
 export function useOrgModules() {

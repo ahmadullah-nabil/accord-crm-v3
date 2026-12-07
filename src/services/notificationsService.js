@@ -189,6 +189,9 @@ export async function deleteAllReadNotifications() {
 const RECIPIENT_CACHE_TTL = 1000 * 60 * 5
 const recipientCache = new Map()   // lowercased name → { id, at }
 
+/** step073: names resolve against the ACTIVE company's profiles; forget them on a switch. */
+export function resetNotificationCaches() { recipientCache.clear() }
+
 /**
  * Resolve an assignee display name to the profile id that should be notified.
  *

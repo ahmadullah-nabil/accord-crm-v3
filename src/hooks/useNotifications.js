@@ -9,6 +9,7 @@
 import { useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../stores/authStore.js'
+import { useWorkspaceStore } from '../stores/workspaceStore.js'
 import {
   getNotifications,
   getUnreadCount,
@@ -213,6 +214,8 @@ export function useNotificationsRealtime() {
   const userId          = useAuthStore((s) => s.user?.id ?? null)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const subRef          = useRef(null)
+  // step073: re-subscribe after a company switch (new token, new org's rows).
+  const epoch           = useWorkspaceStore((s) => s.epoch)
 
   useEffect(() => {
     // Signed out (or not yet resolved): make sure nothing is left subscribed and
@@ -238,7 +241,7 @@ export function useNotificationsRealtime() {
       subRef.current?.unsubscribe()
       subRef.current = null
     }
-  }, [userId, isAuthenticated, qc])
+  }, [userId, isAuthenticated, qc, epoch])
 }
 
 // ── Aliases for component compatibility ───────────────────────────────────────

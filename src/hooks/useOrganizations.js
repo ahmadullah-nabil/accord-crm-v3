@@ -25,6 +25,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabaseClient.js'
+import { resetWorkspace } from '../stores/workspaceStore.js'
 
 async function rpc(name, args) {
   const { data, error } = await supabase.rpc(name, args)
@@ -51,8 +52,32 @@ export function useMyPendingInvitations() {
   })
 }
 
+/** The company the user is acting in right now (or null while loading / none).
+ *  { orgId, name, slug, role } — from my_organizations(), which reads the stored
+ *  selection, so it is correct whether or not the access-token hook is on. */
+export function useActiveOrg() {
+  const q = useMyOrganizations()
+  const cur = q.data?.find((o) => o.is_current) ?? null
+  return {
+    orgId: cur?.org_id ?? null,
+    name:  cur?.org_name ?? '',
+    slug:  cur?.org_slug ?? '',
+    role:  cur?.org_role ?? '',
+    organizations: q.data ?? [],
+    isLoading: q.isLoading,
+    isError: q.isError,
+  }
+}
+
 export function useSwitchOrg() {
   const qc = useQueryClient()
+
+  // Drop every trace of the previous company: query cache, org-scoped zustand
+  // stores, and (via the epoch bump) the local state of whatever page is open.
+  const forgetPreviousCompany = () => {
+    qc.clear()
+    resetWorkspace()
+  }
 
   return useMutation({
     mutationFn: async (orgId) => {
@@ -61,17 +86,25 @@ export function useSwitchOrg() {
       // Step 2. Without this the claim is stale — see the header.
       const { error } = await supabase.auth.refreshSession()
       if (error) {
-        throw new Error(
-          'Switched workspace, but the session could not be refreshed. ' +
+        const e = new Error(
+          'Switched company, but the session could not be refreshed. ' +
           'Please sign out and back in.',
         )
+        e.committed = true          // the server-side selection HAS changed
+        throw e
       }
       return result?.[0] ?? null
     },
     onSuccess: () => {
       // Drop everything. See the header for why this is clear() and not
       // invalidateQueries().
-      qc.clear()
+      forgetPreviousCompany()
+    },
+    onError: (err) => {
+      // set_current_org succeeded but the token refresh did not: the server now
+      // thinks we are in the new company while the screen still shows the old
+      // one. Never leave that on screen — forget it and reload from the truth.
+      if (err?.committed) forgetPreviousCompany()
     },
   })
 }
