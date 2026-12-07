@@ -21,7 +21,10 @@ function buildUser(supabaseUser, profile) {
                     ?? supabaseUser.user_metadata?.name
                     ?? supabaseUser.email?.split('@')[0]
                     ?? 'User',
-    role:          profile?.role          ?? supabaseUser.user_metadata?.role ?? 'Executive',
+    // step086: membership role in the ACTIVE company (see authService.fetchProfile).
+    // Never profiles.role / user_metadata.role. Unknown → lowest role (fail closed);
+    // useActiveRoleSync() corrects it as soon as the company list is loaded.
+    role:          profile?.org_role      ?? 'Employee',
     avatar:        profile?.avatar_url    ?? supabaseUser.user_metadata?.avatar_url ?? null,
     department:    profile?.department    ?? supabaseUser.user_metadata?.company ?? '',
     // Hierarchy fields — present after profiles_team_patch.sql is applied

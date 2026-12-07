@@ -26,6 +26,9 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabaseClient.js'
 import { resetWorkspace } from '../stores/workspaceStore.js'
+import { useAuthStore } from '../stores/authStore.js'
+import { useEffect } from 'react'
+import { fetchActiveOrgRole } from '../services/authService.js'
 
 async function rpc(name, args) {
   const { data, error } = await supabase.rpc(name, args)
@@ -69,6 +72,24 @@ export function useActiveOrg() {
   }
 }
 
+/**
+ * step086 — THE frontend permission source. Every permission helper
+ * (lib/permissions.js, usePermissions, ProtectedRoute, Sidebar, Navbar) reads
+ * authStore.user.role; this hook keeps that value equal to the user's
+ * memberships.role in the company they are acting in. Mounted once in AppLayout.
+ * It follows company switches, role changes and accepted invitations because it
+ * watches my_organizations(). It never reads profiles.role.
+ */
+export function useActiveRoleSync() {
+  const { role, isLoading } = useActiveOrg()
+  const userRole = useAuthStore((s) => s.user?.role)
+  const hasUser = useAuthStore((s) => !!s.user)
+  useEffect(() => {
+    if (!hasUser || isLoading || !role) return
+    if (role !== userRole) useAuthStore.getState().updateUser({ role })
+  }, [hasUser, isLoading, role, userRole])
+}
+
 export function useSwitchOrg() {
   const qc = useQueryClient()
 
@@ -93,6 +114,11 @@ export function useSwitchOrg() {
         e.committed = true          // the server-side selection HAS changed
         throw e
       }
+      // step086: the new company may give this person a different role. Apply it
+      // BEFORE the caches are dropped so no page ever renders the new company's
+      // data with the old company's permissions.
+      const newRole = await fetchActiveOrgRole()
+      useAuthStore.getState().updateUser({ role: newRole ?? 'Employee' })
       return result?.[0] ?? null
     },
     onSuccess: () => {

@@ -67,7 +67,22 @@ export async function fetchProfile(userId) {
     if (error.code === 'PGRST116' || error.code === '42P01') return null
     throw error
   }
-  return data
+  // step086: the role the app authorises with is the membership role in the
+  // company the user is ACTING in — never profiles.role (a legacy display copy,
+  // mirrored for Accord only). null = could not be determined → buildUser fails
+  // closed to the lowest role.
+  return { ...data, org_role: await fetchActiveOrgRole() }
+}
+
+/** Role in the active company, from my_organizations() (030). null on any failure. */
+export async function fetchActiveOrgRole() {
+  try {
+    const { data, error } = await supabase.rpc('my_organizations')
+    if (error) return null
+    return (data ?? []).find((o) => o.is_current)?.org_role ?? null
+  } catch {
+    return null
+  }
 }
 
 // ── Create or update the user's profile row ───────────────────────────────────

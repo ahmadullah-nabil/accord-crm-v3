@@ -6,7 +6,7 @@
 //
 // Operations:
 //   listWorkspaceUsers()       — all profiles for the admin overview
-//   updateUserRole()           — change profiles.role
+//   updateUserRole()           — change the role in the ACTIVE company (memberships, via set_member_role)
 //   updateUserManager()        — change profiles.manager_id
 //   updateUserDepartment()     — change profiles.department
 //   setUserActive()            — toggle profiles.is_active
@@ -16,8 +16,8 @@
 //   manager_id → managerId, is_active → isActive, updated_at → updatedAt
 
 import { supabase } from '../lib/supabaseClient.js'
-import { getActiveOrgMemberIds } from './orgMembersService.js'
-import { filterToMembers } from '../lib/orgMembersFilter.js'
+import { getActiveOrgRoles } from './orgMembersService.js'
+import { scopeToOrg } from '../lib/orgMembersFilter.js'
 
 function toApp(row) {
   if (!row) return null
@@ -51,7 +51,7 @@ export async function listWorkspaceUsers() {
     throw error
   }
   // step073: only people in the company I am acting in.
-  return filterToMembers((data ?? []).map(toApp), await getActiveOrgMemberIds())
+  return scopeToOrg((data ?? []).map(toApp), await getActiveOrgRoles())
 }
 
 // ── Update helpers — each patches a single concern ───────────────────────────
@@ -71,9 +71,18 @@ async function patchProfile(id, patch) {
   return toApp(data)
 }
 
-/** Change a user's role (e.g. 'Employee' → 'Manager'). */
-export function updateUserRole(id, role) {
-  return patchProfile(id, { role })
+/**
+ * Change a user's role IN THE ACTIVE COMPANY (e.g. 'Employee' → 'Manager').
+ * step086: writes memberships.role through the Admin-only RPC set_member_role
+ * (041); profiles.role is a legacy copy and is no longer written from the app.
+ */
+export async function updateUserRole(id, role) {
+  const { error } = await supabase.rpc('set_member_role', { p_user_id: id, p_role: role })
+  if (error) throw new Error(error.message)
+  const { data, error: e2 } = await supabase
+    .from('profiles').select('*').eq('id', id).single()
+  if (e2) throw e2
+  return { ...toApp(data), role }
 }
 
 /**
@@ -165,9 +174,11 @@ export async function createWorkspaceUser({
 
   // Step 3 — patch the auto-created profile with admin-assigned values
   try {
+    // step086: role is a MEMBERSHIP property now (set_member_role / invitations);
+    // this legacy path cannot grant it. The user stays Employee until an Admin
+    // sets the role on the Members page.
     const patch = {
       name:       name.trim(),
-      role,
       is_active:  true,
     }
     if (managerId)  patch.manager_id = managerId

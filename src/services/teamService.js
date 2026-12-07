@@ -13,8 +13,8 @@
 // sees a prompt to set up their profile.
 
 import { supabase } from '../lib/supabaseClient.js'
-import { getActiveOrgMemberIds } from './orgMembersService.js'
-import { filterToMembers } from '../lib/orgMembersFilter.js'
+import { getActiveOrgRoles } from './orgMembersService.js'
+import { scopeToOrg } from '../lib/orgMembersFilter.js'
 
 // ── Field mapper: Supabase profile row → app member shape ────────────────────
 function toApp(row) {
@@ -48,7 +48,7 @@ export async function getTeamMembers() {
 
   if (!error) {
     // step073: only people in the company I am acting in.
-    return filterToMembers((data ?? []).map(toApp), await getActiveOrgMemberIds())
+    return scopeToOrg((data ?? []).map(toApp), await getActiveOrgRoles())
   }
 
   // Column doesn't exist yet — table created before profiles_foundation.sql

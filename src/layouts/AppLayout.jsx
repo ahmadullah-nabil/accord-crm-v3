@@ -9,7 +9,7 @@ import { useNotificationsRealtime } from '../hooks/useNotifications.js'
 import { useAppliedAppearance } from '../hooks/useAppliedAppearance.js'
 import { useCommandMenu } from '../hooks/useCommandMenu.js'
 import { useMembershipStatus }  from '../hooks/useInvitations.js'
-import { useActiveOrg }         from '../hooks/useOrganizations.js'
+import { useActiveOrg, useActiveRoleSync } from '../hooks/useOrganizations.js'
 import { useWorkspaceStore }    from '../stores/workspaceStore.js'
 import { NoOrganization }       from '../components/auth/NoOrganization.jsx'
 import { PendingInviteBanner }  from '../components/auth/PendingInviteBanner.jsx'
@@ -41,6 +41,7 @@ export function AppLayout() {
   // effect's deps (useNotificationsRealtime) so the realtime channel re-subscribes.
   const epoch = useWorkspaceStore((s) => s.epoch)
   const { name: orgName, organizations } = useActiveOrg()
+  useActiveRoleSync()   // step086 — user.role = membership role in the active company
   useEffect(() => {
     const base = 'Accord CRM'
     document.title = organizations.length >= 2 && orgName ? `${orgName} · ${base}` : base

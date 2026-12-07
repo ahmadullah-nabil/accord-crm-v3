@@ -750,3 +750,36 @@ Not opened in a browser; 033 not run (syntax-parsed only); the lenient validator
 7. A membership role change for an Accord member (SQL or accept_invitation) still mirrors into `profiles.role` (the sync trigger is exempt).
 
 Local verification: the migration was applied twice on a scratch PGlite database with stubbed org functions; 14 scenarios behaved as listed above (self-escalation blocked, own-profile saves, Admin edits, other-org targets, fresh sign-up, insert with role Admin, definer-function path). It was not run on the real database.
+
+## 22. step 2 of AUDIT-2026-12 — roles come from the ACTIVE company's membership (migration 041 + frontend)
+
+**Decision.** `memberships.role` of the company the user is acting in is the only role anything authorises with. `profiles.role` is kept **only as a legacy display copy**: the existing trigger `sync_profile_role_from_membership` (022) still mirrors the *Accord* membership into it; no policy, function or app check reads it any more (069: "no policy reads profiles.role"). Drop the column and that trigger in a later step.
+
+**Run order (in the SQL Editor, paste the whole file each time)**
+1. `supabase/verification/041_role_audit.sql` — read-only. **Fix by hand every `LOWER IN <company>` and `NO ACTIVE MEMBERSHIP` row for anyone who must keep admin rights** (the file header has the one-line `UPDATE public.memberships …`). `HIGHER IN <company>` rows are people who *gain* power there (e.g. ACE-only admins) — confirm they are intended. Re-run until clean.
+2. `supabase/clean-install/041_roles_from_memberships.sql` (needs 022, 030 and 040). It changes no role and grants no role; it prints a NOTICE with the same people if you skipped step 1.
+3. `supabase/verification/069_migration_state.sql` — the seven `041` rows (and the four `040` rows) must be PASS. The last 041 row ("still has at least that role") FAILs while someone from step 1 is unresolved.
+4. Deploy the frontend. (Deploying it **before** 041 is harmless for reading but the Members page role change calls `set_member_role`, which exists only after 041.)
+
+**What changed**
+- *Database (041).* Policies that read `profiles.role` now read `current_org_role()`: leads / tasks / meetings / opportunities / activities (SELECT), company_settings (INSERT, UPDATE), profiles "Admins can update any profile" (Admin of the active company, only for someone in that company or with no membership yet). New `profile_manageable_by_org_admin(uuid)` (SECURITY DEFINER) — it also fixes a flaw in 040 (its inline "no membership anywhere" test ran under RLS and could not see other companies' memberships). The 040 guard is replaced: a browser session can no longer change `profiles.role` at all. New Admin-only RPC `set_member_role(user, role)`: Admin of the active company, target must be an active member, five valid roles, refuses to demote the last active Admin.
+- *Frontend.* `authStore.user.role` — which every permission helper, `ProtectedRoute`, Sidebar and Navbar already read — is now the active-company membership role: set at sign-in from `my_organizations()` (`authService.fetchProfile` → `buildUser`; unknown → `Employee`, fail closed; `user_metadata.role` is no longer trusted), kept in sync by `useActiveRoleSync()` (mounted in `AppLayout`; follows switches, role changes, accepted invitations) and set explicitly inside the company switch **before** the caches are cleared. Members page / team lists: each person's role is the membership role in the active company (`orgMembersService.getActiveOrgRoles` + `lib/orgMembersFilter.scopeToOrg`); changing a role calls `set_member_role` (`userManagementService.updateUserRole`). Invitations are unchanged (they already store the role on `org_invitations` → membership). The unused `createWorkspaceUser` no longer sets a role.
+
+**Known gaps (not part of this step)**
+- AGM can still change `memberships` directly through the "Org admins manage membership" policy and mint Admin (audit A-06); `set_member_role` is Admin-only but that policy is untouched.
+- Many policies still match people by **name** (`profiles.name`) — separate step.
+- `analyticsService` still reads `profiles.role` for a *display* badge on the top-performers list; it decides nothing.
+- Changing your **own** role on the Members page updates the sidebar after the next company-list refresh (≤ 60 s or window focus); the database applies it immediately.
+- 040 for anyone who ran it before 041: its guard is replaced by 041; nothing to undo.
+
+**Manual tests (after steps 1–4)**
+1. *Admin in both companies:* sign in; sidebar shows Modules / Members / Settings in Accord; switch to ACE → still there; Members lists only ACE people with their ACE roles; edit company settings in each.
+2. *Admin in Accord, Employee in ACE* (make one with: `UPDATE public.memberships SET role='Employee'` for ACE): in Accord → admin links visible, sees all leads, can edit company settings. Switch to ACE → admin links vanish immediately (no reload), `/modules` and `/users` URLs bounce to the dashboard, leads list shows only own/assigned rows, company-settings save is refused. Switch back → admin again.
+3. *ACE-only Admin* (profiles.role Employee): in ACE they see everything and can manage Members/Modules.
+4. *Employee:* no admin links; only own records; the console command `supabase.rpc('set_member_role',{p_user_id:'<self>',p_role:'Admin'})` → "Only an Admin of the active company can change roles."; `supabase.from('profiles').update({role:'Admin'})…` → "profiles.role is read-only".
+5. *Members page (Admin):* change a member's role → saved, badge updates, after reload still the new role; try demoting the only Admin → "must keep at least one active Admin"; try changing a person who is only in the other company → not listed.
+6. *Invitations:* invite someone as Manager in ACE, sign up with that address, switch to ACE → role Manager; accept an invitation for an existing account → role comes from the invitation, nothing to do with profiles.role.
+7. *Company switcher:* after each switch the role badge in the Navbar menu matches the company's role; a failed refresh falls back to the old behaviour (sign out/in).
+8. *Lock-out check:* with 041 applied, every Admin from `041_role_audit.sql` step 1 can still open Members and Settings.
+
+Verified locally (not on the real database): 041 (and 040) applied twice on a scratch PGlite database with stubbed org functions and old-style policies; 17 scenarios pass (dual-company Admin/Employee data visibility, ACE-only Admin, company-settings write, `set_member_role` rules incl. last-Admin, profile guard, own-name saves) and the new 069 checks pass. `npm run build` passes; ESLint `no-undef` / `jsx-no-undef` / `rules-of-hooks`: 0 errors.

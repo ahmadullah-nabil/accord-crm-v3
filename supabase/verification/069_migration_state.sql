@@ -1082,7 +1082,7 @@ checks(mig, what, ok, detail) AS (
                  WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'profiles_column_guard'
                    AND NOT p.prosecdef
                    AND EXISTS (SELECT 1 FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%')
-                   AND p.prosrc LIKE '%current_org_role()%'
+                   AND (p.prosrc LIKE '%current_org_role()%' OR p.prosrc LIKE '%profile_manageable_by_org_admin%')
                    AND p.prosrc LIKE '%''authenticated'', ''anon''%'
                    AND p.prosrc LIKE '%team_id%' AND p.prosrc LIKE '%manager_id%'
                    AND p.prosrc LIKE '%is_active%' AND p.prosrc LIKE '%email%' AND p.prosrc LIKE '%role%'),
@@ -1102,6 +1102,77 @@ checks(mig, what, ok, detail) AS (
            WHERE schemaname = 'public' AND tablename = 'profiles' AND cmd = 'UPDATE'
              AND policyname IN ('Users can update own profile', 'Admins can update any profile')) = 2,
          'missing = the Members page or own-profile saves would fail for a different reason than the guard'
+
+  -- ═══════════════ 041 · roles come from memberships (audit A-02) ═════════
+  UNION ALL
+  SELECT '041', 'no policy reads profiles.role (only current_org_role() / memberships)',
+         NOT EXISTS (SELECT 1 FROM pg_policies
+                     WHERE schemaname = 'public'
+                       AND (COALESCE(qual,'') || ' ' || COALESCE(with_check,'')) ~* 'profiles'
+                       AND (COALESCE(qual,'') || ' ' || COALESCE(with_check,'')) ~* '(^|[^a-z_])role[[:space:]]*(=|<>|in[[:space:](])'),
+         COALESCE((SELECT string_agg(tablename || ': ' || policyname, '; ')
+                   FROM pg_policies
+                   WHERE schemaname = 'public'
+                     AND (COALESCE(qual,'') || ' ' || COALESCE(with_check,'')) ~* 'profiles'
+                     AND (COALESCE(qual,'') || ' ' || COALESCE(with_check,'')) ~* '(^|[^a-z_])role[[:space:]]*(=|<>|in[[:space:](])'),
+                  'none')
+
+  UNION ALL
+  SELECT '041', 'leads/tasks/meetings/opportunities/activities SELECT and company_settings INSERT/UPDATE use current_org_role()',
+         (SELECT count(*) FROM pg_policies
+           WHERE schemaname = 'public'
+             AND ((tablename = 'leads'         AND policyname = 'Leads SELECT — role-scoped')
+               OR (tablename = 'tasks'         AND policyname = 'Tasks SELECT — role-scoped')
+               OR (tablename = 'meetings'      AND policyname = 'Meetings SELECT — role-scoped')
+               OR (tablename = 'opportunities' AND policyname = 'Opportunities SELECT — role-scoped')
+               OR (tablename = 'activities'    AND policyname = 'Activities SELECT — entity-scoped history')
+               OR (tablename = 'company_settings' AND policyname IN ('Admins can insert company settings','Admins can update company settings')))
+             AND (COALESCE(qual,'') || COALESCE(with_check,'')) LIKE '%current_org_role()%') = 7,
+         'fewer than 7 = 041 not run (or a policy was renamed/recreated from 009/010/013/015 afterwards)'
+
+  UNION ALL
+  SELECT '041', 'profile policy "Admins can update any profile" uses profile_manageable_by_org_admin()',
+         EXISTS (SELECT 1 FROM pg_policies
+                 WHERE schemaname = 'public' AND tablename = 'profiles'
+                   AND policyname = 'Admins can update any profile'
+                   AND qual LIKE '%profile_manageable_by_org_admin%'),
+         'absent = the old profiles.role based policy (014) is back'
+
+  UNION ALL
+  SELECT '041', 'set_member_role(uuid,text) and profile_manageable_by_org_admin(uuid) are SECURITY DEFINER, locked path, authenticated-only',
+         (SELECT count(*) FROM pg_proc p
+           WHERE p.pronamespace = 'public'::regnamespace
+             AND p.proname IN ('set_member_role','profile_manageable_by_org_admin')
+             AND p.prosecdef
+             AND EXISTS (SELECT 1 FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%')
+             AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+             AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')) = 2,
+         'anon-executable or unlocked search_path = injectable / callable without login'
+
+  UNION ALL
+  SELECT '041', 'set_member_role enforces Admin-only and keep-one-Admin (function body)',
+         EXISTS (SELECT 1 FROM pg_proc p
+                 WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'set_member_role'
+                   AND p.prosrc LIKE '%current_org_role()%' AND p.prosrc LIKE '%at least one active Admin%'),
+         'body without these checks = any member could change roles'
+
+  UNION ALL
+  SELECT '041', 'guard refuses client changes to profiles.role',
+         EXISTS (SELECT 1 FROM pg_proc p
+                 WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'profiles_column_guard'
+                   AND p.prosrc LIKE '%profiles.role is read-only%'),
+         'absent = 040 version still installed (run 041)'
+
+  UNION ALL
+  SELECT '041', 'every active Admin/AGM-by-profiles.role still has at least that role in some active membership',
+         NOT EXISTS (
+           WITH rk(role, r) AS (VALUES ('Admin',4),('AGM',3),('Manager',2),('Employee',1),('Executive',1))
+           SELECT 1 FROM public.profiles p
+             JOIN rk pr ON pr.role = p.role AND pr.r >= 3
+            WHERE p.is_active
+              AND NOT EXISTS (SELECT 1 FROM public.memberships m JOIN rk mr ON mr.role = m.role
+                               WHERE m.user_id = p.id AND m.is_active AND mr.r >= pr.r)),
+         'a FAIL lists people who lose rank — see supabase/verification/041_role_audit.sql (informational: it may be intended)'
 
   -- ═══════════════════════ ALL · not tied to one migration ════════════════
   UNION ALL   -- RLS enabled on EVERY public table
