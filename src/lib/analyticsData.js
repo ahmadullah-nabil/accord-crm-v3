@@ -11,7 +11,7 @@
 import {
   getKpiSummary,
   getRevenueTimeSeries,
-  getLeadFunnel,
+  getLeadPriorities,
   getLeadsBySource,
   getLeadStats,
   getTaskStats,
@@ -30,8 +30,8 @@ export async function fetchRevenueTimeSeries(range) {
   return getRevenueTimeSeries(range)
 }
 
-export async function fetchLeadFunnel(range) {
-  return getLeadFunnel(range)
+export async function fetchLeadPriorities(range) {
+  return getLeadPriorities(range)
 }
 
 export async function fetchLeadsBySource(range) {
@@ -67,12 +67,12 @@ export const DATE_RANGES = [
   { value: '1y',  label: 'This year'    },
 ]
 
+import { shortMoney } from './money.js'
+
 // ── Format helpers ────────────────────────────────────────────────────────────
 
 export function fmtCurrency(v) {
-  if (v >= 1_000_000) return `৳${(v / 1_000_000).toFixed(2)}M`
-  if (v >= 1_000)     return `৳${(v / 1_000).toFixed(0)}K`
-  return `৳${v}`
+  return shortMoney(v)   // step090: the one shared short-money formatter (lib/money.js)
 }
 
 export function fmtNum(v) {

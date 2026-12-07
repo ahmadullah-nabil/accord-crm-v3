@@ -973,3 +973,100 @@ Real Supabase and PostgREST (the `author:profiles!created_by(name, avatar_url)` 
 14. Switch company: comments, counts and categories change; nothing from the other company shows, even for the same company name.
 15. Delete a prospect as Admin (asks first): back on the list; its comments are gone. A non-admin sees no Delete.
 16. Compact / Default / Large display sizes, sidebar expanded and collapsed (the rail collapses with the chevron; below the `lg` width it is hidden and the back arrow is used).
+
+
+## 27. step090 — bugs and wrong numbers (Members, Analytics, Last activity, initials)
+
+### Run order (Supabase SQL editor)
+Step 090 and step 092 share ONE migration: `supabase/clean-install/045_prospect_attention.sql` (run after 042, 043, 044; then `069_migration_state.sql`, the two new `045` rows must PASS). Details are in section 29. **Never re-run 043 or 044 after 045** — each puts an older `prospects_with_status()` back; 045 can simply be run again to fix it (the 069 row says so).
+
+### A1 Members shows "0 / No users found"
+- **Cause, in 3 lines:** the RLS is fine (members of a company can read `profiles` and the `memberships` roster; nothing needs changing). The list was built from `useWorkspaceUsers`, which used `placeholderData: []` — so while loading (and after a company switch) the page printed "Members · 0 / No users found" as if it had finished; and `scopeToOrg` dropped every person when the company roster came back empty.
+- **Fix (frontend only):** no placeholder (a real skeleton shows while loading); the signed-in person is always in the list (`scopeToOrg(rows, roles, selfId)`, `getSelfId()` from the local session); "Nothing matches these filters" vs "No members yet." One word everywhere: "Members" (nav, title, "Add member", "Edit member", error text; the URL stays `/users`).
+- **Could not reproduce against your database.** If it still shows 0 after this, send the browser console / Network response of `memberships?org_id=eq.…` — that would point at data (e.g. no active membership row), not code.
+
+### A2 Analytics
+- Stage is disabled, so every stage-based number is gone: the Lead Pipeline Funnel (replaced by a plain **Leads by priority** list), "Conversion", "Active leads" (now just "Leads" — a count of leads created in the range), and the Won/Lost bars in the Leads tab ("New leads" only).
+- **Pipeline value** now comes from the derived lead value (`lib/leadValue.js`: OTC + 12 × MMC, or OTC + AMC; legacy leads keep their stored value only when they have no pricing), via `lib/analyticsMath.js`. Next to it: **Leads · OTC** and **Leads · recurring/yr** (12 × MMC + AMC) so a mix is never hidden in one number. One currency (BDT) — leads carry no currency field.
+- **"Lead Status" does not exist in this app** (Active / Paused / Onboarded / Unlikely / Cancelled are not lead fields; Active/Paused/Closed/Lost are *client* statuses). I did not invent one. If you want a real lead status, that needs a new column and a form field — a separate step.
+- Kept (computed correctly from the Opportunities module): Total revenue, Deals won, Avg deal size, revenue chart, task completion, meetings held.
+
+### A3 Prospect "Last activity"
+The table fell back to the created/import time ("25m ago"). It now shows only a real comment or linked follow-up time, otherwise "—". The `activity` sort keeps never-touched rows after touched ones in both directions (045 tested).
+
+### A4 Initials
+One helper `lib/initials.js`: letters and digits only, first two words ("Prime Bank (FMS)" → PB, "ACE" → AC, "(FMS) Ltd" → FL). Used by `Avatar` (leads, clients, prospects, rails) and `OrgMark` (sidebar fallback mark). The old Avatar rule (first + LAST word) is gone.
+
+### Manual tests
+1. /users as Admin: skeleton first, then your company's members; you are in the list; "Add member" button; empty search shows "Nothing matches these filters".
+2. Analytics → Overview: no funnel, no "Conversion"; "Lead pipeline value" is non-zero when leads have OTC/MMC; OTC and recurring/yr tiles add up sensibly; "Leads by priority" lists counts.
+3. Analytics → Leads: one "New leads" bar series, no Won/Lost.
+4. Prospects: an imported, never-commented row shows "—" in Last activity; after a comment it shows "just now".
+5. A lead named "Prime Bank (FMS)" shows "PB"; "ACE Advisory" shows "AA".
+
+## 28. step091 — consistency pass (header, empty states, forms, dates, actions, shell)
+
+### Run order
+No SQL in this step.
+
+### What changed
+- **B1 header:** `lib/pageTitle.js` — the top bar always shows the section name ("Leads" on `/leads/abc`; Prospects, Clients, Modules, Members too).
+- **B2 empty state:** one decision (`lib/emptyState.js`) rendered by `ui/ListEmpty.jsx` for Leads, Clients, Contacts, Meetings, Tasks, Opportunities (and Prospects, Modules, Members). Filters active → "Nothing matches these filters" + **Clear filters**. Truly empty → "No leads yet." + the main action (+ **Import** for managers where an import exists; it opens the page's own import dialog).
+- **B3 form rule** (lead, client, prospect, task, contact, Add activity): required fields carry one red `*` (+ "required" for screen readers); the primary button is disabled until the required fields are valid and says why (tooltip and a short line left of the button); inline errors appear only after the field is touched. Client name is now required. Meeting and Opportunity forms were not in the list and are unchanged.
+- **B4 toggles:** `SegmentedField` (Yes/No, Per employee/Fixed): the selected option is a raised white chip, focus ring, arrow keys move and select, "radio group" for screen readers; clicking the selected option again clears it. "Signing ceremony" → **Signing ceremony done** (form and client page).
+- **B5 placeholders:** generic ("Company name", "Full name", "e.g. Head of HR", "name@example.com"); the Prospects search says "Search prospects". The placeholder colour is the existing `gray-400` token (the step070 contrast fix) — I did not make it lighter because that would fail contrast.
+- **B6 truncation:** `Pair` value cells wrap instead of cutting (lead page Phone/Company, client page Group); rails let the company name use two lines; list cells keep one line with a tooltip (a long Source no longer makes a row taller). Phone numbers are click-to-copy with a small "Copied", and a separate small Call icon keeps `tel:`.
+- **B7:** lead page: Delete and "Convert to opportunity" are in a "…" menu with words (confirmation kept); client page: Delete is there too. Every icon-only button found by a scan (28) got `aria-label`, plus the collapsed sidebar items, Search and Account menu.
+- **B8:** "Add activity" appears once (page header); the history empty state no longer repeats the button (lead page too, same component).
+- **B9 dates:** `ui/DateField` shows and parses the app format ("7 Dec 2026"; also 7/12/2026, Dec 7 2026, 2026-12-07 — always day-first), calendar button opens the browser picker; used in Add activity, follow-up, task, meeting, opportunity, client and timeline forms. Values stay ISO. The dialog height ceiling is now the viewport minus the gutter (was 85vh) and the footer is always visible; Add activity is a little tighter.
+- **B10 money:** `lib/money.js` — ৳750, ৳1.5K, ৳300K, ৳2.35M (never rounds 1,500 to "2K"); MMC always "/mo", AMC always "/yr" as a small suffix. The Analytics formatter uses it too.
+- **B11 Modules:** Description column hidden when no module has a description; empty state via the shared decision. Tabs/buttons already used the shared Segmented/ViewHeader/btn styles, so nothing else changed there.
+- **B12:** "Skip to content" link (visible on focus) → `#main-content`.
+- **B13:** the sidebar nav no longer hides its scrollbar (the app's thin quiet scrollbar shows), so Modules and Settings are reachable when collapsed. Logo mark untouched.
+- **B14:** while the membership check runs, the shell (sidebar + header) is drawn with a content skeleton. Before sign-in is confirmed `ProtectedRoute` still shows its spinner (the shell needs to know who you are).
+
+### Manual tests
+1. Open `/leads/<id>`, `/prospects/<id>`, `/clients/<id>`, `/modules`: the header says Leads / Prospects / Clients / Modules.
+2. Search "zzzz" on each list: "Nothing matches these filters" + Clear filters works. An empty module (or a new company): "No … yet." + the action (+ Import as manager).
+3. New lead: the button is disabled with "Name is required · Company is required"; type a name, leave the field: no error; clear it and leave: the error shows. Same for contact (per step), task, prospect, client (name now required).
+4. New client: click Yes/No — the choice is clearly highlighted; Tab to it, use Left/Right; click again to clear.
+5. Add activity: the date reads "7 Dec 2026"; type "8/12/2026" → "8 Dec 2026"; type "abc" → red hint; at a ~630 px tall window the footer buttons stay visible and Attach files is reachable.
+6. Lead page: Phone click copies and shows "Copied"; a long Company wraps; "…" menu has "Convert to opportunity" and "Delete lead".
+7. Leads table: 1,500 → ৳1.5K; MMC shows "/mo", AMC "/yr"; a long "Other: …" source stays on one line with a tooltip.
+8. Tab key from page top: "Skip to content" appears. Collapse the sidebar on a short window: scroll reaches Modules/Settings. Hover collapsed icons: tooltips.
+9. Reload on any page: shell with skeleton, then the page.
+
+## 29. step092 — Prospects list: needs attention, contact line, page size, next untouched (migration 045)
+
+### Run order (Supabase SQL editor)
+1. `042`, `043`, `044` — only if not already run.
+2. **`supabase/clean-install/045_prospect_attention.sql`** (new; transactional, safe to re-run).
+3. `supabase/verification/069_migration_state.sql` — the two `045` rows must PASS.
+4. Deploy the frontend after 045. Before 045 the list still works (no follow-up awareness, "Needs attention" falls back to company order).
+**Never re-run 043 or 044 after 045.** Nothing in 042 / 043 / 044 was edited.
+
+### What 045 does
+- `prospect_task_stats(uuid[])` — a narrow `SECURITY DEFINER` helper: for prospects of the caller's ACTIVE company only, returns (prospect id, number of linked follow-up tasks, latest created time). **Why:** the tasks SELECT policy is role-scoped, so a plain join would give different people different "untouched" lists. **Security impact:** a member can learn *that* a follow-up exists on a prospect (and when it was created) even when they cannot open the task; no title, assignee or status is returned, other companies are never touched, `anon` has no access, `search_path` is fixed. No policy was changed or weakened.
+- `prospects_with_status()` replaced (same parameters/filters/status/sorts) with extra columns `follow_up_count`, `last_activity_at` (latest comment or follow-up task; NULL = never touched), `touched`, and sort key **`attention`**: untouched first (oldest added first), then touched by last activity, oldest first. `activity` now uses `last_activity_at` and keeps never-touched rows last in both directions.
+
+### Frontend
+- **C1:** default sort is "Needs attention"; the menu is Needs attention · Last activity · Company A–Z · Newest. A remembered sort per company still wins; a first visit shows the new default.
+- **C2:** under the company name, muted and only when present: contact name · phone on one line. No owner column.
+- **C3:** Rows per page 25 / 50 / 100 (remembered per **user**, not per company) and a sticky "Showing 1–50 of N" footer with the pager. Back from a prospect keeps filters, search, sort, page and scroll with the chosen size.
+- **C4:** **Next untouched** on the prospect page: the next prospect with no comments and no follow-up in the current list order (same category, status, search, sort), looking past the loaded page (up to 2,000 rows); if none follows it wraps to the first untouched one before; "No other untouched prospects in this list." when there is none.
+
+### Tested
+- 045 on a scratch Postgres (PGlite), 042 + 043 + 044 once and **045 twice**: two companies; an employee who cannot read the task row still gets `touched` for a task-only prospect (policy intact); attention order (untouched oldest-first, then by last activity); activity sort both ways with untouched last; NULL last activity for untouched; company isolation (another company's tasks/ids never leak); old sorts, paging, search and `p_ids` unchanged; the two 069 rows PASS and the first FAILs when 044 is re-run afterwards.
+- Node: initials, Last activity rule, EmptyState decision, money formatter, next-untouched selection, attention order logic, page-size parsing, date parsing/format, form rules, section titles, members scoping, analytics maths. Server-render smoke of the table, footer, DateField, SegmentedField, FormField, OverflowMenu, CopyText, ListEmpty, lead list, Avatar.
+- `npm run build` passes; undefined-identifier lint clean.
+
+### Not tested
+Real Supabase/PostgREST; any browser behaviour (focus order, arrow keys, picker, clipboard, sticky footer feel, scroll restore, display sizes, 630 px height); speed with thousands of prospects; whether the Members page really shows people on your data (see section 27).
+
+### Manual tests
+1. Run 045 then 069. Open Prospects with no remembered sort: "Needs attention"; untouched rows first, oldest added first.
+2. Add a comment to the top row → it moves below the untouched ones. Set a follow-up on another → it counts as touched too (also for a different user).
+3. Last activity is "—" for untouched rows; sorting by Last activity keeps them last.
+4. Contact row line shows only the parts that exist.
+5. Rows per page 25 → footer shows 1–25; open a prospect, press back: same page size, page, scroll.
+6. On a prospect: Next untouched goes to the next one; on the last untouched it wraps or says there is none.

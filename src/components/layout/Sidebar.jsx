@@ -140,6 +140,7 @@ export function Sidebar() {
         <button
           onClick={openCommandMenu}
           title={sidebarCollapsed ? 'Search  (Ctrl K)' : undefined}
+          aria-label="Search"
           className={`
             w-full flex items-center gap-2 rounded-lg
             text-sm text-gray-500 hover:text-gray-900
@@ -161,7 +162,7 @@ export function Sidebar() {
       </div>
 
       {/* ── Navigation ───────────────────────────────────────────────────── */}
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 scrollbar-hide">
+      <nav aria-label="Main" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2 pb-2">
         <SectionLabel collapsed={sidebarCollapsed}>Workspace</SectionLabel>
 
         <div className="space-y-px">
@@ -190,7 +191,7 @@ export function Sidebar() {
             <button
               onClick={handleLogout}
               className="p-1.5 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-500/10 transition-colors duration-120"
-              title="Sign out"
+              title="Sign out" aria-label="Sign out"
             >
               <LogOut size={15} />
             </button>
@@ -209,7 +210,7 @@ export function Sidebar() {
             <button
               onClick={handleLogout}
               className="p-1.5 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-500/10 transition-colors duration-120"
-              title="Sign out"
+              title="Sign out" aria-label="Sign out"
             >
               <LogOut size={15} />
             </button>
@@ -236,6 +237,7 @@ function SidebarNavItem({ to, icon: Icon, label, collapsed }) {
     <NavLink
       to={to}
       title={collapsed ? label : undefined}
+      aria-label={collapsed ? label : undefined}
       className={({ isActive }) =>
         `flex items-center gap-3 min-h-10 rounded-lg text-sm
          transition-colors duration-120 whitespace-nowrap

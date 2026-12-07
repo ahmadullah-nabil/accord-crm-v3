@@ -18,6 +18,7 @@ import { useDeleteClient } from '../../hooks/useClients.js'
 import { useBatchClientPermissions } from '../../hooks/usePermissions.js'
 import { Avatar }    from '../ui/Avatar.jsx'
 import { DataTable } from '../ui/DataTable.jsx'
+import { ListEmpty } from '../ui/ListEmpty.jsx'
 import { monthlyAmount, pricingLabel, fmtMoney, amountOrZero } from '../../lib/clientPricing.js'
 import { statusColor, paymentStatusColor, fmtDate } from '../../lib/clientsData.js'
 
@@ -138,11 +139,7 @@ export function ClientsTable({ clients = [], isLoading = false }) {
         { label: 'Headcount', value: headcountTotal.toLocaleString('en-US') },
         { label: 'Monthly',   value: monthlyText },
       ]}
-      empty={{
-        icon: BadgeCheck,
-        title: 'No clients found',
-        description: 'Add a client, import a CSV, or adjust your search and filters.',
-      }}
+      empty={{ node: <ListEmpty module="clients" /> }}
     />
   )
 }

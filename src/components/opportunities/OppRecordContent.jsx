@@ -196,7 +196,7 @@ export function OppActions({ opp, perms = {}, onEmail, onEdit, onDelete }) {
       <button
         onClick={onEmail}
         disabled={!opp.email}
-        title={opp.email ? `Email ${opp.company || opp.title}` : 'This deal has no email address'}
+        title={opp.email ? `Email ${opp.company || opp.title}` : 'This deal has no email address'} aria-label={opp.email ? `Email ${opp.company || opp.title}` : 'This deal has no email address'}
         className="p-1.5 rounded-md text-gray-400 hover:text-teal-600 hover:bg-teal-50
                    transition-colors duration-120 disabled:opacity-30
                    disabled:hover:bg-transparent disabled:hover:text-gray-400"
@@ -206,7 +206,7 @@ export function OppActions({ opp, perms = {}, onEmail, onEdit, onDelete }) {
       {perms.canEdit && (
         <button
           onClick={onEdit}
-          title="Edit deal"
+          title="Edit deal" aria-label="Edit deal"
           className="p-1.5 rounded-md text-gray-400 hover:text-teal-600 hover:bg-teal-50
                      transition-colors duration-120"
         >
@@ -216,7 +216,7 @@ export function OppActions({ opp, perms = {}, onEmail, onEdit, onDelete }) {
       {perms.canDelete && (
         <button
           onClick={onDelete}
-          title="Delete deal"
+          title="Delete deal" aria-label="Delete deal"
           className="p-1.5 rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50
                      transition-colors duration-120"
         >

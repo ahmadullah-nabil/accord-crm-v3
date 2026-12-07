@@ -36,6 +36,7 @@ import { STATUS_CONFIG, TYPE_CONFIG, daysFromToday } from '../../lib/meetingsDat
 import { formatLocalDate }                     from '../../lib/dates.js'
 import { Avatar }                              from '../ui/Avatar.jsx'
 import { DataTable }                           from '../ui/DataTable.jsx'
+import { ListEmpty } from '../ui/ListEmpty.jsx'
 
 export function MeetingsTable({ meetings, isLoading }) {
   const {
@@ -179,11 +180,7 @@ export function MeetingsTable({ meetings, isLoading }) {
         { label: 'Scheduled', value: scheduled },
         { label: 'Cancelled', value: cancelled },
       ]}
-      empty={{
-        icon: Calendar,
-        title: 'No meetings found',
-        description: 'Try adjusting your search or filter criteria, or schedule a new meeting.',
-      }}
+      empty={{ node: <ListEmpty module="meetings" /> }}
     />
   )
 }

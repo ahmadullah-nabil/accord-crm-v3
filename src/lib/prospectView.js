@@ -4,7 +4,7 @@
 // the part that can go wrong on stale or hand-edited data — is covered by a test.
 // Search text and page are NOT remembered across visits (only while the app runs).
 
-import { SORT_OPTIONS, PROSPECT_STATUSES } from './prospectsData.js'
+import { SORT_OPTIONS, PROSPECT_STATUSES, PAGE_SIZES, PAGE_SIZE } from './prospectsData.js'
 
 export const viewKey = (orgId) => `accord.prospects.view.${orgId}`
 
@@ -31,4 +31,17 @@ export function loadView(storage, orgId, categoryIds) {
 }
 export function saveView(storage, orgId, state) {
   try { storage.setItem(viewKey(orgId), serializeView(state)) } catch { /* private mode */ }
+}
+
+// step092: rows per page, remembered per USER (not per company) in localStorage.
+export const pageSizeKey = (userId) => `accord.prospects.pageSize.${userId ?? 'anon'}`
+export function parsePageSize(raw) {
+  const n = Number(raw)
+  return PAGE_SIZES.includes(n) ? n : PAGE_SIZE
+}
+export function loadPageSize(storage, userId) {
+  try { return parsePageSize(storage.getItem(pageSizeKey(userId))) } catch { return PAGE_SIZE }
+}
+export function savePageSize(storage, userId, n) {
+  try { storage.setItem(pageSizeKey(userId), String(n)) } catch { /* private mode */ }
 }

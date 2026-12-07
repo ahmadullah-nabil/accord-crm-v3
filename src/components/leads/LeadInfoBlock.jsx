@@ -14,6 +14,7 @@
 
 import React, { useState } from 'react'
 import { DetailsCard } from '../records/DetailsCard.jsx'
+import { CopyText } from '../ui/CopyText.jsx'
 import { useOrgModules } from '../../hooks/useOrgModules.js'
 import { sourceText } from '../../lib/leadValue.js'
 import { hasValue, hasAmount } from '../../lib/hasValue.js'
@@ -26,7 +27,7 @@ export function Pair({ label, children }) {
   return (
     <div className="flex items-baseline gap-3 min-w-0 py-0.5">
       <span className="text-sm text-gray-500 flex-shrink-0 w-28">{label}</span>
-      <span className="text-sm font-medium text-gray-900 min-w-0 truncate">{children}</span>
+      <span className="text-sm font-medium text-gray-900 min-w-0 flex-1 break-words">{children}</span>
     </div>
   )
 }
@@ -64,7 +65,7 @@ export function LeadInfoBlock({ lead }) {
     hasValue(lead.name) && <Pair key="n" label="Person">{lead.name}</Pair>,
     hasValue(lead.designation) && <Pair key="d" label="Designation">{lead.designation}</Pair>,
     hasValue(lead.phone) && (
-      <Pair key="p" label="Phone"><a href={`tel:${lead.phone}`} className="text-teal-700 hover:underline tnum">{lead.phone}</a></Pair>
+      <Pair key="p" label="Phone"><CopyText text={lead.phone} tel className="text-teal-700 tnum" /></Pair>
     ),
     hasValue(lead.email) && (
       <Pair key="e" label="Email"><a href={`mailto:${lead.email}`} className="text-teal-700 hover:underline">{lead.email}</a></Pair>

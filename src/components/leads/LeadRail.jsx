@@ -17,13 +17,13 @@ function Item(l) {
   return (
     <>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-sm font-medium text-gray-900 truncate">{l.company || l.name || 'Unnamed lead'}</span>
+        <span className="text-sm font-medium text-gray-900 line-clamp-2 break-words min-w-0" title={l.company || l.name || undefined}>{l.company || l.name || 'Unnamed lead'}</span>
         {l.lastActivity && (
           <span className="text-xs text-gray-400 tnum flex-shrink-0">{formatShortDate(l.lastActivity)}</span>
         )}
       </div>
-      {l.company && l.name && <p className="text-sm text-gray-500 truncate">{l.name}</p>}
-      {contact && <p className="text-xs text-gray-400 truncate">{contact}</p>}
+      {l.company && l.name && <p className="text-sm text-gray-500 truncate" title={l.name}>{l.name}</p>}
+      {contact && <p className="text-xs text-gray-400 truncate" title={contact}>{contact}</p>}
     </>
   )
 }

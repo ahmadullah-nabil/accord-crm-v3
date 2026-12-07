@@ -161,7 +161,7 @@ export function AttachmentPanel({ relatedType, relatedId, compact = false }) {
                   <button
                     onClick={() => setConfirmId('')}
                     className="text-xs px-1.5 py-1 rounded-lg text-gray-500 hover:bg-gray-100"
-                  >
+                   aria-label="Cancel" title="Cancel">
                     <X size={12} />
                   </button>
                 </div>
@@ -170,7 +170,7 @@ export function AttachmentPanel({ relatedType, relatedId, compact = false }) {
                   onClick={() => setConfirmId(f.id)}
                   className="p-1.5 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50
                              transition-colors flex-shrink-0"
-                  title="Delete file"
+                  title="Delete file" aria-label="Delete file"
                 >
                   <Trash2 size={13} />
                 </button>

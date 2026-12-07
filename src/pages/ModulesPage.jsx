@@ -179,10 +179,11 @@ export function ModulesPage() {
   const columns = [
     { key: 'name', label: 'Name', width: '220px',
       render: (m) => <span className="font-medium text-gray-900 truncate">{m.name}</span> },
-    { key: 'description', label: 'Description', width: '320px',
+    // step091 (B11): no Description column when no module has a description.
+    ...(allModules.some((m) => m.description) ? [{ key: 'description', label: 'Description', width: '320px',
       render: (m) => m.description
         ? <span className="text-gray-700 truncate" title={m.description}>{m.description}</span>
-        : <span className="text-gray-300">—</span> },
+        : <span className="text-gray-300">—</span> }] : []),
     { key: 'status', label: 'Status', width: '110px',
       render: (m) => m.status === 'archived'
         ? <span className="badge bg-gray-100 text-gray-600">Archived</span>
@@ -265,8 +266,11 @@ export function ModulesPage() {
           onAddNew={() => setForm({})}
           empty={{
             icon: Boxes,
-            title: query ? 'No modules match your search' : view === 'Archived' ? 'No archived modules' : 'No modules yet',
-            description: query ? 'Try a different name.' : 'Add a module to offer it in the Leads and Clients pickers.',
+            // step091: same decision as every list (lib/emptyState.js).
+            title: query ? 'Nothing matches these filters' : view === 'Archived' ? 'No archived modules' : 'No modules yet.',
+            action: query
+              ? <button type="button" className="btn-secondary" onClick={() => setQuery('')}>Clear filters</button>
+              : view === 'Archived' ? null : <button type="button" className="btn-primary" onClick={() => setForm({})} disabled={isFallback}><Plus size={14} /> Add module</button>,
           }}
         />
       </div>

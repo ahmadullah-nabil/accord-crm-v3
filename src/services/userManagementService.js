@@ -16,7 +16,7 @@
 //   manager_id → managerId, is_active → isActive, updated_at → updatedAt
 
 import { supabase } from '../lib/supabaseClient.js'
-import { getActiveOrgRoles } from './orgMembersService.js'
+import { getActiveOrgRoles, getSelfId } from './orgMembersService.js'
 import { scopeToOrg } from '../lib/orgMembersFilter.js'
 
 function toApp(row) {
@@ -51,7 +51,7 @@ export async function listWorkspaceUsers() {
     throw error
   }
   // step073: only people in the company I am acting in.
-  return scopeToOrg((data ?? []).map(toApp), await getActiveOrgRoles())
+  return scopeToOrg((data ?? []).map(toApp), await getActiveOrgRoles(), await getSelfId())
 }
 
 // ── Update helpers — each patches a single concern ───────────────────────────

@@ -37,19 +37,9 @@ import { Badge }          from '../ui/Badge.jsx'
 import { useUnreadCount } from '../../hooks/useNotifications.js'
 import { useActiveOrg } from '../../hooks/useOrganizations.js'
 import { accentFor } from '../../lib/orgBranding.js'
+import { sectionTitle } from '../../lib/pageTitle.js'
 
-const PAGE_TITLES = {
-  '/dashboard':     'Dashboard',
-  '/leads':         'Leads',
-  '/contacts':      'Contacts',
-  '/meetings':      'Meetings',
-  '/tasks':         'Tasks',
-  '/opportunities': 'Opportunities',
-  '/analytics':     'Analytics',
-  '/notifications': 'Notifications',
-  '/settings':      'Settings',
-  '/users':         'Members',
-}
+// step091: titles come from lib/pageTitle.js (section name, also on detail pages).
 
 export function Navbar() {
   const { user, logout } = useAuthStore()
@@ -66,7 +56,7 @@ export function Navbar() {
   const location   = useLocation()
   const profileRef = useRef(null)
 
-  const title = PAGE_TITLES[location.pathname] || 'Accord CRM'
+  const title = sectionTitle(location.pathname)
   const { data: unread = 0 } = useUnreadCount()
   // step073: with 2+ companies, always say which one you are in.
   const { name: orgName, slug: orgSlug, organizations } = useActiveOrg()
@@ -140,6 +130,7 @@ export function Navbar() {
         <div className="relative" ref={profileRef}>
           <button
             onClick={toggleProfileMenu}
+            aria-label="Account menu" title="Account menu" aria-haspopup="menu" aria-expanded={profileMenuOpen}
             className="flex items-center gap-1.5 px-1.5 py-1 rounded-md hover:bg-gray-100 transition-colors duration-120"
           >
             <Avatar name={user?.name || 'User'} size="sm" />

@@ -17,12 +17,13 @@
 import React, { useRef, useState, useEffect } from 'react'
 import { Paperclip, X } from 'lucide-react'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
-import { FormError } from '../ui/FormKit.jsx'
+import { FormError, BlockedHint } from '../ui/FormKit.jsx'
 import { useFocusTrap } from '../../hooks/useFocusTrap.js'
 import { todayLocal } from '../../lib/dates.js'
 import {
   ACTIVITY_KINDS, FOLLOWUP_KINDS, QUICK_DATES, quickDate, canSaveActivity, defaultFollowUpType,
 } from '../../lib/leadActivity.js'
+import { DateField } from '../ui/DateField.jsx'
 
 const PLACEHOLDER = {
   Note:    'Write a note…',
@@ -48,7 +49,6 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
   const [pending, setPending]         = useState(false)
   const [error, setError]             = useState('')
   const descRef = useRef(null)
-  const dateRef = useRef(null)
   const fileRef = useRef(null)
 
   useFocusTrap(true)
@@ -109,7 +109,9 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
       footer={
         <>
           <button type="button" onClick={requestClose} className="btn-secondary min-h-10 mr-auto" disabled={pending}>Cancel</button>
-          <button type="submit" form="add-activity-form" className="btn-primary min-h-10 px-5" disabled={!canSave}>
+          <BlockedHint reason={!canSave && !pending ? 'Write a note, set a follow-up date, or attach a file' : ''} />
+          <button type="submit" form="add-activity-form" className="btn-primary min-h-10 px-5" disabled={!canSave}
+                  title={!canSave && !pending ? 'Write a note, set a follow-up date, or attach a file' : undefined}>
             {pending ? 'Saving…' : 'Save'}
           </button>
         </>
@@ -118,7 +120,7 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
       <form id="add-activity-form" noValidate onSubmit={submit} onKeyDown={onKeyDown}
             className="flex-1 min-h-0 flex flex-col">
         <ModalBody>
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div>
               <p className="label-base" id="aa-type">Type</p>
               <div role="group" aria-labelledby="aa-type" className="flex flex-wrap gap-2">
@@ -135,13 +137,13 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
 
             <div>
               <label className="label-base" htmlFor="aa-date">Date</label>
-              <input id="aa-date" type="date" className={`${field} w-auto`} value={date}
+              <DateField id="aa-date" className={`${field} w-auto`} value={date}
                      max={today} onChange={(e) => setDate(e.target.value || today)} />
             </div>
 
             <div>
               <label className="label-base" htmlFor="aa-desc">Description</label>
-              <textarea id="aa-desc" ref={descRef} rows={4} className={`${field} resize-none`}
+              <textarea id="aa-desc" ref={descRef} rows={3} className={`${field} resize-none`}
                         placeholder={PLACEHOLDER[kind]} value={description}
                         onChange={(e) => setDescription(e.target.value)} />
             </div>
@@ -162,7 +164,7 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
                     return (
                       <button key={q.key} type="button" aria-pressed={on}
                         onClick={() => {
-                          if (q.days === null) { dateRef.current?.focus(); dateRef.current?.showPicker?.() }
+                          if (q.days === null) document.getElementById('aa-fu-date')?.focus()
                           else setFollowUpDate(on ? '' : v)
                         }}
                         className={`min-h-10 px-3 rounded-lg border text-sm transition-colors duration-120
@@ -172,7 +174,7 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
                       </button>
                     )
                   })}
-                  <input ref={dateRef} type="date" aria-label="Follow-up date" className={`${field} w-auto`}
+                  <DateField id="aa-fu-date" aria-label="Follow-up date" className={`${field} w-auto`}
                          min={today} value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} />
                 </div>
                 {followUpDate && (

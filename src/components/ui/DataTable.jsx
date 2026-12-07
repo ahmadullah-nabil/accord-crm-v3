@@ -104,11 +104,15 @@ export function DataTable({
   if (rows.length === 0) {
     return (
       <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-        <EmptyState
-          icon={empty.icon}
-          title={empty.title || 'Nothing here yet'}
-          description={empty.description || ''}
-        />
+        {/* step091: a page may hand over its whole empty state (ListEmpty). */}
+        {empty.node ?? (
+          <EmptyState
+            icon={empty.icon}
+            title={empty.title || 'Nothing here yet'}
+            description={empty.description || ''}
+            action={empty.action}
+          />
+        )}
       </div>
     )
   }

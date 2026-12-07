@@ -46,6 +46,7 @@ import { STATUS_CONFIG, PRIORITY_CONFIG, daysUntilDue } from '../../lib/tasksDat
 import { formatLocalDate, isTaskOverdue }           from '../../lib/dates.js'
 import { Avatar }                                   from '../ui/Avatar.jsx'
 import { DataTable }                                from '../ui/DataTable.jsx'
+import { ListEmpty } from '../ui/ListEmpty.jsx'
 
 // step045 added 'Opportunity' to the vocabulary. The old cell coloured Lead
 // blue and EVERYTHING ELSE purple, so Contact, Meeting and Opportunity were
@@ -207,11 +208,7 @@ export function TasksTable({ tasks, isLoading }) {
         { label: 'Overdue',   value: overdue },
         { label: 'Completed', value: completed },
       ]}
-      empty={{
-        icon: CheckSquare,
-        title: 'No tasks found',
-        description: 'Try adjusting your search or filter criteria, or add a new task.',
-      }}
+      empty={{ node: <ListEmpty module="tasks" /> }}
     />
   )
 }

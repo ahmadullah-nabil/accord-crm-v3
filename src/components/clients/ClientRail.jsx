@@ -19,7 +19,7 @@ function Item(c) {
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-gray-900 truncate">{c.name || 'Unnamed client'}</span>
+        <span className="text-sm font-medium text-gray-900 line-clamp-2 break-words min-w-0" title={c.name || undefined}>{c.name || 'Unnamed client'}</span>
         {hasValue(c.status) && (
           <span className="flex-shrink-0" title={c.status}>
             <span className={`block w-2 h-2 rounded-full ${statusDot(c.status)}`} aria-hidden="true" />
@@ -27,7 +27,7 @@ function Item(c) {
           </span>
         )}
       </div>
-      {meta && <p className="text-sm text-gray-500 truncate">{meta}</p>}
+      {meta && <p className="text-sm text-gray-500 truncate" title={meta}>{meta}</p>}
     </>
   )
 }

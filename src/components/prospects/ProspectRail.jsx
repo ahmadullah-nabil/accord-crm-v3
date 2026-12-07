@@ -15,7 +15,7 @@ function Item(p) {
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-gray-900 truncate">{p.company}</span>
+        <span className="text-sm font-medium text-gray-900 line-clamp-2 break-words min-w-0" title={p.company}>{p.company}</span>
         <span className="flex-shrink-0" title={label}>
           <span className={`block w-2 h-2 rounded-full ${DOT[p.status] ?? DOT.prospect}`} aria-hidden="true" />
           <span className="sr-only">{label}</span>

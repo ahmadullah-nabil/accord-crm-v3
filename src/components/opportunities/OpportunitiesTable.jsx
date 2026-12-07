@@ -58,6 +58,7 @@ import { useDeleteOpportunity }         from '../../hooks/useOpportunities.js'
 import { useBatchOpportunityPermissions } from '../../hooks/usePermissions.js'
 import { Avatar }    from '../ui/Avatar.jsx'
 import { DataTable } from '../ui/DataTable.jsx'
+import { ListEmpty } from '../ui/ListEmpty.jsx'
 
 const fmt = (n) =>
   n >= 1_000_000 ? `৳${(n / 1_000_000).toFixed(1)}M`
@@ -240,11 +241,7 @@ export function OpportunitiesTable({ opportunities = [], isLoading }) {
         { label: 'Expected',     value: fmt(expected) },
         { label: 'Won',          value: won },
       ]}
-      empty={{
-        icon: Briefcase,
-        title: 'No deals found',
-        description: 'Try adjusting your search or filter criteria.',
-      }}
+      empty={{ node: <ListEmpty module="opportunities" /> }}
     />
   )
 }

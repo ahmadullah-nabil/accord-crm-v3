@@ -14,7 +14,8 @@ import { CONTACT_TYPES, CONTACT_STATUSES } from '../../lib/contactsData.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { Modal, ModalBody }     from '../ui/Modal.jsx'
 import { Stepper, StepHeading } from '../ui/Stepper.jsx'
-import { FormSection, FormRow, FormField, FormError, ReviewRow } from '../ui/FormKit.jsx'
+import { FormSection, FormRow, FormField, FormError, ReviewRow, BlockedHint } from '../ui/FormKit.jsx'
+import { blockReason } from '../../lib/formRules.js'
 
 const EMPTY = {
   name: '', company: '', designation: '', email: '', phone: '',
@@ -137,6 +138,10 @@ export function ContactFormModal() {
   const isPending     = createMutation.isPending || updateMutation.isPending
   const mutationError = createMutation.error?.message || updateMutation.error?.message
   const isLast        = step === STEPS.length - 1
+  // step091: Continue is disabled until THIS step's required fields are valid; the last
+  // step (Create) until every required field is. Errors show inline once touched.
+  const liveErrors = validate()
+  const blocked = blockReason(isLast ? liveErrors : errorsForStep(step))
 
   // ── WHY THE PRIMARY BUTTON IS ALWAYS type="submit" ────────────────────────
   //
@@ -200,7 +205,8 @@ export function ContactFormModal() {
           >
             Cancel
           </button>
-          <button type="submit" form="contact-form" className="btn-primary" disabled={isPending}>
+          <BlockedHint reason={blocked} />
+          <button type="submit" form="contact-form" className="btn-primary" disabled={isPending || Boolean(blocked)} title={blocked || undefined}>
             {!isLast
               ? 'Continue'
               : isPending
@@ -222,28 +228,28 @@ export function ContactFormModal() {
               />
 
               <FormRow>
-                <FormField label="Full name" error={errors.name} required>
-                  <input className="input-base" placeholder="Farhan Hossain"
+                <FormField label="Full name" error={liveErrors.name} required>
+                  <input className="input-base" placeholder="Full name"
                          value={form.name} onChange={setField('name')} />
                 </FormField>
-                <FormField label="Company" error={errors.company} required>
-                  <input className="input-base" placeholder="GreenTech BD"
+                <FormField label="Company" error={liveErrors.company} required>
+                  <input className="input-base" placeholder="Company name"
                          value={form.company} onChange={setField('company')} />
                 </FormField>
               </FormRow>
 
               <FormField label="Designation / role">
-                <input className="input-base" placeholder="Chief Executive Officer"
+                <input className="input-base" placeholder="e.g. Head of HR"
                        value={form.designation} onChange={setField('designation')} />
               </FormField>
 
               <FormRow>
-                <FormField label="Email" error={errors.email} required>
-                  <input type="email" className="input-base" placeholder="name@company.com"
+                <FormField label="Email" error={liveErrors.email} required>
+                  <input type="email" className="input-base" placeholder="name@example.com"
                          value={form.email} onChange={setField('email')} />
                 </FormField>
                 <FormField label="Phone">
-                  <input type="tel" className="input-base" placeholder="+880 17XX-XXXXXX"
+                  <input type="tel" className="input-base" placeholder="Phone number"
                          value={form.phone} onChange={setField('phone')} />
                 </FormField>
               </FormRow>
@@ -268,7 +274,7 @@ export function ContactFormModal() {
                     {CONTACT_STATUSES.map((s) => <option key={s}>{s}</option>)}
                   </select>
                 </FormField>
-                <FormField label="Assignee" error={errors.assignee} required>
+                <FormField label="Assignee" error={liveErrors.assignee} required>
                   <select className="input-base" value={form.assignee} onChange={setField('assignee')}>
                     <option value="">Select…</option>
                     {assigneeNames.map((a) => <option key={a}>{a}</option>)}
@@ -278,11 +284,11 @@ export function ContactFormModal() {
 
               <FormRow>
                 <FormField label="Website">
-                  <input className="input-base" placeholder="company.com"
+                  <input className="input-base" placeholder="example.com"
                          value={form.website} onChange={setField('website')} />
                 </FormField>
                 <FormField label="Address">
-                  <input className="input-base" placeholder="Dhaka, Bangladesh"
+                  <input className="input-base" placeholder="City, country"
                          value={form.address} onChange={setField('address')} />
                 </FormField>
               </FormRow>

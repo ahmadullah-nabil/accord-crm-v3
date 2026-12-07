@@ -57,7 +57,7 @@ export function ProspectsToolbar({ total, onImport, onManage }) {
       <ViewHeader
         title="Prospects"
         count={total}
-        search={{ value: text, onChange: setText, placeholder: 'Search company, contact, phone' }}
+        search={{ value: text, onChange: setText, placeholder: 'Search prospects' }}
         filters={[{ label: 'Status', value: statusFilter, onChange: setStatusFilter, options: PROSPECT_STATUSES }]}
         hasFilters={hasFilters}
         onClearFilters={() => { setText(''); clearFilters() }}

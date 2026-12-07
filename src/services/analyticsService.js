@@ -20,6 +20,7 @@
 
 import { supabase } from '../lib/supabaseClient.js'
 import { isRowOverdue, localISODate } from '../lib/dates.js'
+import { leadMoneyTotals, countByPriority } from '../lib/analyticsMath.js'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -58,7 +59,8 @@ export async function getKpiSummary(range) {
   try {
     const [oppsRes, leadsRes, tasksRes, meetingsRes] = await Promise.all([
       supabase.from('opportunities').select('stage, value, created_at').gte('created_at', dateFrom),
-      supabase.from('leads').select('stage, value, created_at').gte('created_at', dateFrom),
+      // step090: no stage. Money columns for the derived lead value.
+      supabase.from('leads').select('value, otc, mmc, amc, recurring_type, created_at').gte('created_at', dateFrom),
       supabase.from('tasks').select('status, created_at').gte('created_at', dateFrom),
       supabase.from('meetings').select('status, created_at').gte('created_at', dateFrom),
     ])
@@ -69,12 +71,8 @@ export async function getKpiSummary(range) {
     const meetings = meetingsRes.data ?? []
 
     const wonOpps      = opps.filter((o) => o.stage === 'Won')
-    const activeLeads  = leads.filter((l) => !['Won','Lost'].includes(l.stage))
-    const pipelineOpps = opps.filter((o) => !['Won','Lost'].includes(o.stage))
     const totalRevenue = wonOpps.reduce((s, o) => s + Number(o.value || 0), 0)
-    const pipelineVal  = pipelineOpps.reduce((s, o) => s + Number(o.value || 0), 0)
-    const allDeals     = opps.length
-    const convRate     = allDeals > 0 ? (wonOpps.length / allDeals) * 100 : 0
+    const leadMoney    = leadMoneyTotals(leads)   // derived value, never a deal-value field
     const completedT   = tasks.filter((t) => t.status === 'Completed').length
     const taskRate     = tasks.length > 0 ? (completedT / tasks.length) * 100 : 0
     const completedM   = meetings.filter((m) => m.status === 'Completed').length
@@ -84,20 +82,21 @@ export async function getKpiSummary(range) {
 
     return {
       totalRevenue:       { value: totalRevenue,             trend: 0, label: 'Total Revenue',     suffix: '' },
-      activeLeads:        { value: activeLeads.length,       trend: 0, label: 'Active Leads',      suffix: '' },
-      conversionRate:     { value: parseFloat(convRate.toFixed(1)), trend: 0, label: 'Conversion Rate', suffix: '%' },
+      leadCount:          { value: leadMoney.count,          trend: 0, label: 'Leads',             suffix: '' },
       dealsWon:           { value: wonOpps.length,           trend: 0, label: 'Deals Won',          suffix: '' },
       taskCompletionRate: { value: parseFloat(taskRate.toFixed(1)),  trend: 0, label: 'Task Completion', suffix: '%' },
       meetingsConducted:  { value: completedM,               trend: 0, label: 'Meetings Conducted', suffix: '' },
       avgDealSize:        { value: avgDeal,                  trend: 0, label: 'Avg Deal Size',      suffix: '' },
-      pipelineValue:      { value: pipelineVal,              trend: 0, label: 'Pipeline Value',     suffix: '' },
+      pipelineValue:      { value: leadMoney.value,          trend: 0, label: 'Pipeline Value',     suffix: '' },
+      leadOtc:            { value: leadMoney.otc,            trend: 0, label: 'One-time (OTC)',     suffix: '' },
+      leadRecurring:      { value: leadMoney.recurringYear,  trend: 0, label: 'Recurring / yr',     suffix: '' },
     }
   } catch (err) {
     console.error('[analyticsService] getKpiSummary:', err.message)
     return {
-      totalRevenue: zeros(), activeLeads: zeros(), conversionRate: zeros(),
+      totalRevenue: zeros(), leadCount: zeros(),
       dealsWon: zeros(), taskCompletionRate: zeros(), meetingsConducted: zeros(),
-      avgDealSize: zeros(), pipelineValue: zeros(),
+      avgDealSize: zeros(), pipelineValue: zeros(), leadOtc: zeros(), leadRecurring: zeros(),
     }
   }
 }
@@ -201,32 +200,22 @@ function dateToBucket(dateStr, range) {
   return d.toLocaleString('en', { month: 'short' })
 }
 
-// ── Lead Funnel ───────────────────────────────────────────────────────────────
+// ── Leads by priority (step090) ───────────────────────────────────────────────
+// Replaces the stage funnel: stage is disabled in this app, so every lead sat in
+// "New" and the funnel read 100% drop-off. Priority is a real, filled-in field.
 
-export async function getLeadFunnel(range) {
+export async function getLeadPriorities(range) {
   const dateFrom = rangeToDate(range)
-  const STAGE_COLORS = {
-    New: '#3b82f6', Contacted: '#8b5cf6', Qualified: '#14b8a6',
-    Proposal: '#f59e0b', Negotiation: '#f97316', Won: '#10b981', Lost: '#f87171',
-  }
-  const stages = Object.keys(STAGE_COLORS)
-
   try {
     const { data, error } = await supabase
       .from('leads')
-      .select('stage, created_at')
+      .select('priority, created_at')
       .gte('created_at', dateFrom)
     if (error) throw error
-
-    const counts = countBy(data ?? [], (r) => r.stage)
-    return stages.map((stage) => ({
-      stage,
-      count: counts[stage] ?? 0,
-      color: STAGE_COLORS[stage],
-    }))
+    return countByPriority(data ?? [])
   } catch (err) {
-    console.error('[analyticsService] getLeadFunnel:', err.message)
-    return stages.map((stage) => ({ stage, count: 0, color: STAGE_COLORS[stage] }))
+    console.error('[analyticsService] getLeadPriorities:', err.message)
+    return []
   }
 }
 
@@ -266,7 +255,7 @@ export async function getLeadStats(range) {
   try {
     const { data, error } = await supabase
       .from('leads')
-      .select('stage, created_at')
+      .select('created_at')
       .gte('created_at', dateFrom)
     if (error) throw error
 
@@ -277,10 +266,8 @@ export async function getLeadStats(range) {
       const b = buckets.find((bk) => bk.label === label)
       if (!b) return
       b.new  = (b.new  || 0) + 1
-      if (r.stage === 'Won')  b.won  = (b.won  || 0) + 1
-      if (r.stage === 'Lost') b.lost = (b.lost || 0) + 1
     })
-    return buckets.map((b) => ({ label: b.label, new: b.new || 0, won: b.won || 0, lost: b.lost || 0 }))
+    return buckets.map((b) => ({ label: b.label, new: b.new || 0 }))   // step090: no stage outcomes
   } catch (err) {
     console.error('[analyticsService] getLeadStats:', err.message)
     return []

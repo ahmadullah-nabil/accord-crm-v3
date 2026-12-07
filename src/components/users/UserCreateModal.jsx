@@ -372,7 +372,7 @@ export function UserCreateModal({ onClose }) {
             <FormSection first>
               <StepHeading
                 title="Access"
-                description="Optional. Both can be changed later from Edit user."
+                description="Optional. Both can be changed later from Edit member."
               />
 
               <FormField label="Reports to (manager)">

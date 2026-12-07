@@ -13,6 +13,7 @@ import {
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { useAuthStore }        from '../../stores/authStore.js'
 import { AttendeePicker }      from './AttendeePicker.jsx'
+import { DateField } from '../ui/DateField.jsx'
 
 // A short list beats a 400-entry dropdown: these cover the zones this CRM
 // actually schedules across today. `Intl.supportedValuesOf('timeZone')` is the
@@ -234,7 +235,7 @@ export function MeetingFormModal() {
           <button
             onClick={close}
             className="p-2 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
-          >
+           aria-label="Close" title="Close">
             <X size={16} />
           </button>
         </div>
@@ -268,7 +269,7 @@ export function MeetingFormModal() {
             <Field label="Meeting Title" error={errors.title} required>
               <input
                 className="input-base"
-                placeholder="e.g. ERP Demo — GreenTech BD"
+                placeholder="e.g. Product demo"
                 value={form.title}
                 onChange={setField('title')}
               />
@@ -291,8 +292,7 @@ export function MeetingFormModal() {
             {/* Date + Time + Duration */}
             <div className="grid grid-cols-3 gap-3">
               <Field label="Date" error={errors.scheduledDate} icon={Calendar} required>
-                <input
-                  type="date"
+                <DateField
                   className="input-base"
                   value={form.scheduledDate}
                   onChange={setField('scheduledDate')}
@@ -359,7 +359,7 @@ export function MeetingFormModal() {
                         type="button"
                         onClick={() => removeParticipant(name)}
                         className="text-teal-400 hover:text-teal-700 transition-colors"
-                      >
+                       aria-label="Remove participant" title="Remove participant">
                         <X size={10} />
                       </button>
                     </span>
@@ -379,7 +379,7 @@ export function MeetingFormModal() {
                   type="button"
                   onClick={addParticipant}
                   className="btn-secondary px-3 py-2 flex-shrink-0"
-                >
+                 aria-label="Add participant" title="Add participant">
                   <Plus size={14} />
                 </button>
               </div>

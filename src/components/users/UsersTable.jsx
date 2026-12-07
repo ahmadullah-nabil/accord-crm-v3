@@ -10,7 +10,7 @@ import { ROLES }    from '../../lib/users.js'
 
 const ROLE_ORDER = [ROLES.ADMIN, ROLES.AGM, ROLES.MANAGER, ROLES.EMPLOYEE, ROLES.EXECUTIVE]
 
-export function UsersTable({ users, isLoading, onEdit, onToggleActive }) {
+export function UsersTable({ users, isLoading, onEdit, onToggleActive, hasFilters = false }) {
   const [sort, setSort] = React.useState({ field: 'name', dir: 'asc' })
 
   const toggle = (field) =>
@@ -41,8 +41,9 @@ export function UsersTable({ users, isLoading, onEdit, onToggleActive }) {
   if (users.length === 0) {
     return (
       <div className="card py-16 text-center">
-        <p className="text-sm font-semibold text-gray-800 mb-1">No users found</p>
-        <p className="text-xs text-gray-400">Users appear here once they have a profile.</p>
+        {hasFilters
+          ? <p className="text-sm font-semibold text-gray-800">Nothing matches these filters</p>
+          : <p className="text-sm font-semibold text-gray-800">No members yet.</p>}
       </div>
     )
   }
@@ -150,7 +151,7 @@ function UserRow({ user, allUsers, onEdit, onToggleActive }) {
         <button
           onClick={() => setMenuOpen((v) => !v)}
           className="p-1.5 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-gray-100 transition-all"
-        >
+         aria-label="More actions" title="More actions">
           <MoreHorizontal size={15} className="text-gray-400" />
         </button>
 
@@ -195,7 +196,7 @@ function RowMenu({ onEdit, onToggle, isActive, onClose }) {
         onClick={onEdit}
         className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
       >
-        <Pencil size={13} /> Edit user
+        <Pencil size={13} /> Edit member
       </button>
 
       <button

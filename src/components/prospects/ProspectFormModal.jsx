@@ -24,7 +24,8 @@ import { friendlyProspectError } from '../../lib/prospectsData.js'
 import { sanitizeNumberInput } from '../../lib/clientForm.js'
 import { useFocusTrap } from '../../hooks/useFocusTrap.js'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
-import { FormSection, FormRow, FormField, FormError } from '../ui/FormKit.jsx'
+import { FormSection, FormRow, FormField, FormError, BlockedHint } from '../ui/FormKit.jsx'
+import { blockReason } from '../../lib/formRules.js'
 
 const EMPTY = { company: '', categoryId: '', comment: '', contactName: '', contactPhone: '', designation: '', headcount: '' }
 
@@ -53,7 +54,7 @@ export function ProspectFormModal() {
 
   const [form, setForm] = useState(EMPTY)
   const [error, setError] = useState('')
-  const [errors, setErrors] = useState({})
+  const [, setErrors] = useState({})
   const [more, setMore] = useState(false)
   const initial = useRef(JSON.stringify(EMPTY))
   const inFlight = useRef(false)
@@ -96,12 +97,20 @@ export function ProspectFormModal() {
     setErrors((x) => { const n = { ...x }; delete n[k]; return n })
   }
 
-  const submit = (e) => {
-    e?.preventDefault?.()
-    if (inFlight.current) return
+  // step091: live validation (button + inline errors once touched).
+  const validate = () => {
     const errs = {}
     if (!form.company.trim()) errs.company = 'Company name is required'
     if (!form.categoryId)     errs.categoryId = 'Choose a category'
+    return errs
+  }
+  const liveErrors = validate()
+  const blocked = blockReason(liveErrors)
+
+  const submit = (e) => {
+    e?.preventDefault?.()
+    if (inFlight.current) return
+    const errs = validate()
     if (Object.keys(errs).length) {
       setErrors(errs)
       document.getElementById(errs.company ? 'prospect-company' : 'prospect-category')?.focus()
@@ -134,7 +143,8 @@ export function ProspectFormModal() {
       footer={
         <>
           <button type="button" onClick={requestClose} disabled={pending} className="btn-secondary mr-auto">Cancel</button>
-          <button type="submit" form="prospect-form" className="btn-primary" disabled={pending}>
+          <BlockedHint reason={blocked} />
+          <button type="submit" form="prospect-form" className="btn-primary" disabled={pending || Boolean(blocked)} title={blocked || undefined}>
             {pending ? 'Saving…' : isEdit ? 'Save changes' : 'Add prospect'}
           </button>
         </>
@@ -145,8 +155,8 @@ export function ProspectFormModal() {
           {error && <div className="mb-3"><FormError>{error}</FormError></div>}
           <div className="space-y-3">
             <div>
-              <FormField label="Company name" error={errors.company} required>
-                <input id="prospect-company" autoFocus className="input-base" placeholder="Acme Technologies Ltd"
+              <FormField label="Company name" error={liveErrors.company} required>
+                <input id="prospect-company" autoFocus className="input-base" placeholder="Company name"
                        value={form.company} onChange={set('company')} />
               </FormField>
               {(isClient || isLead) && (
@@ -156,7 +166,7 @@ export function ProspectFormModal() {
               )}
             </div>
 
-            <FormField label="Category" error={errors.categoryId} required>
+            <FormField label="Category" error={liveErrors.categoryId} required>
               <select id="prospect-category" className="input-base" value={form.categoryId} onChange={set('categoryId')}>
                 <option value="">Select category…</option>
                 {options.map((c) => (
@@ -185,7 +195,7 @@ export function ProspectFormModal() {
                       <input className="input-base" value={form.contactName} onChange={set('contactName')} />
                     </FormField>
                     <FormField label="Contact no">
-                      <input type="tel" className="input-base" placeholder="+880 17XX-XXXXXX"
+                      <input type="tel" className="input-base" placeholder="Phone number"
                              value={form.contactPhone} onChange={set('contactPhone')} />
                     </FormField>
                   </FormRow>

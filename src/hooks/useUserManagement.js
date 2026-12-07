@@ -32,7 +32,8 @@ export function useWorkspaceUsers() {
     queryFn:     listWorkspaceUsers,
     staleTime:   1000 * 60,    // 1 min
     enabled:     isAuthenticated,
-    placeholderData: [],
+    // step090 (A1): NO placeholderData. A placeholder [] made the page say
+    // "Members · 0 / No users found" while the list was still loading.
   })
 }
 

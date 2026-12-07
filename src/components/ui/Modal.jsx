@@ -32,6 +32,10 @@
 // │ measured against, including the bookmarks bar and page zoom that beat    │
 // │ all four of those. Do not convert this to px.                            │
 // │                                                                          │
+// │ step091: the ceiling is now the viewport minus the 1rem gutter either side  │
+// │ (was 85vh), so a short window (about 630px) gives the body the room it has │
+// │ and the footer buttons never leave the screen. Still a viewport ceiling.     │
+// │                                                                          │
 // │ ESCAPE AND SCROLL LOCK are here, once, instead of in whichever files     │
 // │ remembered. Both were in Task and Meeting only.                           │
 // │                                                                          │
@@ -95,7 +99,7 @@ export function Modal({
 
       <div
         className={`relative bg-white rounded-lg border border-gray-200 shadow-lg
-                    w-full ${SIZES[size] || SIZES.md} max-h-[85vh]
+                    w-full ${SIZES[size] || SIZES.md} max-h-[calc(100vh-2rem)]
                     flex flex-col animate-fade-in`}
         role="dialog"
         aria-modal="true"

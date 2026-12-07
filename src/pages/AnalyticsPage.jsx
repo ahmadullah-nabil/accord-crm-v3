@@ -75,7 +75,7 @@ import { Segmented, SegButton }     from '../components/ui/Segmented.jsx'
 import {
   useAnalyticsKpi,
   useAnalyticsRevenue,
-  useAnalyticsFunnel,
+  useAnalyticsLeadPriorities,
   useAnalyticsSources,
   useAnalyticsLeads,
   useAnalyticsTasks,
@@ -86,7 +86,7 @@ import {
 
 import { AnalyticsKpiGrid }        from '../components/analytics/AnalyticsKpiGrid.jsx'
 import { AnalyticsRevenueChart }   from '../components/analytics/AnalyticsRevenueChart.jsx'
-import { AnalyticsPipelineChart }  from '../components/analytics/AnalyticsPipelineChart.jsx'
+import { AnalyticsLeadList }       from '../components/analytics/AnalyticsLeadList.jsx'
 import { LeadStatsChart, LeadSourceChart } from '../components/analytics/LeadAnalyticsCharts.jsx'
 import { TaskCompletionTrendChart, TaskBreakdownChart } from '../components/analytics/TaskAnalyticsCharts.jsx'
 import { MeetingStatusChart, MeetingTypeChart }        from '../components/analytics/MeetingAnalyticsCharts.jsx'
@@ -136,7 +136,7 @@ export function AnalyticsPage() {
 
   const kpi      = useAnalyticsKpi(range,      on('overview'))
   const revenue  = useAnalyticsRevenue(range,  on('overview'))
-  const funnel   = useAnalyticsFunnel(range,   on('overview'))
+  const priorities = useAnalyticsLeadPriorities(range, on('overview'))   // step090: replaces the stage funnel
   const leads    = useAnalyticsLeads(range,    on('leads'))
   const sources  = useAnalyticsSources(range,  on('leads'))
   const tasks    = useAnalyticsTasks(range,    on('activity'))
@@ -187,7 +187,7 @@ export function AnalyticsPage() {
               <AnalyticsRevenueChart data={revenue.data || []} isLoading={revenue.isLoading} fill />
             </div>
             <div className={`xl:col-span-2 h-full ${CHART_FLOOR}`}>
-              <AnalyticsPipelineChart data={funnel.data || []} isLoading={funnel.isLoading} fill />
+              <AnalyticsLeadList data={priorities.data} isLoading={priorities.isLoading} fill />
             </div>
           </div>
         </>

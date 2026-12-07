@@ -215,7 +215,7 @@ export function TaskActions({ task, onToggle, onEdit, onDelete, isToggling }) {
       </button>
       <button
         onClick={onEdit}
-        title="Edit task"
+        title="Edit task" aria-label="Edit task"
         className="p-1.5 rounded-md text-gray-400 hover:text-teal-600 hover:bg-teal-50
                    transition-colors duration-120"
       >
@@ -223,7 +223,7 @@ export function TaskActions({ task, onToggle, onEdit, onDelete, isToggling }) {
       </button>
       <button
         onClick={onDelete}
-        title="Delete task"
+        title="Delete task" aria-label="Delete task"
         className="p-1.5 rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50
                    transition-colors duration-120"
       >

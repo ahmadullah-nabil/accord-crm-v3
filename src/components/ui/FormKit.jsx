@@ -28,8 +28,9 @@
 // │ enough to compete with the field labels under it.                        │
 // └─────────────────────────────────────────────────────────────────────────┘
 
-import React from 'react'
+import React, { useState } from 'react'
 import { AlertCircle } from 'lucide-react'
+import { showFieldError } from '../../lib/formRules.js'
 
 /** A named group of fields inside a form body.
  *  `first` drops the top rule so the form does not open with a divider. */
@@ -55,30 +56,51 @@ export function FormRow({ cols = 2, children }) {
   return <div className={grid}>{children}</div>
 }
 
-/** Label + control + error. No icon slot — see the header. */
-export function FormField({ label, error, hint, required, children }) {
+/** step091 (B3): THE required mark — one look, everywhere. */
+export function RequiredMark() {
+  return (
+    <>
+      <span aria-hidden="true" title="Required" className="text-red-500 ml-0.5">*</span>
+      <span className="sr-only"> (required)</span>
+    </>
+  )
+}
+
+/** Label + control + error. No icon slot — see the header.
+ *  step091: the error text shows only once the field was TOUCHED (left after focus)
+ *  or when `submitTried` is passed. Forms feed LIVE errors; this decides visibility. */
+export function FormField({ label, error, hint, required, submitTried = false, children }) {
   const child = React.Children.only(children)
+  const [touched, setTouched] = useState(false)
+  const shown = showFieldError({ error, touched, submitTried })
 
   return (
-    <div>
+    <div onBlur={() => setTouched(true)}>
       <label className="label-base">
         {label}
-        {required && <span className="text-red-400 ml-0.5">*</span>}
+        {required && <RequiredMark />}
       </label>
 
       {React.cloneElement(child, {
         className: [
           child.props.className || 'input-base',
-          error ? 'border-red-300 focus:border-red-400' : '',
+          shown ? 'border-red-300 focus:border-red-400' : '',
         ].filter(Boolean).join(' '),
+        ...(shown ? { 'aria-invalid': true } : {}),
       })}
 
-      {error
+      {shown
         ? <p className="text-xs text-red-500 mt-1">{error}</p>
         : hint && <p className="text-xs text-gray-400 mt-1">{hint}</p>
       }
     </div>
   )
+}
+
+/** Short helper line for a footer whose primary button is disabled: says why. */
+export function BlockedHint({ reason }) {
+  if (!reason) return null
+  return <span role="status" className="text-xs text-gray-500 truncate min-w-0 text-right" title={reason}>{reason}</span>
 }
 
 /** The mutation-failure banner. Contact and Meeting each had their own; Lead,

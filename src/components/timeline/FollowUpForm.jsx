@@ -17,6 +17,7 @@ import { X } from 'lucide-react'
 import { useLogFollowUp, useScheduleFollowUp } from '../../hooks/useTimeline.js'
 import { FOLLOWUP_TYPES } from '../../services/timelineService.js'
 import { Segmented, SegButton } from '../ui/Segmented.jsx'
+import { DateField } from '../ui/DateField.jsx'
 
 // step076: `initialMode` / `initialType` let the lead action bar open this as
 // "Add follow-up" (schedule) or "Log call" (log + Call). Defaults are unchanged.
@@ -93,8 +94,7 @@ export function FollowUpForm({ entityType, entityId, entityLabel, onClose,
           />
           <div className="flex items-center gap-2">
             <label className="text-xs text-gray-400 shrink-0">Next follow-up</label>
-            <input
-              type="date"
+            <DateField
               className="input-base text-xs flex-1"
               value={nextDate}
               onChange={(e) => setNextDate(e.target.value)}
@@ -103,8 +103,7 @@ export function FollowUpForm({ entityType, entityId, entityLabel, onClose,
         </>
       ) : (
         <>
-          <input
-            type="date"
+          <DateField
             className="input-base text-xs mb-2"
             value={scheduledDate}
             onChange={(e) => setScheduledDate(e.target.value)}

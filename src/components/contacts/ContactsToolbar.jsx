@@ -21,6 +21,7 @@ import { isManager }                          from '../../lib/permissions.js'
 import { ImportModal }                        from '../import-export/ImportModal.jsx'
 import { ExportButton }                       from '../import-export/ExportButton.jsx'
 import { ViewHeader }                         from '../ui/ViewHeader.jsx'
+import { useImportRequest } from '../ui/ListEmpty.jsx'
 
 export function ContactsToolbar({ total, filtered }) {
   const {
@@ -43,6 +44,7 @@ export function ContactsToolbar({ total, filtered }) {
   const user      = useAuthStore((s) => s.user)
   const canImport = isManager(user)
   const [showImport, setShowImport] = useState(false)
+  useImportRequest('contacts', () => setShowImport(true))   // step091: empty-state Import button
   const qc = useQueryClient()
 
   const hasFilters =

@@ -43,6 +43,7 @@ import { LeadInfoBlock }         from '../components/leads/LeadInfoBlock.jsx'
 import { NextFollowUpLine }      from '../components/leads/NextFollowUpLine.jsx'
 import { LeadHistory }           from '../components/leads/LeadHistory.jsx'
 import { AddActivityDialog }     from '../components/leads/AddActivityDialog.jsx'
+import { OverflowMenu }          from '../components/ui/OverflowMenu.jsx'
 
 // Modals live here too: row edit opens the task / meeting modals, and the rail's
 // "New" opens the lead form. A modal whose page never mounted it does not appear.
@@ -196,14 +197,12 @@ export function LeadRecordPage() {
                   {perms.canEdit && <IconBtn onClick={() => openEditModal(lead.id)} label="Edit lead"><Pencil size={16} /></IconBtn>}
                   {hasValue(lead.email) && <IconBtn onClick={() => setComposerOpen(true)} label={`Email ${lead.name || lead.company}`}><Mail size={16} /></IconBtn>}
                   {hasValue(lead.phone) && <IconBtn href={`tel:${lead.phone}`} label={`Call ${lead.phone}`}><Phone size={16} /></IconBtn>}
-                  {perms.canConvert && (
-                    <button type="button" onClick={handleConvert} title="Convert to opportunity"
-                      className="flex items-center gap-1 px-2.5 min-h-9 rounded-md text-sm font-medium bg-teal-50 text-teal-700 hover:bg-teal-100 transition-colors duration-120">
-                      <TrendingUp size={14} /> Convert
-                    </button>
-                  )}
                   {perms.canConvert && <ConvertToClientButton lead={lead} />}
-                  {perms.canDelete && <IconBtn onClick={handleDelete} label="Delete lead" danger><Trash2 size={16} /></IconBtn>}
+                  {/* step091: rarely used / destructive actions live in the "…" menu, with words. */}
+                  <OverflowMenu items={[
+                    perms.canConvert && { label: 'Convert to opportunity', icon: TrendingUp, onClick: handleConvert },
+                    perms.canDelete && { label: 'Delete lead', icon: Trash2, danger: true, onClick: handleDelete },
+                  ]} />
                   <button type="button" onClick={() => setDialogOpen(true)} className="btn-primary min-h-10 ml-1">
                     <Plus size={15} /> Add activity
                   </button>

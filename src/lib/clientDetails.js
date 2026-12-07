@@ -56,7 +56,7 @@ export function clientDetailGroups(client) {
     ]],
     ['onboarding', 'Onboarding', [
       ['visit',    'Visit',            text(client.visit), false],
-      ['ceremony', 'Signing ceremony', text(client.signingCeremony), false],
+      ['ceremony', 'Signing ceremony done', text(client.signingCeremony), false],
       ['signed',   'Signing date',     fmtDate(client.signingDate), true],
       ['pf',       'Registered PF',    fmtBool(client.registeredPf), false],
       ['gf',       'Registered GF',    fmtBool(client.registeredGf), false],

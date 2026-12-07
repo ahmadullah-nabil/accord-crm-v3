@@ -1,3 +1,4 @@
+import { Skeleton } from '../components/ui/Skeleton.jsx'
 import React, { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar }     from '../components/layout/Sidebar.jsx'
@@ -72,11 +73,19 @@ export function AppLayout() {
   // this component decides. Failing closed would mean one bad deploy of this
   // check locks every user out of a CRM that is working perfectly.
   const { data: membership, isLoading: membershipLoading } = useMembershipStatus()
-  if (membershipLoading) return null
-  if (membership && !membership.hasMembership) return <NoOrganization />
+  // step091 (B14): while the check is in flight the SHELL (sidebar + header) is already
+  // drawn, with a content skeleton where the page goes, instead of a blank screen.
+  // (Before sign-in is confirmed, ProtectedRoute still shows its spinner: the shell
+  // needs to know who you are.)
+  if (!membershipLoading && membership && !membership.hasMembership) return <NoOrganization />
 
   return (
     <div className="flex h-screen overflow-hidden bg-gray-50">
+      {/* step091 (B12): first stop for keyboard users; visible only on focus. */}
+      <a href="#main-content"
+         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[200] focus:px-3 focus:py-2 focus:rounded-md focus:bg-white focus:text-gray-900 focus:text-sm focus:font-medium focus:border focus:border-gray-200 focus:shadow-card-lg">
+        Skip to content
+      </a>
       {/* Mobile overlay */}
       {mobileMenuOpen && (
         <div
@@ -116,7 +125,7 @@ export function AppLayout() {
             Padding tightened from p-4/p-6 to p-3/p-4 — the modules are still
             drawing their own cards and headers inside this, so the outer gutter
             is the one place a few px show up on every screen at once. */}
-        <main className="flex-1 overflow-y-auto">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto focus:outline-none">
           {/* step055: `h-full` added. <main> already has a definite height (it
               is flex-1 inside an h-screen shell), but this wrapper did not
               pass it on, so a page could not ask for "the height that is
@@ -130,7 +139,14 @@ export function AppLayout() {
               exactly as before and <main> still scrolls; a shorter page just
               sits in a taller invisible box. */}
           <div className="p-3 lg:p-4 animate-fade-in h-full">
-            <Outlet key={epoch} />
+            {membershipLoading
+              ? (
+                <div aria-busy="true" aria-label="Loading" className="space-y-2">
+                  <Skeleton className="h-8 w-64" />
+                  {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-8 w-full" />)}
+                </div>
+              )
+              : <Outlet key={epoch} />}
           </div>
         </main>
       </div>

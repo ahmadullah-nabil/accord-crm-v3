@@ -16,7 +16,7 @@
 // with a bottom border, so it never overlaps rows.
 
 import React, { useState } from 'react'
-import { Pencil, Trash2, Paperclip, Plus, StickyNote, Phone, Calendar, Mail, MapPin,
+import { Pencil, Trash2, Paperclip, StickyNote, Phone, Calendar, Mail, MapPin,
          Clock, CheckSquare, Activity } from 'lucide-react'
 import { AttachmentPanel } from '../attachments/AttachmentPanel.jsx'
 import { useTasksStore } from '../../stores/tasksStore.js'
@@ -73,8 +73,8 @@ function Description({ row }) {
 // was; the client page passes recordId / relatedType / noun, and canAdd={false}
 // where an entry could not be read back (see ClientRecordPage).
 export function LeadHistory({
-  lead, rows, fileCount, hideSystem, onToggleSystem, highlightId, onAdd,
-  recordId = lead?.id, relatedType = 'lead', noun = 'lead', canAdd = true,
+  lead, rows, fileCount, hideSystem, onToggleSystem, highlightId,
+  recordId = lead?.id, relatedType = 'lead', noun = 'lead',
 }) {
   const [tab, setTab] = useState('history')
   const openTask    = useTasksStore((s) => s.openEditModal)
@@ -137,10 +137,10 @@ export function LeadHistory({
         <div className="p-4"><AttachmentPanel relatedType={relatedType} relatedId={recordId} compact /></div>
       ) : shown.length === 0 ? (
         <div className="py-12 px-4 text-center">
-          <p className="text-sm text-gray-500 mb-3">
+          {/* step091: "Add activity" lives once, in the page header. */}
+          <p className="text-sm text-gray-500">
             {current === 'history' ? `Nothing has happened with this ${noun} yet.` : `No ${TABS.find((t) => t.key === current).label.toLowerCase()} yet.`}
           </p>
-          {canAdd && <button type="button" onClick={onAdd} className="btn-primary"><Plus size={14} /> Add activity</button>}
         </div>
       ) : (
         <table className="w-full text-sm">

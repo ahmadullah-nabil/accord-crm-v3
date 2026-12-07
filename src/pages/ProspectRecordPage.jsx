@@ -14,17 +14,18 @@
 // the filters, search, sort, page and scroll position are all still in place.
 //
 // Hook order: every hook is above the early returns.
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Building2, ArrowLeft, Pencil, Trash2, UserPlus, CalendarPlus, RefreshCw } from 'lucide-react'
+import { Building2, ArrowLeft, Pencil, Trash2, UserPlus, CalendarPlus, RefreshCw, SkipForward } from 'lucide-react'
 
-import { useProspectById, useProspectsList, useDeleteProspect } from '../hooks/useProspects.js'
+import { useProspectById, useProspectsList, useDeleteProspect, useProspectFilters } from '../hooks/useProspects.js'
 import { useProspectsStore } from '../stores/prospectsStore.js'
 import { useProspectFollowUp } from '../hooks/useProspects.js'
 import { useAuthStore } from '../stores/authStore.js'
 import { useLeadPageKeys } from '../hooks/useLeadPageKeys.js'
 import { isAdmin } from '../lib/permissions.js'
-import { convertBlockReason } from '../lib/prospectsData.js'
+import { convertBlockReason, nextUntouched } from '../lib/prospectsData.js'
+import { fetchAllProspects } from '../services/prospectsService.js'
 import { ProspectRail }     from '../components/prospects/ProspectRail.jsx'
 import { ProspectDetails }  from '../components/prospects/ProspectDetails.jsx'
 import { ProspectComments } from '../components/prospects/ProspectComments.jsx'
@@ -59,6 +60,10 @@ export function ProspectRecordPage() {
   const [convertRows, setConvertRows] = useState(null)
   const [followOpen, setFollowOpen] = useState(false)
   const [actionError, setActionError] = useState('')
+  const [nextBusy, setNextBusy] = useState(false)
+  const [nextMsg, setNextMsg] = useState('')
+  const filters = useProspectFilters()
+  useEffect(() => { setNextMsg('') }, [id])
 
   const rows = useMemo(() => list?.rows ?? [], [list])
   const index = rows.findIndex((r) => r.id === id)
@@ -67,6 +72,23 @@ export function ProspectRecordPage() {
   const onNext = index >= 0 && index < rows.length - 1 ? () => goto(rows[index + 1].id) : undefined
 
   useLeadPageKeys({ active: Boolean(prospect), onBack: () => navigate('/prospects'), onPrev, onNext })
+
+  // step092 (C4): the next UNTOUCHED prospect in the current list order (same category,
+  // status, search and sort as the list). Looks past the loaded page (up to 2,000 rows).
+  const goNextUntouched = async () => {
+    setNextBusy(true); setNextMsg('')
+    try {
+      const all = await fetchAllProspects({
+        search: filters.search, categoryIds: filters.categoryIds, status: filters.status,
+        sort: filters.sort, dir: filters.dir,
+      }, { max: 2000 })
+      const n = nextUntouched(all, id)
+      if (n) goto(n.id)
+      else setNextMsg('No other untouched prospects in this list.')
+    } catch (e) {
+      setNextMsg(e.message || 'Could not look for the next one.')
+    } finally { setNextBusy(false) }
+  }
 
   const handleDelete = () => {
     if (!prospect) return
@@ -123,6 +145,11 @@ export function ProspectRecordPage() {
                 <div className="flex flex-wrap items-center gap-1 justify-end">
                   <IconBtn onClick={() => openEditModal(prospect)} label="Edit prospect"><Pencil size={16} /></IconBtn>
                   {isAdmin(user) && <IconBtn onClick={handleDelete} label="Delete prospect" danger><Trash2 size={16} /></IconBtn>}
+                  <button type="button" onClick={goNextUntouched} disabled={nextBusy}
+                    title="Open the next prospect with no comments or follow-ups, in the current list order"
+                    className="flex items-center gap-1 px-2.5 min-h-9 rounded-md text-sm font-medium text-gray-600 hover:text-teal-700 hover:bg-teal-50 disabled:opacity-60 transition-colors duration-120">
+                    <SkipForward size={14} /> {nextBusy ? 'Looking…' : 'Next untouched'}
+                  </button>
                   <button type="button" onClick={() => setFollowOpen(true)}
                     className="flex items-center gap-1 px-2.5 min-h-9 rounded-md text-sm font-medium text-gray-600 hover:text-teal-700 hover:bg-teal-50 transition-colors duration-120">
                     <CalendarPlus size={14} /> Set follow-up
@@ -133,9 +160,9 @@ export function ProspectRecordPage() {
                   </button>
                 </div>
               </header>
-              {(blocked || actionError) && (
-                <p className="px-4 pt-2 text-sm text-gray-500 flex-shrink-0" role={actionError ? 'alert' : undefined}>
-                  {actionError || `${blocked}.`}
+              {(blocked || actionError || nextMsg) && (
+                <p className="px-4 pt-2 text-sm text-gray-500 flex-shrink-0" role={actionError ? 'alert' : 'status'}>
+                  {actionError || nextMsg || `${blocked}.`}
                 </p>
               )}
 

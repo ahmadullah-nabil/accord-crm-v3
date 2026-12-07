@@ -22,6 +22,7 @@ import {
 import { ImportModal }  from '../import-export/ImportModal.jsx'
 import { ExportButton } from '../import-export/ExportButton.jsx'
 import { ViewHeader }   from '../ui/ViewHeader.jsx'
+import { useImportRequest } from '../ui/ListEmpty.jsx'
 
 const PRICING_FILTER = ['Per employee', 'Fixed', 'No pricing model']
 const PRICING_VALUE  = { 'Per employee': 'per_employee', 'Fixed': 'fixed', 'No pricing model': 'none' }
@@ -42,6 +43,7 @@ export function ClientsToolbar({ clients = [], filtered = [], total }) {
   const user      = useAuthStore((s) => s.user)
   const canImport = isManager(user)
   const [showImport, setShowImport] = useState(false)
+  useImportRequest('clients', () => setShowImport(true))   // step091: empty-state Import button
   const qc = useQueryClient()
   const { names: assigneeNames } = useAssignableMembers()
   const { names: activeModuleNames, byName } = useOrgModules()

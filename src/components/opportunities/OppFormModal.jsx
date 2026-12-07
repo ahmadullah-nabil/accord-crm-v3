@@ -29,6 +29,7 @@ import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { Modal, ModalBody }     from '../ui/Modal.jsx'
 import { Stepper, StepHeading } from '../ui/Stepper.jsx'
 import { FormSection, FormRow, FormField, FormError, ReviewRow } from '../ui/FormKit.jsx'
+import { DateField } from '../ui/DateField.jsx'
 
 const EMPTY = {
   title: '', company: '', email: '', phone: '',
@@ -240,7 +241,7 @@ export function OppFormModal() {
               />
 
               <FormField label="Deal name" error={errors.title} required>
-                <input className="input-base" placeholder="e.g. ERP rollout — GreenTech BD"
+                <input className="input-base" placeholder="e.g. Rollout project"
                        value={form.title} onChange={set('title')} />
               </FormField>
 
@@ -294,7 +295,7 @@ export function OppFormModal() {
                          value={form.value} onChange={set('value')} />
                 </FormField>
                 <FormField label="Expected close">
-                  <input type="date" className="input-base"
+                  <DateField className="input-base"
                          value={form.expectedCloseDate} onChange={set('expectedCloseDate')} />
                 </FormField>
               </FormRow>

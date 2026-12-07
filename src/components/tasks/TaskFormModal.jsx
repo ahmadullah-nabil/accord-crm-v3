@@ -20,7 +20,9 @@ import {
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { Modal, ModalBody }     from '../ui/Modal.jsx'
 import { Stepper, StepHeading } from '../ui/Stepper.jsx'
-import { FormSection, FormRow, FormField, FormError, ReviewRow } from '../ui/FormKit.jsx'
+import { FormSection, FormRow, FormField, FormError, ReviewRow, BlockedHint } from '../ui/FormKit.jsx'
+import { blockReason } from '../../lib/formRules.js'
+import { DateField } from '../ui/DateField.jsx'
 
 const EMPTY = {
   title:        '',
@@ -146,6 +148,10 @@ export function TaskFormModal() {
   const isPending     = createMutation.isPending || updateMutation.isPending
   const mutationError = createMutation.error?.message || updateMutation.error?.message
   const isLast        = step === STEPS.length - 1
+  // step091: Continue is disabled until THIS step's required fields are valid; the last
+  // step (Create) until every required field is. Errors show inline once touched.
+  const liveErrors = validate()
+  const blocked = blockReason(isLast ? liveErrors : errorsForStep(step))
 
   // ── WHY THE PRIMARY BUTTON IS ALWAYS type="submit" ────────────────────────
   //
@@ -209,7 +215,8 @@ export function TaskFormModal() {
           >
             Cancel
           </button>
-          <button type="submit" form="task-form" className="btn-primary" disabled={isPending}>
+          <BlockedHint reason={blocked} />
+          <button type="submit" form="task-form" className="btn-primary" disabled={isPending || Boolean(blocked)} title={blocked || undefined}>
             {!isLast
               ? 'Continue'
               : isPending
@@ -230,8 +237,8 @@ export function TaskFormModal() {
                 description="What needs doing, and any context for whoever picks it up."
               />
 
-              <FormField label="Task title" error={errors.title} required>
-                <input className="input-base" placeholder="e.g. Send proposal to GreenTech BD"
+              <FormField label="Task title" error={liveErrors.title} required>
+                <input className="input-base" placeholder="e.g. Send proposal"
                        value={form.title} onChange={setField('title')} />
               </FormField>
 
@@ -269,11 +276,11 @@ export function TaskFormModal() {
               </FormRow>
 
               <FormRow>
-                <FormField label="Due date" error={errors.dueDate} required>
-                  <input type="date" className="input-base"
+                <FormField label="Due date" error={liveErrors.dueDate} required>
+                  <DateField className="input-base"
                          value={form.dueDate} onChange={setField('dueDate')} />
                 </FormField>
-                <FormField label="Assignee" error={errors.assignee} required>
+                <FormField label="Assignee" error={liveErrors.assignee} required>
                   <select className="input-base" value={form.assignee} onChange={setField('assignee')}>
                     <option value="">Select…</option>
                     {assigneeNames.map((a) => <option key={a}>{a}</option>)}

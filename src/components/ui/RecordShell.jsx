@@ -98,7 +98,7 @@ export function RecordShell({
               onClick={onBack}
               className="p-1.5 -ml-1 rounded-md text-gray-400 hover:text-gray-900
                          hover:bg-gray-100 transition-colors duration-120"
-              title="Back to list"
+              title="Back to list" aria-label="Back to list"
             >
               <ArrowLeft size={15} />
             </button>

@@ -57,13 +57,9 @@ export function logoCandidates(slug) {
   return out
 }
 
-/** "ACE Advisory" → "AA", "Accord Technologies Limited" → "AT", "" → "?" */
-export function initials(name) {
-  const words = String(name ?? '').trim().split(/\s+/).filter(Boolean)
-  if (!words.length) return '?'
-  const letters = words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]
-  return letters.toUpperCase()
-}
+// step090: one shared helper (lib/initials.js).
+import { initials } from './initials.js'
+export { initials }
 
 /** Tailwind background class for the top-bar accent line, or null. */
 export function accentFor(slug) {

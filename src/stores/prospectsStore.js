@@ -3,14 +3,14 @@
 // Query (hooks/useProspects.js); they are fetched one page at a time, so there is
 // no client-side filtering here. Reset on a company switch (workspaceStore).
 import { create } from 'zustand'
-import { PAGE_SIZE } from '../lib/prospectsData.js'
+import { DEFAULT_SORT, PAGE_SIZE } from '../lib/prospectsData.js'
 
 export const useProspectsStore = create((set) => ({
   searchQuery:    '',
   categoryFilter: [],          // category ids
   statusFilter:   'All',       // All | Prospect | Lead | Client
-  sortField:      'company',
-  sortDir:        'asc',
+  sortField:      DEFAULT_SORT.key,   // step092: first visit = Needs attention
+  sortDir:        DEFAULT_SORT.dir,
   page:           1,
   pageSize:       PAGE_SIZE,
 
@@ -25,6 +25,7 @@ export const useProspectsStore = create((set) => ({
   setStatusFilter:   (v) => set({ statusFilter: v, page: 1 }),
   setSort: (field, dir) => set({ sortField: field, sortDir: dir, page: 1 }),
   setPage: (n) => set({ page: Math.max(1, n) }),
+  setPageSize: (n) => set({ pageSize: n, page: 1 }),
   clearFilters: () => set({ searchQuery: '', categoryFilter: [], statusFilter: 'All', page: 1 }),
 
   setHighlight:  (id)  => set({ highlightId: id }),

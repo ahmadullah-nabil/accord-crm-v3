@@ -71,7 +71,7 @@ export async function getProspectsByIds(ids) {
 }
 
 /** Every row matching the filters (all pages), 1000 at a time. */
-export async function fetchAllProspects(filters, { onProgress } = {}) {
+export async function fetchAllProspects(filters, { onProgress, max = Infinity } = {}) {
   const out = []
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await supabase.rpc('prospects_with_status', rpcArgs({ ...filters, limit: 1000, offset }))
@@ -79,7 +79,7 @@ export async function fetchAllProspects(filters, { onProgress } = {}) {
     const rows = (data ?? []).map(toProspect)
     out.push(...rows)
     onProgress?.(out.length, rows.length ? Number(data[0].total_count) : out.length)
-    if (rows.length < 1000) break
+    if (rows.length < 1000 || out.length >= max) break
   }
   return out
 }

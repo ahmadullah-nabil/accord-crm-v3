@@ -1,7 +1,7 @@
 import React from 'react'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, Legend,
+  ResponsiveContainer,
   PieChart, Pie, Cell,
 } from 'recharts'
 import { ChartCard, ChartTooltip, StatRow, AXIS_TICK_STYLE, CHART_MARGIN } from './ChartShared.jsx'
@@ -10,8 +10,8 @@ import { ChartCard, ChartTooltip, StatRow, AXIS_TICK_STYLE, CHART_MARGIN } from 
 export function LeadStatsChart({ data, isLoading }) {
   return (
     <ChartCard
-      title="Lead Activity"
-      subtitle="New, won and lost leads over time"
+      title="New leads"
+      subtitle="Leads added over time"
       isLoading={isLoading}
       skeletonHeight={220}
     >
@@ -22,13 +22,6 @@ export function LeadStatsChart({ data, isLoading }) {
           <YAxis tick={AXIS_TICK_STYLE} axisLine={false} tickLine={false} width={28} />
           <Tooltip content={<ChartTooltip />} cursor={{ fill: '#f8fafc', radius: 4 }} />
           <Bar dataKey="new"  name="New"  fill="#6366f1" radius={[3, 3, 0, 0]} />
-          <Bar dataKey="won"  name="Won"  fill="#14b8a6" radius={[3, 3, 0, 0]} />
-          <Bar dataKey="lost" name="Lost" fill="#f87171" radius={[3, 3, 0, 0]} />
-          <Legend
-            iconType="square"
-            iconSize={8}
-            wrapperStyle={{ fontSize: 12, color: '#64748b', paddingTop: 12 }}
-          />
         </BarChart>
       </ResponsiveContainer>
     </ChartCard>

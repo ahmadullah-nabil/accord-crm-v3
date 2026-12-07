@@ -21,6 +21,7 @@ import { useDeleteContact }              from '../../hooks/useContacts.js'
 import { TYPE_COLORS, STATUS_COLORS }    from '../../lib/contactsData.js'
 import { Avatar }                        from '../ui/Avatar.jsx'
 import { DataTable }                     from '../ui/DataTable.jsx'
+import { ListEmpty } from '../ui/ListEmpty.jsx'
 
 export function ContactsTable({ contacts, isLoading }) {
   const {
@@ -130,11 +131,7 @@ export function ContactsTable({ contacts, isLoading }) {
         { label: 'Contacts', value: contacts.length },
         { label: 'Active',   value: active },
       ]}
-      empty={{
-        icon: Users,
-        title: 'No contacts found',
-        description: 'Try adjusting your search or filter criteria.',
-      }}
+      empty={{ node: <ListEmpty module="contacts" /> }}
     />
   )
 }

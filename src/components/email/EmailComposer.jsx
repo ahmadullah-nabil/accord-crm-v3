@@ -185,7 +185,7 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
           <button
             onClick={onClose}
             className="p-2 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
-          >
+           aria-label="Close" title="Close">
             <X size={16} />
           </button>
         </div>
@@ -272,7 +272,7 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
                   type="text"
                   value={to}
                   onChange={(e) => setTo(e.target.value)}
-                  placeholder="name@company.com, another@company.com"
+                  placeholder="name@example.com, another@example.com"
                   className={INPUT}
                 />
               </Field>
@@ -387,7 +387,7 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
                       rows={3}
                       value={signatureDraft}
                       onChange={(e) => setSignatureDraft(e.target.value)}
-                      placeholder="Rayhan Ahmed<br>Accord Technologies Limited"
+                      placeholder="Your name<br>Your company"
                       className="w-full text-xs rounded-lg border border-gray-200 p-2.5 resize-none
                         focus:outline-none focus:ring-1 focus:ring-teal-300 placeholder-gray-300"
                     />

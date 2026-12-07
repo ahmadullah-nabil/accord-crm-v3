@@ -86,7 +86,7 @@ export function NoOrganization() {
             <p className="text-sm text-amber-800 font-semibold">What to do</p>
             <p className="text-xs text-amber-700">
               Ask an administrator at your company to invite{' '}
-              <span className="font-mono">{user?.email}</span> from the Users page.
+              <span className="font-mono">{user?.email}</span> from the Members page.
               Once they have, sign out and sign back in.
             </p>
             <p className="text-xs text-amber-700">

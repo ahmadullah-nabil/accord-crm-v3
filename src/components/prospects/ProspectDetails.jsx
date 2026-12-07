@@ -8,6 +8,7 @@ import React, { useState } from 'react'
 import { DetailsCard } from '../records/DetailsCard.jsx'
 import { Pair } from '../leads/LeadInfoBlock.jsx'
 import { LinkedText } from '../ui/LinkedText.jsx'
+import { CopyText } from '../ui/CopyText.jsx'
 import { hasValue } from '../../lib/hasValue.js'
 
 function AboutRow({ text }) {
@@ -37,7 +38,7 @@ export function ProspectDetails({ prospect }) {
     hasValue(prospect.designation) && <Pair key="d" label="Designation">{prospect.designation}</Pair>,
     hasValue(prospect.contactPhone) && (
       <Pair key="p" label="Phone">
-        <a href={`tel:${prospect.contactPhone.replace(/[^\d+]/g, '')}`} className="hover:text-teal-700 hover:underline">{prospect.contactPhone}</a>
+        <CopyText text={prospect.contactPhone} tel />
       </Pair>
     ),
     hasHead && <Pair key="h" label="Headcount"><span className="tnum">{Number(prospect.headcount).toLocaleString('en-US')}</span></Pair>,

@@ -12,17 +12,21 @@ import { Skeleton } from '../ui/Skeleton.jsx'
 import { EmptyState } from '../ui/EmptyState.jsx'
 import { RowActionsMenu } from '../ui/DataTable.jsx'
 import { StatusChip } from './StatusChip.jsx'
-import { convertBlockReason } from '../../lib/prospectsData.js'
+import { convertBlockReason, lastActivityOf } from '../../lib/prospectsData.js'
 import { relativeTime, exactDateTime } from '../../lib/relativeTime.js'
 
 const TH = 'sticky top-0 bg-gray-50 px-3 py-1.5 text-left font-medium text-gray-500 whitespace-nowrap'
 
 function LastActivity({ p }) {
-  if (p.lastCommentAt) {
-    return <span className="text-gray-600 tnum" title={`Last comment ${exactDateTime(p.lastCommentAt)}`}>{relativeTime(p.lastCommentAt)}</span>
-  }
-  // No comment yet: show when it was added, muted.
-  return <span className="text-gray-400 tnum" title={`Added ${exactDateTime(p.createdAt)} — no comments yet`}>{relativeTime(p.createdAt)}</span>
+  // step090: ONLY a real comment / follow-up time. Never the import or creation time.
+  const at = lastActivityOf(p)
+  if (at) return <span className="text-gray-600 tnum" title={`Last activity ${exactDateTime(at)}`}>{relativeTime(at)}</span>
+  return <span className="text-gray-300" title="No comments or follow-ups yet">—</span>
+}
+
+/** Contact name and phone on ONE muted line, only the parts that exist. */
+function contactLine(p) {
+  return [p.contactName, p.contactPhone].filter(Boolean).join(' · ')
 }
 
 export function ProspectsTable({
@@ -110,7 +114,7 @@ export function ProspectsTable({
                     <Link to={`/prospects/${p.id}`} className="block font-medium text-gray-900 truncate hover:text-teal-700 hover:underline">
                       {p.company}
                     </Link>
-                    {p.contactName && <p className="text-xs text-gray-500 truncate">{p.contactName}</p>}
+                    {contactLine(p) && <p className="text-xs text-gray-500 truncate tnum" title={contactLine(p)}>{contactLine(p)}</p>}
                   </td>
                   <td className="px-3 py-1.5 border-r border-gray-100">
                     <span className="badge bg-gray-100 text-gray-600" title={p.categoryStatus === 'archived' ? 'Archived category' : undefined}>

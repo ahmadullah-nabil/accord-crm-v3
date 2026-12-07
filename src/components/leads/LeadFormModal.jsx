@@ -32,7 +32,8 @@ import { LEADS_STAGE_ENABLED } from '../../lib/leadsConfig.js'
 import { SOURCE_DETAIL_LABELS, sourceHasDetail } from '../../lib/leadSources.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { Modal, ModalBody }     from '../ui/Modal.jsx'
-import { FormSection, FormRow, FormField } from '../ui/FormKit.jsx'
+import { FormSection, FormRow, FormField, BlockedHint } from '../ui/FormKit.jsx'
+import { blockReason } from '../../lib/formRules.js'
 import { parseCustomModules } from '../../lib/modules.js'
 import { useOrgModules } from '../../hooks/useOrgModules.js'
 import { computeLeadValue, valueForSave, LEAD_VALUE_LABEL, LEAD_VALUE_FORMULA } from '../../lib/leadValue.js'
@@ -124,7 +125,7 @@ export function LeadFormModal() {
   const existingLead = isEdit ? getSelectedLead() : null
 
   const [form, setForm]     = useState(EMPTY)
-  const [errors, setErrors] = useState({})
+  const [, setErrors] = useState({})
   const initial = useRef(JSON.stringify(EMPTY))   // for "has anything changed?"
 
   useEffect(() => {
@@ -182,6 +183,10 @@ export function LeadFormModal() {
     if (!form.assignee)       e.assignee = 'Assignee is required'
     return e
   }
+
+  // step091: live validation drives the primary button; inline errors show once touched.
+  const liveErrors = validate()
+  const blocked = blockReason(liveErrors)
 
   const handleSubmit = (e) => {
     e?.preventDefault?.()
@@ -246,7 +251,8 @@ export function LeadFormModal() {
       footer={
         <>
           <button type="button" onClick={requestClose} className="btn-secondary mr-auto">Cancel</button>
-          <button type="submit" form="lead-form" className="btn-primary">
+          <BlockedHint reason={blocked} />
+          <button type="submit" form="lead-form" className="btn-primary" disabled={Boolean(blocked)} title={blocked || undefined}>
             {isEdit ? 'Save changes' : 'Create lead'}
           </button>
         </>
@@ -257,33 +263,33 @@ export function LeadFormModal() {
         <ModalBody>
           <FormSection label="Contact" first>
             <FormRow>
-              <FormField label="Full name" error={errors.name} required>
-                <input id="lead-name" className="input-base" placeholder="Farhan Hossain"
+              <FormField label="Full name" error={liveErrors.name} required>
+                <input id="lead-name" className="input-base" placeholder="Full name"
                        value={form.name} onChange={set('name')} />
               </FormField>
               <FormField label="Designation">
-                <input className="input-base" placeholder="Head of HR"
+                <input className="input-base" placeholder="e.g. Head of HR"
                        value={form.designation} onChange={set('designation')} />
               </FormField>
             </FormRow>
             <FormRow>
-              <FormField label="Company" error={errors.company} required>
-                <input id="lead-company" className="input-base" placeholder="GreenTech BD"
+              <FormField label="Company" error={liveErrors.company} required>
+                <input id="lead-company" className="input-base" placeholder="Company name"
                        value={form.company} onChange={set('company')} />
               </FormField>
-              <FormField label="Headcount" error={errors.headcount}>
+              <FormField label="Headcount" error={liveErrors.headcount}>
                 <input id="lead-headcount" type="number" min="0" step="1" inputMode="numeric"
                        className="input-base tabular-nums" placeholder="Employees"
                        value={form.headcount} onChange={set('headcount')} />
               </FormField>
             </FormRow>
             <FormRow>
-              <FormField label="Email" error={errors.email}>
-                <input id="lead-email" type="email" className="input-base" placeholder="name@company.com"
+              <FormField label="Email" error={liveErrors.email}>
+                <input id="lead-email" type="email" className="input-base" placeholder="name@example.com"
                        value={form.email} onChange={set('email')} />
               </FormField>
               <FormField label="Phone">
-                <input type="tel" className="input-base" placeholder="+880 17XX-XXXXXX"
+                <input type="tel" className="input-base" placeholder="Phone number"
                        value={form.phone} onChange={set('phone')} />
               </FormField>
             </FormRow>
@@ -322,7 +328,7 @@ export function LeadFormModal() {
             )}
 
             <FormRow>
-              <FormField label="Assignee" error={errors.assignee} required>
+              <FormField label="Assignee" error={liveErrors.assignee} required>
                 <select id="lead-assignee" className="input-base" value={form.assignee} onChange={set('assignee')}>
                   <option value="">Select assignee…</option>
                   {assigneeNames.map((a) => <option key={a}>{a}</option>)}

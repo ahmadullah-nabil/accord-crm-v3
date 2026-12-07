@@ -192,7 +192,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
             </h2>
             <p className="text-xs text-gray-400 mt-0.5">Upload a CSV file to import records</p>
           </div>
-          <button onClick={onClose} className="p-2 rounded-xl text-gray-400 hover:bg-gray-100 transition-colors">
+          <button onClick={onClose} className="p-2 rounded-xl text-gray-400 hover:bg-gray-100 transition-colors" aria-label="Close" title="Close">
             <X size={16} />
           </button>
         </div>

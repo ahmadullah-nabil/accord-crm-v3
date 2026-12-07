@@ -40,17 +40,18 @@ import { fmtCurrency, fmtNum } from '../../lib/analyticsData.js'
 // are exactly what getKpiSummary returns — a key that is not in the payload
 // renders nothing rather than a zero it did not measure.
 const FIGURES = [
-  { key: 'pipelineValue',      label: 'Pipeline value',  format: 'currency' },
+  { key: 'pipelineValue',      label: 'Lead pipeline value', format: 'currency' },
+  { key: 'leadOtc',            label: 'Leads · OTC',     format: 'currency' },
+  { key: 'leadRecurring',      label: 'Leads · recurring/yr', format: 'currency' },
   { key: 'totalRevenue',       label: 'Total revenue',   format: 'currency' },
   { key: 'avgDealSize',        label: 'Avg deal size',   format: 'currency' },
   { key: 'dealsWon',           label: 'Deals won',       format: 'num'      },
-  { key: 'activeLeads',        label: 'Active leads',    format: 'num'      },
+  { key: 'leadCount',          label: 'Leads',           format: 'num'      },
   { key: 'meetingsConducted',  label: 'Meetings held',   format: 'num'      },
-  { key: 'conversionRate',     label: 'Conversion',      format: 'pct'      },
   { key: 'taskCompletionRate', label: 'Task completion', format: 'pct'      },
 ]
 
-const GRID = 'grid grid-cols-2 sm:grid-cols-4 2xl:grid-cols-8 gap-2'
+const GRID = 'grid grid-cols-2 sm:grid-cols-4 2xl:grid-cols-5 gap-2'
 
 function formatVal(val, format) {
   if (format === 'currency') return fmtCurrency(val)

@@ -8,6 +8,14 @@
 
 import { supabase } from '../lib/supabaseClient.js'
 
+/** The signed-in user's id (from the local session; no network call), or null. */
+export async function getSelfId() {
+  try {
+    const { data } = await supabase.auth.getSession()
+    return data?.session?.user?.id ?? null
+  } catch { return null }
+}
+
 export async function getActiveOrgRoles() {
   try {
     const { data: orgs, error: e1 } = await supabase.rpc('my_organizations')

@@ -147,7 +147,7 @@ export function PendingInvitations() {
                       onClick={() => setConfirmId(inv.id)}
                       className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50
                                  transition-colors"
-                      title="Withdraw this invitation"
+                      title="Withdraw this invitation" aria-label="Withdraw this invitation"
                     >
                       <X size={14} />
                     </button>

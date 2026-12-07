@@ -110,21 +110,21 @@ function NotifPanelContent({ notif, onClose, onToggleRead, onTogglePin, onClear 
                   ? 'text-amber-500 bg-amber-50 hover:bg-amber-100'
                   : 'text-gray-400 hover:text-amber-500 hover:bg-amber-50'
                 }`}
-              title={notif.isPinned ? 'Unpin' : 'Pin'}
+              title={notif.isPinned ? 'Unpin' : 'Pin'} aria-label={notif.isPinned ? 'Unpin' : 'Pin'}
             >
               <Pin size={15} />
             </button>
             <button
               onClick={onClear}
               className="p-2 rounded-xl text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
-              title="Dismiss"
+              title="Dismiss" aria-label="Dismiss"
             >
               <Trash2 size={15} />
             </button>
             <button
               onClick={onClose}
               className="p-2 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
-              title="Close"
+              title="Close" aria-label="Close"
             >
               <X size={15} />
             </button>
@@ -231,7 +231,7 @@ function PanelSkeleton({ onClose }) {
             <Skeleton className="h-3 w-1/2" />
           </div>
         </div>
-        <button onClick={onClose} className="p-2 rounded-xl text-gray-400 hover:bg-gray-100 ml-2">
+        <button onClick={onClose} className="p-2 rounded-xl text-gray-400 hover:bg-gray-100 ml-2" aria-label="Close" title="Close">
           <X size={15} />
         </button>
       </div>

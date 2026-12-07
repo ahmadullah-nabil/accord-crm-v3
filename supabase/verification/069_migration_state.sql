@@ -1321,6 +1321,23 @@ checks(mig, what, ok, detail) AS (
                  AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')),
          'if this fails after 044 ran, 043 was re-run afterwards: run 044 again'
 
+  UNION ALL   -- ═══ 045 · prospect attention sort + real last activity (step090/092) ═══
+  SELECT '045', 'prospects_with_status returns last_activity_at + touched, SECURITY INVOKER, authenticated-only',
+         EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'prospects_with_status'
+                 AND NOT p.prosecdef AND pg_get_function_result(p.oid) LIKE '%last_activity_at%touched%'
+                 AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                 AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')),
+         'absent = run 045. If it was there and now fails, 043 or 044 was re-run afterwards: run 045 again'
+
+  UNION ALL
+  SELECT '045', 'prospect_task_stats(uuid[]) exists, is SECURITY DEFINER with a fixed search_path, authenticated-only, not anon',
+         EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'prospect_task_stats'
+                 AND p.prosecdef AND p.proconfig IS NOT NULL
+                 AND EXISTS (SELECT 1 FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%')
+                 AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                 AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')),
+         'returns only (prospect_id, count, latest created_at) for the caller''s active company'
+
   -- ═══════════════════════ ALL · not tied to one migration ════════════════
   UNION ALL   -- RLS enabled on EVERY public table
   SELECT 'ALL', 'RLS enabled on public.' || c.relname,

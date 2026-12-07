@@ -114,8 +114,8 @@ export function UsersPage() {
           <UserCog size={20} className="text-red-400" />
         </div>
         <div>
-          <p className="text-sm font-semibold text-gray-800 mb-1">Failed to load users</p>
-          <p className="text-xs text-gray-500">Check that the profiles table exists and RLS is configured.</p>
+          <p className="text-sm font-semibold text-gray-800 mb-1">Failed to load members</p>
+          <p className="text-xs text-gray-500">Check your connection and try again.</p>
         </div>
         <button onClick={() => refetch()} className="btn-secondary text-sm gap-1.5">
           <RefreshCw size={14} /> Retry
@@ -166,7 +166,7 @@ export function UsersPage() {
                 onClick={() => setShowCreate(true)}
                 className="btn-primary text-sm flex items-center gap-1.5"
               >
-                <UserPlus size={14} /> Add User
+                <UserPlus size={14} /> Add member
               </button>
             }
           />
@@ -194,6 +194,7 @@ export function UsersPage() {
               <UsersTable
                 users={visible}
                 isLoading={isLoading}
+                hasFilters={hasFilters}
                 onEdit={(user) => setEditingUser(user)}
                 onToggleActive={handleToggleActive}
               />
@@ -211,7 +212,7 @@ export function UsersPage() {
                 <div className="card py-16 text-center">
                   <p className="text-sm font-semibold text-gray-800 mb-1">No pending invitations</p>
                   <p className="text-xs text-gray-400">
-                    Invite someone with Add User — they appear here until they sign up.
+                    Invite someone with Add member — they appear here until they sign up.
                   </p>
                 </div>
               )
@@ -251,7 +252,7 @@ export function UsersPage() {
             {/* Said plainly rather than implied by a page that looks editable.
                 There is no role editor: role is a field on the member. */}
             <p className="text-xs text-gray-400 mt-2 px-1">
-              Roles are assigned per member from Edit user. Access is enforced in the
+              Roles are assigned per member from Edit member. Access is enforced in the
               database by RLS, not by this list.
             </p>
           </div>

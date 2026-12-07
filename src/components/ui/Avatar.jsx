@@ -1,4 +1,5 @@
 import React from 'react'
+import { initials as makeInitials } from '../../lib/initials.js'
 
 const sizeClasses = {
   xs: 'w-6 h-6 text-xs',
@@ -20,12 +21,7 @@ const colorPalette = [
   'bg-orange-500',
 ]
 
-function getInitials(name = '') {
-  const parts = name.trim().split(/\s+/)
-  if (parts.length === 0) return '?'
-  if (parts.length === 1) return parts[0][0]?.toUpperCase() || '?'
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-}
+// step090: initials come from the one shared helper.
 
 function getColor(name = '') {
   let hash = 0
@@ -37,7 +33,7 @@ function getColor(name = '') {
 
 export function Avatar({ src, name = '', size = 'md', className = '', status = null }) {
   const sizeClass  = sizeClasses[size] || sizeClasses.md
-  const initials   = getInitials(name)
+  const initials   = makeInitials(name)
   const colorClass = getColor(name)
 
   const statusColors = {

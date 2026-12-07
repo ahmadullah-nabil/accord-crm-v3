@@ -378,7 +378,7 @@ export function ContactActions({ contact, onEmail, onConvert, onEdit, onDelete, 
       <button
         onClick={onEmail}
         disabled={!contact.email}
-        title={contact.email ? `Email ${contact.name}` : 'This contact has no email address'}
+        title={contact.email ? `Email ${contact.name}` : 'This contact has no email address'} aria-label={contact.email ? `Email ${contact.name}` : 'This contact has no email address'}
         className="p-1.5 rounded-md text-gray-400 hover:text-teal-600 hover:bg-teal-50
                    transition-colors duration-120 disabled:opacity-30
                    disabled:hover:bg-transparent disabled:hover:text-gray-400"
@@ -411,7 +411,7 @@ export function ContactActions({ contact, onEmail, onConvert, onEdit, onDelete, 
 
       <button
         onClick={onEdit}
-        title="Edit contact"
+        title="Edit contact" aria-label="Edit contact"
         className="p-1.5 rounded-md text-gray-400 hover:text-teal-600 hover:bg-teal-50
                    transition-colors duration-120"
       >
@@ -419,7 +419,7 @@ export function ContactActions({ contact, onEmail, onConvert, onEdit, onDelete, 
       </button>
       <button
         onClick={onDelete}
-        title="Delete contact"
+        title="Delete contact" aria-label="Delete contact"
         className="p-1.5 rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50
                    transition-colors duration-120"
       >

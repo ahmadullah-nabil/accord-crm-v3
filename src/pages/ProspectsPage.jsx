@@ -19,7 +19,8 @@ import { useProspectsStore } from '../stores/prospectsStore.js'
 import { useAuthStore } from '../stores/authStore.js'
 import { useActiveOrg } from '../hooks/useOrganizations.js'
 import { isAdmin, isManager } from '../lib/permissions.js'
-import { loadView, saveView } from '../lib/prospectView.js'
+import { loadView, saveView, loadPageSize, savePageSize } from '../lib/prospectView.js'
+import { emptyDecision } from '../lib/emptyState.js'
 import { ProspectsToolbar }     from '../components/prospects/ProspectsToolbar.jsx'
 import { ProspectsTable }       from '../components/prospects/ProspectsTable.jsx'
 import { Pagination }           from '../components/prospects/Pagination.jsx'
@@ -36,7 +37,7 @@ const mainEl = () => document.querySelector('main')
 export function ProspectsPage() {
   const { sortField, sortDir, page, pageSize, setPage, openAddModal, openEditModal,
           searchQuery, categoryFilter, statusFilter, clearFilters, highlightId, setHighlight,
-          setCategoryFilter } = useProspectsStore()
+          setCategoryFilter, setPageSize } = useProspectsStore()
   const user = useAuthStore((s) => s.user)
   const { orgId } = useActiveOrg()
   const { all: allCats, isLoading: catsLoading } = useProspectCategories()
@@ -65,8 +66,12 @@ export function ProspectsPage() {
       ...(v.sortField ? { sortField: v.sortField, sortDir: v.sortDir } : {}),
       ...(v.categoryFilter ? { categoryFilter: v.categoryFilter } : {}),
     })
+    // step092: rows per page is the PERSON's choice (not the company's).
+    const size = loadPageSize(window.localStorage, user?.id)
+    if (size !== useProspectsStore.getState().pageSize) useProspectsStore.setState({ pageSize: size })
     setHydrated(true)
-  }, [orgId])
+  }, [orgId, user?.id])
+  const onPageSize = (n) => { setPageSize(n); savePageSize(window.localStorage, user?.id, n) }
   useEffect(() => {
     if (catsLoading || categoryFilter.length === 0) return
     if (!allCats.some((c) => c.id === categoryFilter[0])) setCategoryFilter([])   // category was removed
@@ -128,13 +133,15 @@ export function ProspectsPage() {
     )
   }
 
-  const empty = hasFilters
-    ? { icon: Building2, title: 'Nothing matches', description: 'Try another search, or clear the filters.',
+  // step091: same decision as every other list (lib/emptyState.js).
+  const dec = emptyDecision({ noun: 'prospects', hasFilters, canAdd: true, canImport: isManager(user) })
+  const empty = dec.kind === 'filtered'
+    ? { icon: Building2, title: dec.title,
         action: <button className="btn-secondary" onClick={clearFilters}>Clear filters</button> }
-    : { icon: Building2, title: 'No prospects yet', description: 'Add a company, or import a CSV list.',
+    : { icon: Building2, title: dec.title,
         action: (
           <div className="flex gap-2">
-            {isManager(user) && <button className="btn-secondary" onClick={() => setImportOpen(true)}><Upload size={14} /> Import</button>}
+            {dec.import && <button className="btn-secondary" onClick={() => setImportOpen(true)}><Upload size={14} /> Import</button>}
             <button className="btn-primary" onClick={openAddModal}><Plus size={14} /> Add prospect</button>
           </div>
         ) }
@@ -184,7 +191,7 @@ export function ProspectsPage() {
         </div>
 
         {!isLoading && total > 0 && (
-          <Pagination page={page} pageSize={pageSize} total={total} onPage={setPage} selectedCount={selected.size} />
+          <Pagination page={page} pageSize={pageSize} total={total} onPage={setPage} onPageSize={onPageSize} selectedCount={selected.size} />
         )}
       </div>
 

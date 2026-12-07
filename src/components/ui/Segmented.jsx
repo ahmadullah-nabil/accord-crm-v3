@@ -44,4 +44,45 @@ export function SegButton({ active, onClick, children }) {
   )
 }
 
+
+// ─── SegmentedField (step091, B4) ─────────────────────────────────────────────
+// A form-sized choice (Yes / No, Per employee / Fixed). Same look as the toolbar
+// segmented control — gray track, the selected option is a raised white chip with
+// bold text — but full width, a radio group for keyboards and screen readers
+// (Left / Right / Up / Down move AND select; Tab enters once), and a visible focus
+// ring. `clearable`: clicking the selected option again calls onChange('').
+export function SegmentedField({ options, value, onChange, label, clearable = false }) {
+  const refs = React.useRef([])
+  const idx = options.findIndex(([v]) => v === value)
+  const select = (i) => {
+    const n = options.length
+    const k = ((i % n) + n) % n
+    onChange(options[k][0])
+    refs.current[k]?.focus()
+  }
+  const onKeyDown = (e, i) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); select(i + 1) }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); select(i - 1) }
+  }
+  return (
+    <div role="radiogroup" aria-label={label} className="flex w-full items-center gap-0.5 bg-gray-100 rounded-lg p-0.5">
+      {options.map(([v, l], i) => {
+        const on = value === v
+        return (
+          <button key={v} type="button" role="radio" aria-checked={on}
+                  ref={(el) => { refs.current[i] = el }}
+                  tabIndex={on || (idx === -1 && i === 0) ? 0 : -1}
+                  onClick={() => onChange(clearable && on ? '' : v)}
+                  onKeyDown={(e) => onKeyDown(e, i)}
+                  className={`flex-1 min-h-8 px-2 rounded-md text-xs font-medium transition-colors duration-120
+                    focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500
+                    ${on ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'}`}>
+            {l}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export default Segmented

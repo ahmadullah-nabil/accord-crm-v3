@@ -27,7 +27,7 @@
 
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Target, Tag, DollarSign, Flag, Radio, User, Clock,
+import { Tag, DollarSign, Flag, Radio, User, Clock,
          Eye, Pencil, Trash2, Calendar , Building2, RefreshCw} from 'lucide-react'
 import { useLeadsStore, STAGE_COLORS, PRIORITY_COLORS, STAGES } from '../../stores/leadsStore.js'
 import { useMeetingsStore }         from '../../stores/meetingsStore.js'
@@ -35,12 +35,13 @@ import { useBatchLeadPermissions }  from '../../hooks/usePermissions.js'
 import { Avatar }    from '../ui/Avatar.jsx'
 import { sourceText } from '../../lib/leadValue.js'
 import { LEADS_STAGE_ENABLED } from '../../lib/leadsConfig.js'
+import { shortMoney } from '../../lib/money.js'
 import { DataTable } from '../ui/DataTable.jsx'
+import { ListEmpty } from '../ui/ListEmpty.jsx'
 
-const fmt = (n) =>
-  n >= 1_000_000 ? `৳${(n / 1_000_000).toFixed(2)}M`
-  : n >= 1_000   ? `৳${(n / 1_000).toFixed(0)}K`
-  : `৳${n}`
+// step090 (B10): the one shared short-money formatter (lib/money.js). It used to round
+// 1,500 to "৳2K"; it now keeps one decimal where it matters and drops a trailing .0.
+const fmt = shortMoney
 
 export function LeadsTable() {
   const {
@@ -151,7 +152,8 @@ export function LeadsTable() {
         return (
           <span className="whitespace-nowrap tnum"
                 title={`৳${Number(amount).toLocaleString('en-BD')} ${isAmc ? 'per year' : 'per month'}`}>
-            <span className="font-medium text-gray-800">{fmt(amount)} /{isAmc ? 'yr' : 'mo'}</span>
+            <span className="font-medium text-gray-800">{fmt(amount)}</span>
+            <span className="text-xs text-gray-500">{isAmc ? '/yr' : '/mo'}</span>
             <span className="ml-1 text-xs text-gray-400">{isAmc ? 'AMC' : 'MMC'}</span>
           </span>
         )
@@ -173,7 +175,12 @@ export function LeadsTable() {
       label: 'Source',
       icon: Radio,
       width: '120px',
-      render: (l) => sourceText(l) || <span className="text-gray-300">—</span>,
+      // step091 (B6): one line with an ellipsis; the full text is the tooltip, so a long
+      // "Other: …" never makes a row taller.
+      render: (l) => {
+        const s = sourceText(l)
+        return s ? <span className="block truncate max-w-40" title={s}>{s}</span> : <span className="text-gray-300">—</span>
+      },
     },
     {
       key: 'assignee',
@@ -256,11 +263,7 @@ export function LeadsTable() {
         ...(totalAmc > 0 ? [{ label: 'Total AMC', value: `${fmt(totalAmc)}/yr` }] : []),
         ...(LEADS_STAGE_ENABLED ? [{ label: 'Won', value: won }] : []),
       ]}
-      empty={{
-        icon: Target,
-        title: 'No leads found',
-        description: 'Try adjusting your search or filter criteria.',
-      }}
+      empty={{ node: <ListEmpty module="leads" /> }}
     />
   )
 }

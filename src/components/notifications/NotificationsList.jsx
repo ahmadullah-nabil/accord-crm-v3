@@ -139,7 +139,7 @@ function NotificationRow({ notification: n, onOpen }) {
           onClick={() => setMenuOpen((v) => !v)}
           className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100
             transition-colors opacity-0 group-hover:opacity-100"
-        >
+         aria-label="More actions" title="More actions">
           <MoreHorizontal size={14} />
         </button>
 

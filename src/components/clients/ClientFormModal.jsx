@@ -27,7 +27,9 @@ import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { useContacts }      from '../../hooks/useContacts.js'
 import { useOpportunities } from '../../hooks/useOpportunities.js'
 import { Modal, ModalBody }   from '../ui/Modal.jsx'
-import { FormSection, FormRow, FormField, FormError } from '../ui/FormKit.jsx'
+import { SegmentedField } from '../ui/Segmented.jsx'
+import { FormSection, FormRow, FormField, FormError, BlockedHint } from '../ui/FormKit.jsx'
+import { blockReason } from '../../lib/formRules.js'
 import { ModulePicker } from '../leads/LeadFormModal.jsx'
 import { parseCustomModules } from '../../lib/modules.js'
 import { useOrgModules } from '../../hooks/useOrgModules.js'
@@ -36,6 +38,7 @@ import { ceremonyChoice, nextCeremony, sanitizeNumberInput, parseAmount, parseWh
 import {
   CLIENT_GROUPS, CLIENT_STATUSES, PAYMENT_STATUSES, DEFAULT_CURRENCY, optionsFrom,
 } from '../../lib/clientsData.js'
+import { DateField } from '../ui/DateField.jsx'
 
 const EMPTY = {
   name: '', status: 'Active', signingCeremony: '',
@@ -75,22 +78,6 @@ function TriSelect({ value, onChange }) {
   )
 }
 
-/** Small two-option switch. Clicking the active option again clears it. */
-function Segmented({ options, value, onChange, label }) {
-  return (
-    <div role="group" aria-label={label}
-         className="flex rounded-lg border border-gray-200 overflow-hidden w-full">
-      {options.map(([v, l]) => (
-        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(value === v ? '' : v)}
-                className={`flex-1 min-h-9 px-2 text-xs font-medium transition-colors duration-120 ${
-                  value === v ? 'bg-teal-50 text-teal-700' : 'bg-white text-gray-500 hover:bg-gray-50'}`}>
-          {l}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 export function ClientFormModal() {
   const {
     addModalOpen, editModalOpen, closeAddModal, closeEditModal, selectedClientId,
@@ -109,7 +96,6 @@ export function ClientFormModal() {
 
   const [form, setForm] = useState(EMPTY)
   const [submitError, setSubmitError] = useState('')
-  const [nameHint, setNameHint] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [overrideOpen, setOverrideOpen] = useState(false)
   const initial  = useRef(JSON.stringify(EMPTY))   // for "has anything changed?"
@@ -121,7 +107,7 @@ export function ClientFormModal() {
     setForm(next)
     initial.current = JSON.stringify(next)
     inFlight.current = false
-    setSubmitError(''); setNameHint(false); setMoreOpen(false)
+    setSubmitError(''); setMoreOpen(false)
     setOverrideOpen(next.monthlyOverride !== '')
     createM.reset(); updateM.reset()
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -158,11 +144,15 @@ export function ClientFormModal() {
   const preview = monthlyAmount(previewClient)
   const showCurrency = !!form.currency && form.currency.toUpperCase() !== DEFAULT_CURRENCY
 
+  // step091: client name is REQUIRED (same rule as every form).
+  const liveErrors = form.name.trim() ? {} : { name: 'Client name is required' }
+  const blocked = blockReason(liveErrors)
+
   const handleSubmit = (e) => {
     e?.preventDefault?.()
     if (inFlight.current || isPending) return
     setSubmitError('')
-    setNameHint(!form.name.trim())          // gentle hint only; never blocks
+    if (blocked) { document.getElementById('client-name')?.focus(); return }
 
     const payload = {
       ...form,
@@ -212,7 +202,8 @@ export function ClientFormModal() {
       footer={
         <>
           <button type="button" onClick={requestClose} disabled={isPending} className="btn-secondary mr-auto">Cancel</button>
-          <button type="submit" form="client-form" className="btn-primary" disabled={isPending}>
+          <BlockedHint reason={blocked} />
+          <button type="submit" form="client-form" className="btn-primary" disabled={isPending || Boolean(blocked)} title={blocked || undefined}>
             {isPending ? 'Saving…' : isEdit ? 'Save changes' : 'Create client'}
           </button>
         </>
@@ -224,16 +215,10 @@ export function ClientFormModal() {
           {submitError && <div className="mb-3"><FormError>{submitError}</FormError></div>}
 
           <div className="space-y-3">
-            <FormField label="Client name">
-              <input id="client-name" autoFocus className="input-base" placeholder="Fiftytwo Digital Ltd"
-                     value={form.name}
-                     onChange={(e) => { setNameHint(false); set('name')(e) }} />
+            <FormField label="Client name" error={liveErrors.name} required>
+              <input id="client-name" autoFocus className="input-base" placeholder="Company name"
+                     value={form.name} onChange={set('name')} />
             </FormField>
-            {nameHint && (
-              <p role="status" className="text-xs text-amber-700 -mt-2">
-                Add a name so you can find this client later.
-              </p>
-            )}
 
             <FormRow>
               <FormField label="Status">
@@ -242,7 +227,7 @@ export function ClientFormModal() {
                   {withCurrent(statuses, form.status).map((x) => <option key={x}>{x}</option>)}
                 </select>
               </FormField>
-              <FormField label="Signing ceremony">
+              <FormField label="Signing ceremony done">
                 {ceremony === 'other' ? (
                   <div className="input-base flex items-center justify-between gap-2">
                     <span className="truncate text-gray-700" title={form.signingCeremony}>{form.signingCeremony}</span>
@@ -251,7 +236,7 @@ export function ClientFormModal() {
                   </div>
                 ) : (
                   <div className="w-full">
-                    <Segmented label="Signing ceremony" value={ceremony}
+                    <SegmentedField clearable label="Signing ceremony done" value={ceremony}
                                options={[['yes', 'Yes'], ['no', 'No']]}
                                onChange={(v) => setForm((f) => ({ ...f, signingCeremony: nextCeremony(f.signingCeremony, v || ceremony) }))} />
                   </div>
@@ -287,7 +272,7 @@ export function ClientFormModal() {
             <FormRow>
               <FormField label="Model">
                 <div className="w-full">
-                  <Segmented label="Pricing model" value={form.pricingModel}
+                  <SegmentedField clearable label="Pricing model" value={form.pricingModel}
                              options={PRICING_MODELS.map((m) => [m.value, m.label])}
                              onChange={(v) => setForm((f) => ({ ...f, pricingModel: v }))} />
                 </div>
@@ -383,7 +368,7 @@ export function ClientFormModal() {
 
                 <FormRow>
                   <FormField label="Signing date">
-                    <input type="date" className="input-base" value={form.signingDate} onChange={set('signingDate')} />
+                    <DateField  className="input-base" value={form.signingDate} onChange={set('signingDate')} />
                   </FormField>
                   <FormField label="Fund management">
                     <TriSelect value={form.usesFundMgmt} onChange={set('usesFundMgmt')} />

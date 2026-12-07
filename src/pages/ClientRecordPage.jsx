@@ -53,6 +53,7 @@ import { ClientInfoBlock }       from '../components/clients/ClientInfoBlock.jsx
 import { NextFollowUpLine }      from '../components/leads/NextFollowUpLine.jsx'
 import { LeadHistory }           from '../components/leads/LeadHistory.jsx'
 import { AddActivityDialog }     from '../components/leads/AddActivityDialog.jsx'
+import { OverflowMenu }          from '../components/ui/OverflowMenu.jsx'
 
 // Modals live here too: a task / meeting row opens its edit modal, and the
 // rail's "New" opens the client form.
@@ -201,7 +202,9 @@ export function ClientRecordPage() {
                       <ExternalLink size={14} /> Original lead
                     </button>
                   )}
-                  {perms.canDelete && <IconBtn onClick={handleDelete} label="Delete client" danger><Trash2 size={16} /></IconBtn>}
+                  <OverflowMenu items={[
+                    perms.canDelete && { label: 'Delete client', icon: Trash2, danger: true, onClick: handleDelete },
+                  ]} />
                   {canLog && (
                     <button type="button" onClick={() => setDialogOpen(true)} className="btn-primary min-h-10 ml-1">
                       <Plus size={15} /> Add activity
