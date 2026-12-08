@@ -28,6 +28,7 @@
 // the RBAC rules a second time — strictly worse than letting the existing
 // policies do their job.
 
+import { isModuleEnabled } from '../config/modules.js'
 import { supabase } from '../lib/supabaseClient.js'
 import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
 import { statusOf, leadStatusLabel, DEFAULT_LEAD_STATUS } from '../lib/leadStatus.js'
@@ -159,7 +160,7 @@ const ENTITIES = [
   },
 ]
 
-export const SEARCH_GROUPS = ENTITIES.map(({ type, label }) => ({ type, label }))
+export const SEARCH_GROUPS = ENTITIES.filter((e) => e.type !== 'contact' || isModuleEnabled('contacts')).map(({ type, label }) => ({ type, label }))
 
 /**
  * Search every entity in parallel.
@@ -181,7 +182,7 @@ export async function searchAll(rawQuery, { limit = SEARCH_LIMIT, signal } = {})
   }
 
   const settled = await Promise.allSettled(
-    ENTITIES.map(async (entity) => {
+    ENTITIES.filter((e) => e.type !== 'contact' || isModuleEnabled('contacts')).map(async (entity) => {
       let request = supabase
         .from(entity.table)
         .select(entity.columns)

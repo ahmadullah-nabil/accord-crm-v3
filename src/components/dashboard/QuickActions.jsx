@@ -1,17 +1,15 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Plus, Calendar, CheckSquare, Users,
-  Target, Phone, Mail, FileText,
+  Plus, Calendar, CheckSquare,
+  Target, Phone, FileText,
 } from 'lucide-react'
 
 const ACTIONS = [
   { id: 'new-lead',    icon: Target,      label: 'New Lead',     color: 'text-teal-600',   bg: 'bg-teal-50',    hover: 'hover:bg-teal-100',   path: '/leads'    },
   { id: 'schedule',   icon: Calendar,    label: 'Schedule',     color: 'text-blue-600',   bg: 'bg-blue-50',    hover: 'hover:bg-blue-100',   path: '/meetings' },
   { id: 'new-task',   icon: CheckSquare, label: 'New Task',     color: 'text-purple-600', bg: 'bg-purple-50',  hover: 'hover:bg-purple-100', path: '/tasks'    },
-  { id: 'add-contact',icon: Users,       label: 'Add Contact',  color: 'text-indigo-600', bg: 'bg-indigo-50',  hover: 'hover:bg-indigo-100', path: '/contacts' },
   { id: 'log-call',   icon: Phone,       label: 'Log Call',     color: 'text-amber-600',  bg: 'bg-amber-50',   hover: 'hover:bg-amber-100',  path: '/leads'    },
-  { id: 'send-email', icon: Mail,        label: 'Send Email',   color: 'text-rose-600',   bg: 'bg-rose-50',    hover: 'hover:bg-rose-100',   path: '/contacts' },
   { id: 'new-report', icon: FileText,    label: 'New Report',   color: 'text-emerald-600',bg: 'bg-emerald-50', hover: 'hover:bg-emerald-100',path: '/analytics'},
   { id: 'new-deal',   icon: Plus,        label: 'New Deal',     color: 'text-orange-600', bg: 'bg-orange-50',  hover: 'hover:bg-orange-100', path: '/leads'    },
 ]

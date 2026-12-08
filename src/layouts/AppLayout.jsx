@@ -14,6 +14,7 @@ import { useActiveOrg, useActiveRoleSync } from '../hooks/useOrganizations.js'
 import { useWorkspaceStore }    from '../stores/workspaceStore.js'
 import { NoOrganization }       from '../components/auth/NoOrganization.jsx'
 import { PendingInviteBanner }  from '../components/auth/PendingInviteBanner.jsx'
+import { ErrorBoundary } from '../components/ui/ErrorBoundary.jsx'
 import { CompanySessionBanner } from '../components/layout/CompanySessionBanner.jsx'
 import { useCompanySessionWatch } from '../hooks/useCompanySessionWatch.js'
 
@@ -151,7 +152,7 @@ export function AppLayout() {
                   {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-8 w-full" />)}
                 </div>
               )
-              : <Outlet key={epoch} />}
+              : <ErrorBoundary name="route" resetKey={location.pathname}><Outlet key={epoch} /></ErrorBoundary>}
           </div>
         </main>
       </div>

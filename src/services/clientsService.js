@@ -23,6 +23,7 @@
 
 import { supabase }        from '../lib/supabaseClient.js'
 import { throwClassified } from '../lib/supabaseErrors.js'
+import { getAllActiveTerms } from './commercialTermsService.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -160,7 +161,20 @@ export async function getClients() {
     .order('created_at', { ascending: false })
 
   if (error) throwClassified(error)
-  return (data ?? []).map(toApp)
+  const rows = (data ?? []).map(toApp)
+
+  // step109: attach each client's price review date (Clients list column + filter).
+  // Best effort: before migration 050 is run, or if this read fails, the list still loads.
+  try {
+    const terms = await getAllActiveTerms()
+    const byClient = new Map(terms.map((t) => [t.clientId, t]))
+    return rows.map((c) => {
+      const t = byClient.get(c.id)
+      return { ...c, hasTerms: Boolean(t), priceReviewDate: t?.priceReviewDate ?? null }
+    })
+  } catch {
+    return rows
+  }
 }
 
 export async function getClientById(id) {

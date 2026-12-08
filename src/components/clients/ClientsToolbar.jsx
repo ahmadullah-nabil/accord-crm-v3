@@ -27,6 +27,7 @@ import { useImportRequest } from '../ui/ListEmpty.jsx'
 
 const PRICING_FILTER = ['Per employee', 'Fixed', 'No pricing model']
 const PRICING_VALUE  = { 'Per employee': 'per_employee', 'Fixed': 'fixed', 'No pricing model': 'none' }
+const REVIEW_DUE = 'Due within 90 days'
 const PRICING_LABEL  = { per_employee: 'Per employee', fixed: 'Fixed', none: 'No pricing model' }
 
 export function ClientsToolbar({ clients = [], filtered = [], total }) {
@@ -37,6 +38,7 @@ export function ClientsToolbar({ clients = [], filtered = [], total }) {
     moduleFilter, setModuleFilter,
     paymentFilter, setPaymentFilter,
     assigneeFilter, setAssigneeFilter,
+    reviewFilter, setReviewFilter,
     statusFilter,
     openAddModal, clearFilters,
   } = useClientsStore()
@@ -61,7 +63,7 @@ export function ClientsToolbar({ clients = [], filtered = [], total }) {
   const hasFilters =
     Boolean(searchQuery) || statusFilter !== 'All' || groupFilter !== 'All' ||
     pricingFilter !== 'All' || moduleFilter !== 'All' || paymentFilter !== 'All' ||
-    assigneeFilter !== 'All'
+    assigneeFilter !== 'All' || reviewFilter !== 'All'
 
   return (
     <>
@@ -79,6 +81,8 @@ export function ClientsToolbar({ clients = [], filtered = [], total }) {
           { label: 'Module',  value: moduleFilter,  onChange: setModuleFilter,  options: modules },
           { label: 'Payment', value: paymentFilter, onChange: setPaymentFilter, options: payments },
           { label: 'Team lead', value: assigneeFilter, onChange: setAssigneeFilter, options: assigneeNames },
+          { label: 'Price review', value: reviewFilter === 'due90' ? REVIEW_DUE : 'All',
+            onChange: (v) => setReviewFilter(v === REVIEW_DUE ? 'due90' : 'All'), options: [REVIEW_DUE] },
         ]}
         hasFilters={hasFilters}
         onClearFilters={clearFilters}

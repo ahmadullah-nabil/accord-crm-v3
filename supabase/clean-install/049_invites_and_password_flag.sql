@@ -134,6 +134,13 @@ CREATE TABLE IF NOT EXISTS public.user_admin_log (
 CREATE INDEX IF NOT EXISTS user_admin_log_org_idx ON public.user_admin_log (org_id, created_at DESC);
 ALTER TABLE public.user_admin_log ENABLE ROW LEVEL SECURITY;
 
+-- Tenant boundary, same shape as every other org_id table (the ALL check in 069 requires it).
+DROP POLICY IF EXISTS user_admin_log_tenant_isolation ON public.user_admin_log;
+CREATE POLICY user_admin_log_tenant_isolation
+  ON public.user_admin_log AS RESTRICTIVE FOR ALL
+  USING      (org_id = public.current_org_id() AND public.is_org_member(org_id))
+  WITH CHECK (org_id = public.current_org_id() AND public.is_org_member(org_id));
+
 DROP POLICY IF EXISTS "Admin log SELECT — company admins" ON public.user_admin_log;
 CREATE POLICY "Admin log SELECT — company admins"
   ON public.user_admin_log FOR SELECT

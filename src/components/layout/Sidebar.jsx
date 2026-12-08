@@ -30,7 +30,6 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { OrgSwitcher } from './OrgSwitcher.jsx'
 import {
   LayoutDashboard,
-  Users,
   UserCog,
   Calendar,
   CheckSquare,
@@ -57,7 +56,6 @@ import { Avatar }       from '../ui/Avatar.jsx'
 const WORKSPACE_ITEMS = [
   { label: 'Dashboard',     to: '/dashboard',     icon: LayoutDashboard },
   { label: 'Leads',         to: '/leads',         icon: Target },
-  { label: 'Contacts',      to: '/contacts',      icon: Users },
   { label: 'Prospects',     to: '/prospects',     icon: ListChecks },
   { label: 'Clients',       to: '/clients',       icon: BadgeCheck },
   { label: 'Opportunities', to: '/opportunities', icon: Briefcase },

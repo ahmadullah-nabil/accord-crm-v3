@@ -21,10 +21,8 @@ import { LeadsPage }     from './pages/LeadsPage.jsx'
 import { LeadRecordPage } from './pages/LeadRecordPage.jsx'
 import { ClientsPage }      from './pages/ClientsPage.jsx'
 import { ClientRecordPage } from './pages/ClientRecordPage.jsx'
-import { ContactsPage }  from './pages/ContactsPage.jsx'
 import { ProspectsPage } from './pages/ProspectsPage.jsx'
 import { ProspectRecordPage } from './pages/ProspectRecordPage.jsx'
-import { ContactRecordPage } from './pages/ContactRecordPage.jsx'
 import { MeetingsPage }  from './pages/MeetingsPage.jsx'
 import { MeetingRecordPage } from './pages/MeetingRecordPage.jsx'
 import { TasksPage }     from './pages/TasksPage.jsx'
@@ -93,14 +91,14 @@ export default function App() {
               the static segment wins; react-router v6 ranks static above
               dynamic regardless, but the order also reads correctly. */}
           <Route path="/leads/:id" element={<LeadRecordPage />} />
-          <Route path="/contacts"  element={<ContactsPage />} />
+          <Route path="/contacts"  element={<Navigate to="/dashboard" replace />} />
           {/* step087 - Prospects, open to every signed-in member like Contacts. */}
           <Route path="/prospects" element={<ProspectsPage />} />
           <Route path="/prospects/:id" element={<ProspectRecordPage />} />
           {/* step043 — the second record route. Same ordering rule as
               /leads/:id: static segment declared first so the file reads
               the way react-router already ranks it. */}
-          <Route path="/contacts/:id" element={<ContactRecordPage />} />
+          <Route path="/contacts/:id" element={<Navigate to="/dashboard" replace />} />
           <Route path="/meetings"  element={<MeetingsPage />} />
           {/* step048 — the fifth and last record route. Same ordering rule
               as the four above. */}

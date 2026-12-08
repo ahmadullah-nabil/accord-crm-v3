@@ -50,6 +50,8 @@ import { todayLocal }            from '../lib/dates.js'
 import { hasValue }              from '../lib/hasValue.js'
 import { ClientRail }            from '../components/clients/ClientRail.jsx'
 import { ClientInfoBlock }       from '../components/clients/ClientInfoBlock.jsx'
+import { ErrorBoundary } from '../components/ui/ErrorBoundary.jsx'
+import { ClientTermsSection }    from '../components/clients/ClientTermsSection.jsx'
 import { NextFollowUpLine }      from '../components/leads/NextFollowUpLine.jsx'
 import { LeadHistory }           from '../components/leads/LeadHistory.jsx'
 import { AddActivityDialog }     from '../components/leads/AddActivityDialog.jsx'
@@ -85,7 +87,7 @@ export function ClientRecordPage() {
   // Re-derive the rail when any filter or the sort changes.
   useClientsStore((s) => [
     s.searchQuery, s.statusFilter, s.groupFilter, s.pricingFilter, s.moduleFilter,
-    s.paymentFilter, s.assigneeFilter, s.sortField, s.sortDir,
+    s.paymentFilter, s.assigneeFilter, s.reviewFilter, s.sortField, s.sortDir,
   ].join('|'))
   const del = useDeleteClient()
 
@@ -221,6 +223,9 @@ export function ClientRecordPage() {
                   onReschedule={(d) => actions.reschedule(next, d)}
                 />
                 <ClientInfoBlock client={client} />
+                <ErrorBoundary name="client-terms" compact title="The commercial terms could not be shown.">
+                  <ClientTermsSection client={client} canEdit={Boolean(perms.canEdit)} />
+                </ErrorBoundary>
                 <LeadHistory
                   lead={client} recordId={client.id} relatedType="client" noun="client" canAdd={canLog}
                   rows={rows} fileCount={files.length}

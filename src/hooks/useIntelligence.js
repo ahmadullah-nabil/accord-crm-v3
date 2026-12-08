@@ -26,6 +26,7 @@ import { notifKeys }          from './useNotifications.js'
 import { supabase }           from '../lib/supabaseClient.js'
 import {
   notifyOverdueTask,
+  notifyPriceReviewDue,
   notifyStaleOpportunity,
   notifyInactiveLead,
 } from '../services/notificationsService.js'
@@ -110,6 +111,24 @@ async function runIntelligenceScan(userId, qc) {
     }
   } catch (err) {
     console.warn('[intelligence] overdue tasks scan failed:', err.message)
+  }
+
+  // ── Price-review reminders due today (step109) ─────────────────────────────
+  try {
+    const { data: reviews } = await supabase
+      .from('tasks')
+      .select('id, title, due_date')
+      .contains('tags', ['price_review'])
+      .neq('status', 'Completed')
+      .eq('due_date', todayStr)
+
+    for (const task of reviews ?? []) {
+      if (skip('price_review_due', task.id)) continue
+      await notifyPriceReviewDue({ recipientId: userId, taskTitle: task.title, taskId: task.id, dueDate: task.due_date })
+      created++
+    }
+  } catch (err) {
+    console.warn('[intelligence] price review scan failed:', err.message)
   }
 
   // ── Stale opportunities ────────────────────────────────────────────────────

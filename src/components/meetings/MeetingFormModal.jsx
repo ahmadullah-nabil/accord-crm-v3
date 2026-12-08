@@ -14,6 +14,7 @@ import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { useAuthStore }        from '../../stores/authStore.js'
 import { AttendeePicker }      from './AttendeePicker.jsx'
 import { DateField } from '../ui/DateField.jsx'
+import { relatedTypeOptions } from '../../config/modules.js'
 
 // A short list beats a 400-entry dropdown: these cover the zones this CRM
 // actually schedules across today. `Intl.supportedValuesOf('timeZone')` is the
@@ -447,7 +448,7 @@ export function MeetingFormModal() {
                     }))
                   }}
                 >
-                  {RELATED_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                  {relatedTypeOptions(RELATED_TYPES, form.relatedType).map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </Field>
               {form.relatedType !== 'None' && (

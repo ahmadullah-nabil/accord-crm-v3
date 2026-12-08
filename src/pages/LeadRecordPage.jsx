@@ -54,6 +54,7 @@ import { MeetingFormModal }   from '../components/meetings/MeetingFormModal.jsx'
 import { MeetingDetailPanel } from '../components/meetings/MeetingDetailPanel.jsx'
 import { TaskFormModal }      from '../components/tasks/TaskFormModal.jsx'
 import { TaskDetailPanel }    from '../components/tasks/TaskDetailPanel.jsx'
+import { ErrorBoundary } from '../components/ui/ErrorBoundary.jsx'
 import { OppFormModal }       from '../components/opportunities/OppFormModal.jsx'
 
 const HIDE_KEY = 'accord.leadHistory.hideSystem'
@@ -227,11 +228,13 @@ export function LeadRecordPage() {
                   onReschedule={(d) => actions.reschedule(next, d)}
                 />
                 <LeadInfoBlock lead={lead} />
+                <ErrorBoundary name="lead-history" compact title="The history could not be shown.">
                 <LeadHistory
                   lead={lead} rows={rows} fileCount={files.length}
                   hideSystem={hideSystem} onToggleSystem={setHide}
                   highlightId={highlightId} onAdd={() => setDialogOpen(true)}
                 />
+                </ErrorBoundary>
               </div>
             </>
           ) : (

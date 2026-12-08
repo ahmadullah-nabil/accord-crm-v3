@@ -28,14 +28,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Search, Loader2, AlertCircle, CornerDownLeft, Plus,
-  Target, Users, Briefcase, Calendar, CheckSquare,
+  Target, Briefcase, Calendar, CheckSquare,
   LayoutDashboard, BarChart2, Bell, Settings, UserCog, BadgeCheck, ListChecks,
 } from 'lucide-react'
 import { useUiStore }       from '../../stores/uiStore.js'
 import { useGlobalSearch }  from '../../hooks/useGlobalSearch.js'
 import { MIN_QUERY_LENGTH } from '../../services/searchService.js'
 import { useLeadsStore }         from '../../stores/leadsStore.js'
-import { useContactsStore }      from '../../stores/contactsStore.js'
 import { useProspectsStore }     from '../../stores/prospectsStore.js'
 import { useOpportunitiesStore } from '../../stores/opportunitiesStore.js'
 import { useMeetingsStore }      from '../../stores/meetingsStore.js'
@@ -45,7 +44,6 @@ import { useClientsStore }       from '../../stores/clientsStore.js'
 // type → icon, existing route, and the store that owns its detail panel.
 const ENTITY_UI = {
   lead:        { icon: Target,      route: '/leads',         store: useLeadsStore },
-  contact:     { icon: Users,       route: '/contacts',      store: useContactsStore },
   prospect:    { icon: ListChecks,  route: '/prospects',     store: useProspectsStore, detailRoute: (id) => `/prospects/${id}` },
   opportunity: { icon: Briefcase,   route: '/opportunities', store: useOpportunitiesStore },
   meeting:     { icon: Calendar,    route: '/meetings',      store: useMeetingsStore },
@@ -55,7 +53,6 @@ const ENTITY_UI = {
 const NAV_COMMANDS = [
   { label: 'Dashboard',     to: '/dashboard',     icon: LayoutDashboard },
   { label: 'Leads',         to: '/leads',         icon: Target },
-  { label: 'Contacts',      to: '/contacts',      icon: Users },
   { label: 'Prospects',     to: '/prospects',     icon: ListChecks },
   { label: 'Clients',       to: '/clients',       icon: BadgeCheck },
   { label: 'Opportunities', to: '/opportunities', icon: Briefcase },
@@ -78,7 +75,6 @@ const NAV_COMMANDS = [
 // set-then-navigate sequence the record results use. Navigating first would
 // set the flag against a page that is still unmounting.
 const CREATE_COMMANDS = [
-  { label: 'New contact',     route: '/contacts',      store: useContactsStore,      icon: Users },
   { label: 'New prospect',    route: '/prospects',     store: useProspectsStore,     icon: ListChecks },
   { label: 'New lead',        route: '/leads',         store: useLeadsStore,         icon: Target },
   { label: 'New client',      route: '/clients',       store: useClientsStore,       icon: BadgeCheck },

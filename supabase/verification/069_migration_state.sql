@@ -1468,6 +1468,77 @@ checks(mig, what, ok, detail) AS (
          AND NOT has_function_privilege('authenticated', 'public.account_create_finish(uuid,uuid,text,text,uuid)', 'EXECUTE'),
          'FAIL = a browser could claim an invite or create a membership: re-run 049'
 
+  -- ═══════════════════════ 050 · step109 ═══════════════════
+  UNION ALL
+  SELECT '050', 'client_commercial_terms + history exist with RLS on',
+         to_regclass('public.client_commercial_terms') IS NOT NULL AND to_regclass('public.client_commercial_terms_history') IS NOT NULL
+         AND (SELECT bool_and(c.relrowsecurity) FROM pg_class c
+              WHERE c.oid IN (to_regclass('public.client_commercial_terms'), to_regclass('public.client_commercial_terms_history'))),
+         'absent = run 050_client_commercial_terms.sql (Convert to client and Commercial terms need it)'
+
+  UNION ALL
+  SELECT '050', 'both terms tables have a RESTRICTIVE tenant-isolation policy',
+         (SELECT count(*) FROM pg_policies WHERE schemaname = 'public'
+            AND tablename IN ('client_commercial_terms','client_commercial_terms_history')
+            AND permissive = 'RESTRICTIVE' AND policyname LIKE '%tenant_isolation') = 2,
+         'FAIL = tenant isolation missing on a terms table: re-run 050'
+
+  UNION ALL
+  SELECT '050', 'terms history is append-only (no UPDATE or DELETE policy)',
+         to_regclass('public.client_commercial_terms_history') IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public'
+                         AND tablename = 'client_commercial_terms_history' AND cmd IN ('UPDATE','DELETE','ALL') AND permissive = 'PERMISSIVE'),
+         'FAIL = history can be edited or deleted'
+
+  UNION ALL
+  SELECT '050', 'no open write policy on the terms tables (writes go through can_write_client)',
+         to_regclass('public.client_commercial_terms') IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public'
+                         AND tablename IN ('client_commercial_terms','client_commercial_terms_history')
+                         AND cmd IN ('INSERT','UPDATE','DELETE') AND permissive = 'PERMISSIVE'
+                         AND (COALESCE(qual,'') || COALESCE(with_check,'')) NOT LIKE '%can_%_client%'),
+         'FAIL = a write policy does not use the clients role rule'
+
+  UNION ALL
+  SELECT '050', 'only one ACTIVE terms row per client (partial unique index)',
+         EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'client_terms_one_active_idx'),
+         'absent = run 050'
+
+  UNION ALL
+  SELECT '050', 'terms check constraints exist (percent ranges, months, tiers)',
+         (SELECT count(*) FROM pg_constraint WHERE conrelid = to_regclass('public.client_commercial_terms') AND contype = 'c') >= 8,
+         'fewer than 8 CHECKs = run 050'
+
+  UNION ALL
+  SELECT '050', 'RPCs exist, are SECURITY INVOKER; anon/PUBLIC cannot run any 050 function; authenticated can run the three public RPCs',
+         -- all nine functions exist
+         (SELECT count(*) FROM unnest(ARRAY[
+            'public.convert_lead_to_client(uuid,jsonb,jsonb,jsonb,text,boolean)','public.save_client_terms(uuid,jsonb,jsonb)',
+            'public.apply_price_increase(uuid)','public._write_client_terms(uuid,jsonb,jsonb,text)',
+            'public.terms_pick_price(jsonb,integer)','public.terms_tiers_valid(jsonb)','public.client_terms_set_updated_at()',
+            'public.can_write_client(uuid)','public.can_delete_client(uuid)']) f WHERE to_regprocedure(f) IS NOT NULL) = 9
+         -- the four RPCs are not SECURITY DEFINER (they run under the caller's RLS)
+         AND NOT COALESCE((SELECT bool_or(p.prosecdef) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                  WHERE n.nspname = 'public' AND p.proname IN ('convert_lead_to_client','save_client_terms','apply_price_increase','_write_client_terms')), false)
+         -- anon and PUBLIC can execute none of the nine
+         AND NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                  WHERE n.nspname = 'public'
+                    AND p.proname IN ('convert_lead_to_client','save_client_terms','apply_price_increase','_write_client_terms',
+                                      'terms_pick_price','terms_tiers_valid','client_terms_set_updated_at','can_write_client','can_delete_client')
+                    AND (has_function_privilege('anon', p.oid, 'EXECUTE')
+                         OR EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
+                                    WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE')))
+         -- authenticated can run the three public RPCs
+         AND COALESCE(has_function_privilege('authenticated', to_regprocedure('public.convert_lead_to_client(uuid,jsonb,jsonb,jsonb,text,boolean)'), 'EXECUTE'), false)
+         AND COALESCE(has_function_privilege('authenticated', to_regprocedure('public.save_client_terms(uuid,jsonb,jsonb)'), 'EXECUTE'), false)
+         AND COALESCE(has_function_privilege('authenticated', to_regprocedure('public.apply_price_increase(uuid)'), 'EXECUTE'), false),
+         'FAIL = a function is missing, SECURITY DEFINER, runnable by anon/PUBLIC, or the three RPCs are not granted to authenticated: re-run 050 (section 7c)'
+
+  UNION ALL
+  SELECT '050', 'no lead has more than one client (clients_one_per_lead_idx)',
+         EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'clients_one_per_lead_idx'),
+         'absent = some leads already have two clients; clean them up, then re-run 050'
+
   UNION ALL
   SELECT 'ALL', 'every auth user has an active membership',
          d.users_no_membership = 0,

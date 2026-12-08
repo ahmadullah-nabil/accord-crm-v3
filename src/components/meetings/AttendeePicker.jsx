@@ -20,6 +20,7 @@ import React, { useMemo, useState } from 'react'
 import { Users, Plus, X, Search, Mail } from 'lucide-react'
 
 import { useContacts } from '../../hooks/useContacts.js'
+import { isModuleEnabled } from '../../config/modules.js'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
@@ -37,7 +38,9 @@ export function AttendeePicker({ attendees = [], onChange, disabled = false }) {
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
 
-  const { data: contacts = [] } = useContacts()
+  // step109: contact suggestions only while the Contacts module is on; typed emails still work.
+  const { data: contactRows = [] } = useContacts()
+  const contacts = isModuleEnabled('contacts') ? contactRows : []
 
   const taken = useMemo(
     () => new Set(attendees.map((a) => a.email.toLowerCase())),

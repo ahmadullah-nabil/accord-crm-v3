@@ -26,14 +26,14 @@ export const contactKeys = {
 }
 
 // ── useContacts — fetch list ───────────────────────────────────────────────────
-export function useContacts() {
+export function useContacts({ enabled = true } = {}) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
 
   return useQuery({
     queryKey: contactKeys.all(),
     queryFn:  getContacts,
     staleTime: 1000 * 60 * 2,   // 2 minutes
-    enabled:   isAuthenticated,  // don't query until JWT is ready
+    enabled:   isAuthenticated && enabled,  // don't query until JWT is ready (step109: or while Contacts is off)
   })
 }
 

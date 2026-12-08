@@ -3,6 +3,8 @@
 // Same split as opportunitiesStore.
 import { create } from 'zustand'
 import { monthlyAmount } from '../lib/clientPricing.js'
+import { reviewDueWithin } from '../lib/commercialTerms.js'
+import { todayLocal } from '../lib/dates.js'
 
 const text = (v) => (typeof v === 'string' ? v.toLowerCase() : '')
 
@@ -12,6 +14,7 @@ function sortValue(c, field) {
     case 'monthly':      return monthlyAmount(c).amount
     case 'headcount':    return c.headcount
     case 'signingDate':  return c.signingDate || null
+    case 'priceReview':  return c.priceReviewDate || null
     case 'name':         return c.name ? c.name.toLowerCase() : null
     default: {
       const v = c[field]
@@ -29,6 +32,7 @@ export const useClientsStore = create((set, get) => ({
   moduleFilter:  'All',
   paymentFilter: 'All',
   assigneeFilter:'All',
+  reviewFilter:  'All',      // step109: 'All' | 'due90' (price review within 90 days)
   sortField:     'name',
   sortDir:       'asc',
 
@@ -45,6 +49,7 @@ export const useClientsStore = create((set, get) => ({
   setModuleFilter:   (v) => set({ moduleFilter: v }),
   setPaymentFilter:  (v) => set({ paymentFilter: v }),
   setAssigneeFilter: (v) => set({ assigneeFilter: v }),
+  setReviewFilter:   (v) => set({ reviewFilter: v }),
   setSort: (field) =>
     set((s) => ({
       sortField: field,
@@ -52,7 +57,7 @@ export const useClientsStore = create((set, get) => ({
     })),
   clearFilters: () => set({
     searchQuery: '', statusFilter: 'All', groupFilter: 'All', pricingFilter: 'All',
-    moduleFilter: 'All', paymentFilter: 'All', assigneeFilter: 'All',
+    moduleFilter: 'All', paymentFilter: 'All', assigneeFilter: 'All', reviewFilter: 'All',
   }),
 
   openDetail:     (id) => set({ selectedClientId: id, detailPanelOpen: true }),
@@ -66,8 +71,9 @@ export const useClientsStore = create((set, get) => ({
   applyFilters: (clients = []) => {
     const {
       searchQuery, statusFilter, groupFilter, pricingFilter, moduleFilter,
-      paymentFilter, assigneeFilter, sortField, sortDir,
+      paymentFilter, assigneeFilter, reviewFilter, sortField, sortDir,
     } = get()
+    const today = todayLocal()
     const q = searchQuery.trim().toLowerCase()
 
     const rows = clients.filter((c) => {
@@ -81,6 +87,7 @@ export const useClientsStore = create((set, get) => ({
       if (paymentFilter  !== 'All' && c.paymentStatus !== paymentFilter)  return false
       if (assigneeFilter !== 'All' && c.assignee      !== assigneeFilter) return false
       if (moduleFilter   !== 'All' && !(c.modules ?? []).some((m) => String(m).trim().toLowerCase() === moduleFilter.trim().toLowerCase())) return false
+      if (reviewFilter === 'due90' && !reviewDueWithin({ priceReviewDate: c.priceReviewDate }, today)) return false
       if (pricingFilter  !== 'All') {
         if (pricingFilter === 'none' ? c.pricingModel : c.pricingModel !== pricingFilter) return false
       }

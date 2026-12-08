@@ -8,7 +8,7 @@ export const NOTIFICATION_CATEGORIES = [
 
 export const NOTIFICATION_TYPES = [
   'deal_won', 'deal_lost', 'lead_created', 'lead_moved',
-  'task_completed', 'task_overdue', 'meeting_scheduled',
+  'task_completed', 'task_overdue', 'price_review_due', 'meeting_scheduled',
   'meeting_cancelled', 'team_activity', 'system_update',
 ]
 
@@ -28,6 +28,7 @@ export const TYPE_CONFIG = {
   'lead_moved':        { label: 'Lead Moved',        iconColor: 'text-indigo-500',  bg: 'bg-indigo-50'  },
   'task_completed':    { label: 'Task Completed',    iconColor: 'text-teal-500',    bg: 'bg-teal-50'    },
   'task_overdue':      { label: 'Task Overdue',      iconColor: 'text-orange-500',  bg: 'bg-orange-50'  },
+  'price_review_due':  { label: 'Price Review Due',  iconColor: 'text-amber-500',   bg: 'bg-amber-50'   },
   'meeting_scheduled': { label: 'Meeting Scheduled', iconColor: 'text-blue-500',    bg: 'bg-blue-50'    },
   'meeting_cancelled': { label: 'Meeting Cancelled', iconColor: 'text-red-400',     bg: 'bg-red-50'     },
   'team_activity':     { label: 'Team Activity',     iconColor: 'text-purple-500',  bg: 'bg-purple-50'  },

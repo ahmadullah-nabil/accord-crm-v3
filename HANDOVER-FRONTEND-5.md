@@ -1427,3 +1427,108 @@ Part C: same company for write and read, keys per mutation type (and that every 
 
 ### Could not test
 The real database (RLS, the migrations, the triggers), the Deno functions themselves (only their shared logic and static checks), Supabase Auth behaviour (`email_confirm`, same-password refusal, `admin.createUser`), the browser (pages, copy buttons, the gate on reload, the private-window flows), and the Part C cause on live data (needs the diagnostics output).
+
+
+## 42. step109 — nine modules · Prospect → Lead → Client with commercial terms · price-review reminders
+
+### Read this first
+- **Nothing is committed, no SQL was run.** `custom_access_token_hook`, migrations 042–045 and every existing policy are untouched. No new dependency.
+- **Run migration 050 BEFORE using Convert to client.** Without it the dialog's Confirm fails with "function convert_lead_to_client … not found". The Clients list still loads without 050 (the price-review read is best effort).
+
+### Run order
+1. `supabase/clean-install/050_client_commercial_terms.sql` (idempotent, one transaction, pre-check).
+2. `supabase/verification/069_migration_state.sql` (new `050` rows; all PASS).
+3. Frontend deploy. No Edge Function, no secret, no pg_cron.
+
+If 050 prints "some leads already have more than one client; unique index … NOT created", the rest still applied; clean the duplicates (older code could convert twice from two tabs) and re-run 050 to add the index.
+
+### Part 1 — modules
+- One switch: `src/config/modules.js` (`ENABLED_MODULES`, `DISABLED_MODULES`, `isModuleEnabled`, `redirectForPath`, `relatedTypeOptions`). Add `'contacts'` to `ENABLED_MODULES` to bring it back.
+- Navigation now shows exactly **Dashboard, Leads, Prospects, Clients, Opportunities, Tasks, Meetings, Notifications, Analytics**. Members / Modules / Settings stay as admin pages.
+- **Before, visible but now hidden: only Contacts** (the sidebar, the mobile menu uses the same list, the command palette's navigation + "New contact", global search results and its hint text, the dashboard quick actions "Add Contact" and "Send Email" (both went to /contacts), and "Contacts" as a default-module choice in Settings). Nothing else was removed: Prospects, Opportunities, Meetings, Notifications and Analytics were already in the list.
+- `/contacts` and `/contacts/:id` redirect to `/dashboard`. A stored default-module of "contacts" falls back to the dashboard. Tables, data, policies and the Contacts code are untouched; import/export of contacts is left as is.
+- **Checked with Contacts off:** Clients form hides the Contact picker (a client keeps its `contact_id`); Meeting attendees still accept typed emails, only the contact suggestions are off; Tasks and Meetings no longer offer "Contact" in *Related to* (a record already linked to a contact still shows it); lead page, Opportunities, dashboard widgets and Clients do not read contacts. Leads keep their own contact fields. Old tasks/meetings linked to a contact keep working.
+
+### Part 2 — Prospect → Lead → Client
+- **Convert to client** (lead page and panel) now opens a dialog, pre-filled from the lead: client name, account owner (lead assignee), headcount, MMC/AMC, price (as the first tier), OTC, modules. Sections: client details; recurring price by headcount (tier table: add / remove / edit rows, the row that applies is outlined; no tier → warning and Confirm blocked; OTC is a plain amount); lock months (default 24) and increase % (required, 0 allowed); payment terms (billing 1/3/6/12/custom months, due days, advance %, note); a live calculator (tier, recurring now / after the increase, bill now / after, price review date, first bill date, total contract value for the lock period = OTC + recurring for the lock).
+- **Confirm = one RPC `convert_lead_to_client`**, SECURITY INVOKER (every statement runs under your own RLS), all or nothing. It: creates the client with the same fields the old conversion copied and keeps `clients.lead_id`; stores the terms; sets the lead to **Onboarded**; writes a History entry on the lead (existing `activities`, type `note_added`, `metadata.converted_to_client = true`, text "Converted to client. Headcount …; tier …; MMC; price locked …; +x% after; billed every n month(s).", now, your name); creates the price-review tasks. Then the shared refresh (clients, terms, tasks, dashboard, timeline, search, leads store) and it opens the client.
+- **Atomic, so nothing is left behind** on any failure (rolled back). Errors are plain: "already converted" (the button becomes *View client*, and the dialog links to it if opened), Cancelled/Lost lead (needs the ticked confirmation), "you can create the client but not change this lead's status".
+- **Double conversion** is blocked in the dialog, in the RPC and by a unique index (`clients_one_per_lead_idx`).
+- The server **re-validates the tiers and re-picks the price** from headcount; the browser cannot store a price that is not in the tier table.
+- The client row still gets `headcount`, `pricing_model = 'fixed'`, `fixed_fee` (monthly; AMC ÷ 12 rounded) and `otc` so the existing Clients screens and totals keep working; the active terms are the source of truth for the recurring price.
+- **One decision for you:** if you can see a lead but may not edit it (RLS), the RPC refuses the whole conversion ("not changing this lead's status"). Previously such a user could create a client without the lead changing. I chose all-or-nothing as the spec asked for Onboarded. Say if you want the status change to be best-effort instead.
+
+### Data model (050)
+`client_commercial_terms` (one **active** row per client, partial unique index; older versions `superseded`) and `client_commercial_terms_history` (append-only: action created / edited / price_increase_applied, who, when, old / new values). `org_id` + `fill_org_id`, RESTRICTIVE tenant isolation, SELECT for members, INSERT/UPDATE for people who may edit that client (`can_write_client`, the clients UPDATE rule as a function), DELETE like clients (Admin / AGM / owner via `can_delete_client`); history has no UPDATE or DELETE policy. CHECKs: percent 0–100, months > 0, due days ≥ 0, price / OTC ≥ 0, tiers valid (non-empty, whole-number limits strictly ascending so sorted and non-overlapping), recurring type, status.
+
+### Part 3 — price-review reminders
+- Saving terms creates tasks for the account owner: "Price review: <client> — inform client of the new price (+X% from <date>)", **Follow-up** type, High priority, related to the client (`related_type 'Client'`), tag `price_review`, due 90 / 60 / 30 days before the lock ends; past dates skipped; lock ends in under 30 days (or already passed) = one task due today.
+- Editing terms deletes the **open** price-review tasks of that client and recreates them; **completed ones stay** (the tasks table has no cancelled status).
+- **Notifications are scanner-based here** (`useIntelligence`, every 30 min while someone is signed in), not event-based, so I extended that scanner: a price-review task due today gives a `price_review_due` notification to the person who has it; once overdue the existing overdue notification applies. **No pg_cron or DB function was built**, because it would not reach a person who is not signed in and the in-app scan already covers who is. The tasks already show in Tasks, the overdue count and the dashboard like any task. Say if you want a server-side job (I would write an idempotent function plus an optional pg_cron schedule for you to run).
+- No email is sent. **Copy client message** (client page) opens an editable draft ("Dear <name>, as per our agreement the price for <company> will be revised from <date> to <price> per month/year, effective <Month Year> …") with a Copy button.
+
+### Part 4 — Client page
+- **Commercial terms** section: headcount, tier, recurring now / after the increase, OTC, start, lock, price review date + days left (amber within 90 days, red when passed and not applied), billing frequency with bill amounts, due days, advance, note.
+- **Edit terms** (same form + calculator; saving writes history and recreates reminders; only people who can edit the client). A client with no terms shows "No commercial terms yet" and **Add terms** (same form, started from the client's headcount / monthly fee / OTC).
+- **Billing schedule**: next 12 cycles (bill date, period, due date, amount; derived, not invoices). A cycle uses the increased amount when it **starts on or after** the review date; the first such cycle is highlighted "new price from here". If the lock is not a multiple of the billing frequency, the cycle that straddles the review date still bills at the old price.
+- **Terms history** list (old → new values).
+- **Apply price increase** (`apply_price_increase`): available from the review date (or any time to an Admin; the server enforces it). It supersedes the old version with a new one: every tier raised by the increase %, selected price = increased price, **start date = the review date**, a new lock period from there, OTC 0, history written, **open reminders cleared** (as specified; edit the terms to create reminders for the next review).
+- **Clients list:** new **Price review** column (sortable; amber / red like the page; "No terms" when none) and a **Price review → Due within 90 days** filter (a passed, unapplied date counts as due). The Clients table has no column chooser in this app, so the column is always shown.
+- Delete stays as today.
+
+### Tests (Node, `t109` 46 logic tests + `t109s` 23 static tests, all pass; build and undefined-identifier lint clean)
+Tier selection (below, exact, between, top, above, unsorted, blank); tier validation (empty, overlap, decimal, negative); increase and rounding (10%, half up, 0%, 7.5%); cycle amounts for 1 / 3 / 6 / 12 / custom months for MMC and AMC; calculator (full example, AMC contract value, headcount changes only the recurring price, no tier warning, required fields); review date including month-end clamping; reminder dates (far, past offsets skipped, under 30 days, exactly 30, exactly 90); editing removes only open reminders of that client; double conversion blocked; Lost needs confirmation; pre-fill from the lead; History summary text; client message; review state and the 90-day filter; billing schedule marker; module switch (nine modules, contacts redirects, turning it on restores). Static: nav files have no contacts, routes redirect, the SQL is transactional / idempotent / `array_append` only / RESTRICTIVE tenant policies / no open write policy / history append-only / RPCs SECURITY INVOKER and not callable by anon / CHECKs / server re-picks the price / hook untouched, one RPC call from the dialog, no secrets, no hardcoded px.
+
+### Manual tests
+1. Sidebar and mobile menu show exactly the nine modules plus Members / Modules / Settings; ⌘K has no Contacts; search hint has no contacts; dashboard quick actions have no Contact / Email.
+2. Open `/contacts` and `/contacts/<id>`: you land on the dashboard.
+3. Convert a Prospect to a Lead (unchanged). On the lead, **Convert to client**: add a second tier, 24-month lock, 10%, billing every 3 months; change the headcount and watch the tier, price and calculator move; a headcount above the top tier shows the warning and Confirm is disabled.
+4. Confirm: you land on the client. The lead's History shows "Converted to client…" with the summary under your name, and the lead is Onboarded (hidden by the default Active filter; shown when you pick Onboarded).
+5. Client page: terms, price review date and days left, billing schedule with the "new price from here" marker, history shows "Terms created".
+6. Tasks: three price-review tasks (or fewer / one today when the lock is short), titled as specified, due 90 / 60 / 30 days before the lock end.
+7. Edit terms: change the lock months; the open reminders move; complete one, edit again; the completed one stays.
+8. Apply price increase (as Admin before the date; as a normal editor it is hidden until the date): price changes, history shows it, open reminders are gone.
+9. An older client with no terms: "No commercial terms yet" + Add terms. Clients list: Price review column, the 90-day filter.
+10. Convert the same lead again: the button is *View client*; a second tab shows the clear message. A Cancelled/Lost lead asks for the tick first.
+11. Contacts off: edit a client (no Contact field), create a task / meeting (no Contact option), add a meeting attendee by typing an email.
+12. Switch company: the terms, the Price review column and the History belong to the active company only.
+13. Copy client message: the draft opens, can be edited, Copy puts it on the clipboard.
+
+### Could not test
+The real database: the migration, RLS and the three RPCs have never run (I wrote them against the existing policies and tested their text and the pure rules, not their behaviour; **run 050 and the manual steps 3–8 first and send me any error**). The browser (dialog layout, calculator feel, clipboard, redirects, filter). Notifications firing at the right time (the scanner runs in the app with a signed-in person). Concurrency (two tabs converting at once) beyond the unique index. A Manager / AGM / Employee permission pass on the new tables.
+
+
+## 43. step111 — blank page on "Convert to client"
+
+### Cause (reproduced)
+`ConvertToClientDialog` renders `TermsFormFields`, which passed the **Recurring type** choice to `SegmentedField` as `[{ value, label }]`. `SegmentedField` takes `[[value, label], …]` and destructures each option as an array, so the first render threw `TypeError … is not iterable`. There was no error boundary anywhere in the app, so React unmounted the whole tree: a white page. It crashed on every lead, not only on odd data, and before the dialog showed anything. Reproduced in a Node render test (`t111`): the old option shape throws; the fixed form renders.
+Not the cause (checked): the History renderer (a `note_added` entry with `metadata.body` renders like any note); the lead page with an Onboarded status and a linked client (status chip and *View client* button already handle it); Contacts references (none left in the dialog path); missing 050 (that is an async error, handled below).
+
+### Fix
+1. `TermsFormFields`: options are now `[['mmc', …], ['amc', …]]`.
+2. **Error boundaries** (`components/ui/ErrorBoundary.jsx`): around the app routes (resets on navigation), the lead History, the Convert dialog (with a Close button) and the client Commercial terms section. They show a clear message, a **Reload** button and a "Details: <message>" line, and log to the console. Only render crashes reach them; API errors stay inline.
+3. **Terms states:** loading placeholder, an inline error with **Retry**, and "No commercial terms yet" for missing or malformed terms (tiers that arrive as a string or null are parsed or emptied; the action buttons no longer assume the terms are computed).
+4. **After Confirm:** the dialog waits for the function; a failure shows inline; it navigates only if the result carries a client id, otherwise it says so and stays.
+5. **Migration 050 not run:** a missing function or table gives "The database is not ready for this yet: run migration 050_client_commercial_terms.sql in Supabase, then try again." in the dialog (and the terms read shows "No commercial terms yet" instead of an error). The Clients list already tolerated it.
+
+### Tests and checks
+`t111` (10): the repro; the form renders with a realistic lead, a null headcount, blank MMC/AMC, null OTC, an empty or null lead, empty tiers, blank strings and no covering tier; the calculator never throws on junk; tier parsing; missing-migration detection (and no false positive); the boundary shows the message, Details and Reload and passes children through. `t109` (46) and `t109s` (23) still pass. Build clean; undefined-identifier lint clean on every changed file.
+
+### Manual tests
+1. With 050 applied: Convert to client on a lead; the dialog opens (no blank page); confirm; you land on the client.
+2. A lead with a blank headcount and blank MMC/AMC: the dialog opens, the calculator says to enter a headcount; fill it and Confirm.
+3. A client without terms: "No commercial terms yet" and Add terms. An older client: same, nothing else changes.
+4. Without 050 (or before running it): Confirm shows the "run migration 050" message in the dialog; the page stays.
+5. Error boundary: temporarily add `throw new Error('test')` at the top of `ClientTermsSection`; the client page shows the small boundary message with Details and Reload and the rest of the page works; remove the line. Same on a route to see the full-page boundary; Reload reloads.
+
+### Could not test
+A real browser render (the Node test renders the form on the server; the dialog's Modal, the hooks and the live Supabase calls were not exercised), and the 050-applied conversion end to end (no database access).
+
+
+## 44. step112 — 069 check for the 050 functions corrected · privileges made explicit in 050 · user_admin_log isolation in 049
+
+- **Why the 069 check was wrong:** `save_client_terms` and `convert_lead_to_client` are SECURITY INVOKER and call `_write_client_terms` as the signed-in user, so `authenticated` must be able to EXECUTE it. The old rule forbade that. The "no grant" comment in 050 was also wrong, and `REVOKE … FROM PUBLIC` alone does not remove the direct EXECUTE grants Supabase's default privileges give `anon` / `authenticated`.
+- **069:** the 050 RPC check now requires: all nine 050 functions exist; the four RPCs are not SECURITY DEFINER; `anon` and PUBLIC cannot execute any of the nine; `authenticated` can execute `convert_lead_to_client`, `save_client_terms`, `apply_price_increase`. Nothing forbids `authenticated` on `_write_client_terms`.
+- **050:** new section 7c: `REVOKE ALL … FROM PUBLIC, anon` on all nine functions, `GRANT EXECUTE … TO authenticated` on all but the trigger function `client_terms_set_updated_at`. No function body or policy changed.
+- **049:** adds `user_admin_log_tenant_isolation` (RESTRICTIVE, FOR ALL, `org_id = current_org_id() AND is_org_member(org_id)`, using and with check) before the existing SELECT policy.
+- Not run anywhere. On your live database nothing needs to be re-run for the 069 fix (it is a read-only file); re-running 050 / 049 is optional and idempotent.

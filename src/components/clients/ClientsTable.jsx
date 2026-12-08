@@ -19,6 +19,8 @@ import { useBatchClientPermissions } from '../../hooks/usePermissions.js'
 import { Avatar }    from '../ui/Avatar.jsx'
 import { DataTable } from '../ui/DataTable.jsx'
 import { ListEmpty } from '../ui/ListEmpty.jsx'
+import { reviewState, formatDate } from '../../lib/commercialTerms.js'
+import { todayLocal } from '../../lib/dates.js'
 import { monthlyAmount, pricingLabel, fmtMoney, amountOrZero } from '../../lib/clientPricing.js'
 import { statusColor, paymentStatusColor, fmtDate } from '../../lib/clientsData.js'
 
@@ -63,6 +65,13 @@ export function MonthlyCell({ client }) {
   )
 }
 
+function PriceReviewCell({ client }) {
+  if (!client.priceReviewDate) return <span className="text-xs text-gray-400">{client.hasTerms === false ? 'No terms' : '—'}</span>
+  const r = reviewState(client.priceReviewDate, todayLocal())
+  const tone = r.state === 'passed' ? 'text-red-600 font-medium' : r.state === 'soon' ? 'text-amber-700 font-medium' : 'text-gray-700'
+  return <span className={`text-sm ${tone}`} title={r.days < 0 ? 'Review date passed' : `${r.days} days to go`}>{formatDate(client.priceReviewDate)}</span>
+}
+
 export function ClientsTable({ clients = [], isLoading = false }) {
   const { sortField, sortDir, setSort, openEditModal, openAddModal } = useClientsStore()
   const navigate = useNavigate()
@@ -100,6 +109,8 @@ export function ClientsTable({ clients = [], isLoading = false }) {
       render: (c) => (c.paymentStatus
         ? <span className={`badge ${paymentStatusColor(c.paymentStatus)}`}>{c.paymentStatus}</span>
         : <Dash />) },
+    { key: 'priceReview', label: 'Price review', icon: CalendarDays, sortable: true, width: '150px',
+      render: (c) => <PriceReviewCell client={c} /> },
     { key: 'signingDate', label: 'Signed', icon: CalendarDays, sortable: true, width: '120px',
       render: (c) => fmtDate(c.signingDate) || <Dash /> },
   ]

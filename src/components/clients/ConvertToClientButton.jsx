@@ -1,34 +1,31 @@
 // ─── ConvertToClientButton ────────────────────────────────────────────────────
 //
-// step071. "Convert to client" on a lead. Shared by LeadDetailPanel and
-// LeadRecordPage so the two surfaces cannot drift.
-//
-// Creates a client copying company, modules, assignee, OTC and MMC (as a fixed
-// fee), links it back (clients.lead_id) and opens it. If a client already
-// exists for the lead the button becomes a link to it instead of creating a
-// second one. A failure is shown beside the button, not swallowed.
+// step071 / step109. "Convert to client" on a lead. Shared by LeadDetailPanel and
+// LeadRecordPage. It now opens the commercial-terms dialog (ConvertToClientDialog);
+// the conversion itself is one database function. If a client already exists for
+// the lead the button becomes a link to it instead (double conversion is blocked).
 
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BadgeCheck } from 'lucide-react'
-import { useConvertLeadToClient, useClientForLead } from '../../hooks/useClients.js'
+import { useClientForLead } from '../../hooks/useClients.js'
+import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
+import { ConvertToClientDialog } from './ConvertToClientDialog.jsx'
 
 export function ConvertToClientButton({ lead, onNavigate }) {
   const navigate = useNavigate()
-  const convert  = useConvertLeadToClient()
   const existing = useClientForLead(lead?.id)
-  const [error, setError] = useState('')
+  const [open, setOpen] = useState(false)
 
   if (!lead) return null
 
-  const go = (id) => { onNavigate?.(); navigate(`/clients/${id}`) }
   const cls = `flex items-center gap-1 px-2 min-h-9 rounded-md text-xs font-medium
                bg-emerald-50 text-emerald-700 hover:bg-emerald-100
                transition-colors duration-120 disabled:opacity-50`
 
   if (existing) {
     return (
-      <button type="button" onClick={() => go(existing.id)} className={cls}
+      <button type="button" onClick={() => { onNavigate?.(); navigate(`/clients/${existing.id}`) }} className={cls}
               title="This lead was already converted — open the client">
         <BadgeCheck size={12} /> View client
       </button>
@@ -37,22 +34,15 @@ export function ConvertToClientButton({ lead, onNavigate }) {
 
   return (
     <>
-      <button
-        type="button"
-        disabled={convert.isPending}
-        title="Create a client from this lead (name, modules, pricing)"
-        onClick={() => {
-          setError('')
-          convert.mutate(lead, {
-            onSuccess: (created) => go(created.id),
-            onError:   (err) => setError(err?.message ?? 'Could not convert the lead.'),
-          })
-        }}
-        className={cls}
-      >
-        <BadgeCheck size={12} /> {convert.isPending ? 'Converting…' : 'To client'}
+      <button type="button" onClick={() => setOpen(true)} className={cls}
+              title="Create a client from this lead with its commercial terms">
+        <BadgeCheck size={12} /> Convert to client
       </button>
-      {error && <span className="text-xs text-red-600 max-w-[14rem] truncate" title={error}>{error}</span>}
+      {open && (
+        <ErrorBoundary name="convert-dialog" compact title="The convert dialog could not be shown." onClose={() => setOpen(false)}>
+          <ConvertToClientDialog open lead={lead} existingClient={existing} onClose={() => setOpen(false)} />
+        </ErrorBoundary>
+      )}
     </>
   )
 }

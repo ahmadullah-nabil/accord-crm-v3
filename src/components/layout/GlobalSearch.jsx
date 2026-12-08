@@ -21,13 +21,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Search, Loader2, X, Target, Users, Briefcase, Calendar, CheckSquare, AlertCircle, ListChecks,
+  Search, Loader2, X, Target, Briefcase, Calendar, CheckSquare, AlertCircle, ListChecks,
 } from 'lucide-react'
 import { useGlobalSearch } from '../../hooks/useGlobalSearch.js'
 import { MIN_QUERY_LENGTH } from '../../services/searchService.js'
 import { useLeadsStore }         from '../../stores/leadsStore.js'
 import { useProspectsStore }     from '../../stores/prospectsStore.js'
-import { useContactsStore }      from '../../stores/contactsStore.js'
 import { useOpportunitiesStore } from '../../stores/opportunitiesStore.js'
 import { useMeetingsStore }      from '../../stores/meetingsStore.js'
 import { useTasksStore }         from '../../stores/tasksStore.js'
@@ -35,7 +34,6 @@ import { useTasksStore }         from '../../stores/tasksStore.js'
 // type → icon, existing route, and the store that owns its detail panel
 const ENTITY_UI = {
   lead:        { icon: Target,      route: '/leads',         store: useLeadsStore },
-  contact:     { icon: Users,       route: '/contacts',      store: useContactsStore },
   prospect:    { icon: ListChecks,  route: '/prospects',     store: useProspectsStore, detailRoute: (id) => `/prospects/${id}` },
   opportunity: { icon: Briefcase,   route: '/opportunities', store: useOpportunitiesStore },
   meeting:     { icon: Calendar,    route: '/meetings',      store: useMeetingsStore },
@@ -156,7 +154,7 @@ export function GlobalSearch() {
         aria-expanded={showDropdown}
         aria-controls="global-search-results"
         aria-label="Search the CRM"
-        placeholder="Search leads, contacts…"
+        placeholder="Search leads, prospects…"
         className="input-base pl-9 pr-16 py-2 text-xs h-9 bg-gray-50 border-gray-100"
         value={term}
         onChange={(e) => { setTerm(e.target.value); setOpen(true) }}
@@ -199,7 +197,7 @@ export function GlobalSearch() {
             <div className="px-4 py-6 text-center">
               <Search size={20} className="mx-auto text-gray-300 mb-2" />
               <p className="text-xs text-gray-500">
-                Search leads, contacts, opportunities, meetings and tasks
+                Search leads, prospects, clients, opportunities, meetings and tasks
               </p>
               <p className="text-xs text-gray-400 mt-1">
                 Type at least {MIN_QUERY_LENGTH} characters

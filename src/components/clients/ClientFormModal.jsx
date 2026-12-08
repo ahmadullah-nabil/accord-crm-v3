@@ -39,6 +39,7 @@ import {
   CLIENT_GROUPS, CLIENT_STATUSES, PAYMENT_STATUSES, DEFAULT_CURRENCY, optionsFrom,
 } from '../../lib/clientsData.js'
 import { DateField } from '../ui/DateField.jsx'
+import { isModuleEnabled } from '../../config/modules.js'
 
 const EMPTY = {
   name: '', status: 'Active', signingCeremony: '',
@@ -87,7 +88,7 @@ export function ClientFormModal() {
   const updateM = useUpdateClient()
   const { names: memberNames } = useAssignableMembers()
   const { getSelectableModules, splitModules, isError: modulesError } = useOrgModules()
-  const { data: contacts = [] }      = useContacts()
+  const { data: contacts = [] }      = useContacts({ enabled: isModuleEnabled('contacts') })
   const { data: opportunities = [] } = useOpportunities()
 
   const isOpen = addModalOpen || editModalOpen
@@ -381,6 +382,7 @@ export function ClientFormModal() {
                 </FormRow>
 
                 <FormRow>
+                  {isModuleEnabled('contacts') && (
                   <FormField label="Contact">
                     <select className="input-base" value={form.contactId} onChange={set('contactId')}>
                       <option value="">— None</option>
@@ -389,6 +391,7 @@ export function ClientFormModal() {
                       ))}
                     </select>
                   </FormField>
+                  )}
                   <FormField label="Opportunity">
                     <select className="input-base" value={form.opportunityId} onChange={set('opportunityId')}>
                       <option value="">— None</option>

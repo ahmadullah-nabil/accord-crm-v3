@@ -23,6 +23,7 @@ import { Stepper, StepHeading } from '../ui/Stepper.jsx'
 import { FormSection, FormRow, FormField, FormError, ReviewRow, BlockedHint } from '../ui/FormKit.jsx'
 import { blockReason } from '../../lib/formRules.js'
 import { DateField } from '../ui/DateField.jsx'
+import { relatedTypeOptions } from '../../config/modules.js'
 
 const EMPTY = {
   title:        '',
@@ -310,7 +311,7 @@ export function TaskFormModal() {
                     }))
                   }}
                 >
-                  {RELATED_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                  {relatedTypeOptions(RELATED_TYPES, form.relatedType).map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </FormField>
 

@@ -439,6 +439,24 @@ export function notifyOverdueTask({ recipientId, taskTitle, taskId, dueDate, day
 }
 
 /**
+ * step109. A price-review reminder task is due today: tell the owner to inform the
+ * client of the new price. (Once it is overdue the generic task_overdue scan takes over.)
+ */
+export function notifyPriceReviewDue({ recipientId, taskTitle, taskId, dueDate }) {
+  return createNotification({
+    userId:     recipientId,
+    actor:      'System',
+    category:   'Tasks',
+    type:       'price_review_due',
+    title:      taskTitle,
+    body:       `This price-review reminder is due today (${dueDate}). Open the client to copy the message for the client.`,
+    entityType: 'task',
+    entityId:   taskId,
+    metadata:   { dueDate, priceReview: true },
+  })
+}
+
+/**
  * Create a stale opportunity notification for the assignee.
  */
 export function notifyStaleOpportunity({ recipientId, oppTitle, oppId, daysSinceActivity, stage }) {
