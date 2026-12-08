@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   fetchKpiSummary,
   fetchRevenueTimeSeries,
-  fetchLeadPriorities,
+  fetchLeadStatuses,
   fetchLeadsBySource,
   fetchLeadStats,
   fetchTaskStats,
@@ -15,7 +15,7 @@ import {
 export const analyticsKeys = {
   kpi:      (range) => ['analytics', 'kpi',      range],
   revenue:  (range) => ['analytics', 'revenue',  range],
-  priorities: (range) => ['analytics', 'priorities', range],
+  statuses: (range) => ['analytics', 'statuses', range],
   sources:  (range) => ['analytics', 'sources',  range],
   leads:    (range) => ['analytics', 'leads',    range],
   tasks:    (range) => ['analytics', 'tasks',    range],
@@ -58,10 +58,10 @@ export function useAnalyticsRevenue(range, { enabled = true } = {}) {
   })
 }
 
-export function useAnalyticsLeadPriorities(range, { enabled = true } = {}) {
+export function useAnalyticsLeadStatuses(range, { enabled = true } = {}) {
   return useQuery({
-    queryKey: analyticsKeys.priorities(range),
-    queryFn:  () => fetchLeadPriorities(range),
+    queryKey: analyticsKeys.statuses(range),
+    queryFn:  () => fetchLeadStatuses(range),
     staleTime: STALE,
     enabled,
   })

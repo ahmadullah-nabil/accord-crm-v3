@@ -7,8 +7,8 @@
 // alwaysOn · width (rem) · align · sortable · interactive (cell holds a button or
 // link, so a click on it must not open the lead) · render(lead, ctx).
 // `ctx` = { has: (key) => boolean } so the Company sub-line can drop what has its
-// own column. DEFAULT set = exactly what the table showed before step096:
-// Company, One-time cost, MMC / AMC, Priority, Source, Assignee, Last activity.
+// own column. DEFAULT set (step101): Company, Headcount, Priority, One-time cost, MMC / AMC.
+// Source, Assignee, Last activity and the rest are in the Columns panel, off by default.
 // Stage is not here on purpose (it is behind the disabled LEADS_STAGE_ENABLED flag).
 //
 // NOT here: "Next follow-up". A lead holds no follow-up date; tasks link to it only
@@ -17,6 +17,8 @@ import React from 'react'
 import { Building2, DollarSign, RefreshCw, Flag, Radio, User, Clock } from 'lucide-react'
 import { Avatar } from '../components/ui/Avatar.jsx'
 import { CopyText } from '../components/ui/CopyText.jsx'
+import { LeadStatusChip } from '../components/leads/LeadStatus.jsx'
+import { statusOf } from './leadStatus.js'
 import { PRIORITY_COLORS } from '../stores/leadsStore.js'
 import { sourceText } from './leadValue.js'
 import { shortMoney } from './money.js'
@@ -58,16 +60,20 @@ export const LEAD_COLUMNS = [
   },
   { key: 'email', label: 'Email', defaultOn: false, sortable: true, width: '13rem', render: (l) => clip(l.email, '13rem') },
   {
-    key: 'headcount', label: 'Headcount', defaultOn: false, align: 'right', width: '6.5rem',
-    render: (l) => l.headcount === null || l.headcount === undefined
+    key: 'headcount', label: 'Headcount', defaultOn: true, sortable: true, align: 'right', width: '6.5rem',
+    // plain number, empty when blank (step101)
+    render: (l) => l.headcount === null || l.headcount === undefined || l.headcount === ''
       ? null : <span className="tnum whitespace-nowrap">{Number(l.headcount).toLocaleString('en-US')}</span>,
   },
   {
     key: 'priority', label: 'Priority', icon: Flag, defaultOn: true, width: '6.9rem',
     render: (l) => <span className={`badge ${PRIORITY_COLORS[l.priority] || 'bg-gray-100 text-gray-600'}`}>{l.priority}</span>,
   },
+  // step099: Lead Status chip. Off by default so the default table is unchanged.
+  { key: 'status', label: 'Status', defaultOn: false, sortable: true, width: '8.5rem',
+    render: (l) => <LeadStatusChip status={statusOf(l)} /> },
   {
-    key: 'source', label: 'Source', icon: Radio, defaultOn: true, width: '7.5rem',
+    key: 'source', label: 'Source', icon: Radio, defaultOn: false, width: '7.5rem',
     // One line with an ellipsis; the full text (with "Other: …") is the tooltip.
     render: (l) => {
       const s = sourceText(l)
@@ -102,7 +108,7 @@ export const LEAD_COLUMNS = [
   },
   { key: 'scopeOfCustomization', label: 'Scope of Customization', defaultOn: false, width: '14rem', render: (l) => clip(l.scopeOfCustomization, '14rem') },
   {
-    key: 'assignee', label: 'Assignee', icon: User, defaultOn: true, width: '9.4rem',
+    key: 'assignee', label: 'Assignee', icon: User, defaultOn: false, width: '9.4rem',
     // Nullable: leads store a NAME and nothing requires one.
     render: (l) => l.assignee
       ? <div className="flex items-center gap-1.5"><Avatar name={l.assignee} size="xs" /><span className="truncate">{l.assignee}</span></div>
@@ -110,7 +116,7 @@ export const LEAD_COLUMNS = [
   },
   { key: 'createdAt', label: 'Created', defaultOn: false, sortable: true, width: '7.5rem',
     render: (l) => <span className="text-gray-500 whitespace-nowrap">{formatDisplayDate(l.createdAt) || l.createdAt || ''}</span> },
-  { key: 'lastActivity', label: 'Last activity', icon: Clock, defaultOn: true, sortable: true, width: '8.1rem',
+  { key: 'lastActivity', label: 'Last activity', icon: Clock, defaultOn: false, sortable: true, width: '8.1rem',
     render: (l) => <span className="text-gray-500">{l.lastActivity}</span> },
 ]
 

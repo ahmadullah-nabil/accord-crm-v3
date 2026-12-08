@@ -1386,6 +1386,39 @@ checks(mig, what, ok, detail) AS (
                    AND pt.tablename = 'notifications'),
          'no migration 022–039 adds a publication entry'
 
+  -- ═══════════════════════ 046 · leads.status (step099) ═══════════════════
+  UNION ALL
+  SELECT '046', 'leads.status exists: text, NOT NULL, default ''active''',
+         EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_schema = 'public' AND table_name = 'leads' AND column_name = 'status'
+                   AND data_type = 'text' AND is_nullable = 'NO'
+                   AND column_default LIKE '%active%'),
+         'absent = run 046_leads_status.sql (the Leads page, search and the Dashboard read this column)'
+
+  UNION ALL
+  SELECT '046', 'leads_status_check allows exactly active, paused, onboarded, unlikely, lost',
+         EXISTS (SELECT 1 FROM pg_constraint
+                 WHERE conrelid = to_regclass('public.leads') AND conname = 'leads_status_check' AND contype = 'c'
+                   AND pg_get_constraintdef(oid) LIKE '%active%' AND pg_get_constraintdef(oid) LIKE '%paused%'
+                   AND pg_get_constraintdef(oid) LIKE '%onboarded%' AND pg_get_constraintdef(oid) LIKE '%unlikely%'
+                   AND pg_get_constraintdef(oid) LIKE '%lost%'),
+         'absent = run 046; without it a bad status string could be stored'
+
+  UNION ALL
+  SELECT '046', 'index leads_org_status_idx exists on (org_id, status)',
+         EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'leads'
+                 AND indexname = 'leads_org_status_idx'),
+         'absent = run 046 (only slows the Status filter and the counts)'
+
+  UNION ALL
+  SELECT '046', 'no lead has a status outside the five keys',
+         CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
+                           WHERE table_schema = 'public' AND table_name = 'leads' AND column_name = 'status')
+              THEN NOT EXISTS (SELECT 1 FROM public.leads
+                               WHERE status NOT IN ('active','paused','onboarded','unlikely','lost'))
+              ELSE false END,
+         'the CHECK makes this impossible once 046 has run'
+
   UNION ALL
   SELECT 'ALL', 'every auth user has an active membership',
          d.users_no_membership = 0,

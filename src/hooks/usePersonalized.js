@@ -9,6 +9,7 @@
 import { useQuery }         from '@tanstack/react-query'
 import { useAuthStore }     from '../stores/authStore.js'
 import { useLeadsStore }    from '../stores/leadsStore.js'
+import { isOpenLead }       from '../lib/leadStatus.js'
 import { getTasks }         from '../services/tasksService.js'
 import { getMeetings }      from '../services/meetingsService.js'
 import { taskKeys }         from './useTasks.js'
@@ -131,7 +132,7 @@ export function useMyPipeline() {
 
   if (!user?.name) return { myLeads: [], totalValue: 0, byStage: {} }
 
-  const myLeads = leads.filter((l) => l.assignee === user.name && l.stage !== 'Lost')
+  const myLeads = leads.filter((l) => l.assignee === user.name && l.stage !== 'Lost' && isOpenLead(l))
   const totalValue = myLeads.reduce((sum, l) => sum + (Number(l.value) || 0), 0)
 
   const byStage = myLeads.reduce((acc, l) => {

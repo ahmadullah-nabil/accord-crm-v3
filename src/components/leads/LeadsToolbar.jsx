@@ -28,11 +28,12 @@
 
 import React, { useState } from 'react'
 import { Plus, Upload, LayoutList, Kanban, User } from 'lucide-react'
-import { useQueryClient } from '@tanstack/react-query'
 import { useLeadsStore, STAGES, PRIORITIES, SOURCES } from '../../stores/leadsStore.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { useAuthStore }  from '../../stores/authStore.js'
 import { isManager }     from '../../lib/permissions.js'
+import { useImportRefresh } from '../../hooks/useImportRefresh.js'
+import { ImportNotice } from '../ui/ImportNotice.jsx'
 import { ImportModal }   from '../import-export/ImportModal.jsx'
 import { ExportButton }  from '../import-export/ExportButton.jsx'
 import { ViewHeader }    from '../ui/ViewHeader.jsx'
@@ -42,6 +43,7 @@ import { LEAD_COLUMNS } from '../../lib/leadColumns.jsx'
 import { useImportRequest } from '../ui/ListEmpty.jsx'
 import { Segmented, SegButton } from '../ui/Segmented.jsx'
 import { LEADS_STAGE_ENABLED } from '../../lib/leadsConfig.js'
+import { LEAD_STATUSES } from '../../lib/leadStatus.js'
 
 export function LeadsToolbar({ total, filtered }) {
   const {
@@ -50,6 +52,7 @@ export function LeadsToolbar({ total, filtered }) {
     priorityFilter, setPriorityFilter,
     sourceFilter, setSourceFilter,
     assigneeFilter, setAssigneeFilter,
+    statusFilter, setStatusFilter,
     viewMode, setViewMode,
     openAddModal, clearFilters,
   } = useLeadsStore()
@@ -59,18 +62,18 @@ export function LeadsToolbar({ total, filtered }) {
   const canImport = isManager(user)
   const [showImport, setShowImport] = useState(false)
   useImportRequest('leads', () => setShowImport(true))   // step091: empty-state Import button
-  const qc = useQueryClient()
+  const { afterImport, onClosed: onImportClosed } = useImportRefresh('leads')
 
   const { names: assigneeNames } = useAssignableMembers()
 
   const isMineActive =
     assigneeFilter === (user?.name ?? '') &&
     stageFilter === 'All' && priorityFilter === 'All' &&
-    sourceFilter === 'All' && searchQuery === ''
+    sourceFilter === 'All' && statusFilter === 'All' && searchQuery === ''
 
   const hasFilters =
     Boolean(searchQuery) || stageFilter !== 'All' || priorityFilter !== 'All' ||
-    sourceFilter !== 'All' || assigneeFilter !== 'All'
+    sourceFilter !== 'All' || assigneeFilter !== 'All' || statusFilter !== 'All'
 
   return (
     <>
@@ -115,6 +118,9 @@ export function LeadsToolbar({ total, filtered }) {
             ? [{ label: 'Stage', value: stageFilter, onChange: setStageFilter, options: STAGES }]
             : []),
           { label: 'Priority', value: priorityFilter, onChange: setPriorityFilter, options: PRIORITIES },
+          // step099: Lead Status. The idle option reads "All statuses"; the value is the stored key.
+          { label: 'Status', allLabel: 'All statuses', value: statusFilter, onChange: setStatusFilter,
+            options: LEAD_STATUSES.map((s) => ({ value: s.key, label: s.label })) },
           { label: 'Source',   value: sourceFilter,   onChange: setSourceFilter,   options: SOURCES },
           { label: 'Assignee', value: assigneeFilter, onChange: setAssigneeFilter, options: assigneeNames },
         ]}
@@ -140,14 +146,15 @@ export function LeadsToolbar({ total, filtered }) {
         }
       />
 
+      {/* step101: the list and every dependent number reload as soon as the import succeeds; the
+          result dialog stays open until the person closes it, and closing it goes to the top. */}
+      <ImportNotice module="leads" visible={filtered} hasFilters={hasFilters} onClear={clearFilters} />
+
       {showImport && (
         <ImportModal
           entityType="lead"
-          onClose={() => setShowImport(false)}
-          onSuccess={() => {
-            setShowImport(false)
-            qc.invalidateQueries({ queryKey: ['leads'] })
-          }}
+          onClose={() => { setShowImport(false); onImportClosed() }}
+          onSuccess={(n) => afterImport(n, filtered)}
         />
       )}
     </>

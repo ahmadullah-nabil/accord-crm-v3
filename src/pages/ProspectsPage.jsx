@@ -31,6 +31,7 @@ import { ProspectFormModal }    from '../components/prospects/ProspectFormModal.
 import { ConvertDialog }        from '../components/prospects/ConvertDialog.jsx'
 import { LinkPickerDialog }     from '../components/prospects/LinkPickerDialog.jsx'
 import { CategoriesModal }      from '../components/prospects/CategoriesModal.jsx'
+import { ImportNotice } from '../components/ui/ImportNotice.jsx'
 import { ImportProspectsModal } from '../components/prospects/ImportProspectsModal.jsx'
 import { UnauthorizedState }    from '../components/ui/UnauthorizedState.jsx'
 import { BulkDeleteDialog }     from '../components/ui/BulkDeleteDialog.jsx'
@@ -216,6 +217,7 @@ export function ProspectsPage() {
     <>
       <div className="space-y-2">
         <ProspectsToolbar total={total} onImport={() => setImportOpen(true)} onManage={() => setCategoriesOpen(true)} />
+        <ImportNotice module="prospects" visible={total} hasFilters={hasFilters} onClear={clearFilters} />
 
         {actionError && <FormError>{actionError}</FormError>}
 
@@ -278,7 +280,7 @@ export function ProspectsPage() {
       <ConvertDialog rows={convertRows} onClose={() => setConvertRows(null)} onDone={() => setSelected(new Set())} />
       <LinkPickerDialog target={linkTarget} onClose={() => setLinkTarget(null)} />
       <CategoriesModal open={categoriesOpen} onClose={() => setCategoriesOpen(false)} />
-      <ImportProspectsModal open={importOpen} onClose={() => setImportOpen(false)} />
+      <ImportProspectsModal open={importOpen} onClose={() => setImportOpen(false)} visibleCount={total} />
     </>
   )
 }

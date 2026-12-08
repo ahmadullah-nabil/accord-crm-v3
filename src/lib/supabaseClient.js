@@ -5,6 +5,7 @@
 // Never call createClient() anywhere else.
 
 import { createClient } from '@supabase/supabase-js'
+import { guardedFetch } from './fetchGuard.js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -26,6 +27,8 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
   },
   global: {
     headers: { 'X-App-Name': 'AccordCRM' },
+    // step102: holds a write until the token's company equals the stored selection.
+    fetch: guardedFetch,
   },
 })
 

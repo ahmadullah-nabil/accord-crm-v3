@@ -75,7 +75,7 @@ import { Segmented, SegButton }     from '../components/ui/Segmented.jsx'
 import {
   useAnalyticsKpi,
   useAnalyticsRevenue,
-  useAnalyticsLeadPriorities,
+  useAnalyticsLeadStatuses,
   useAnalyticsSources,
   useAnalyticsLeads,
   useAnalyticsTasks,
@@ -136,7 +136,7 @@ export function AnalyticsPage() {
 
   const kpi      = useAnalyticsKpi(range,      on('overview'))
   const revenue  = useAnalyticsRevenue(range,  on('overview'))
-  const priorities = useAnalyticsLeadPriorities(range, on('overview'))   // step090: replaces the stage funnel
+  const leadStatuses = useAnalyticsLeadStatuses(range, on('overview'))   // step090: replaces the stage funnel
   const leads    = useAnalyticsLeads(range,    on('leads'))
   const sources  = useAnalyticsSources(range,  on('leads'))
   const tasks    = useAnalyticsTasks(range,    on('activity'))
@@ -187,7 +187,7 @@ export function AnalyticsPage() {
               <AnalyticsRevenueChart data={revenue.data || []} isLoading={revenue.isLoading} fill />
             </div>
             <div className={`xl:col-span-2 h-full ${CHART_FLOOR}`}>
-              <AnalyticsLeadList data={priorities.data} isLoading={priorities.isLoading} fill />
+              <AnalyticsLeadList data={leadStatuses.data} isLoading={leadStatuses.isLoading} fill />
             </div>
           </div>
         </>

@@ -25,9 +25,9 @@
 // something behaves differently after this batch it is a bug in the migration,
 // not a decision.
 
-import React from 'react'
+import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Tag, Eye, Pencil, Trash2, Calendar, ArrowDownUp } from 'lucide-react'
+import { Tag, Eye, Pencil, Trash2, Calendar, ArrowDownUp, X } from 'lucide-react'
 import { useLeadsStore, STAGE_COLORS, STAGES } from '../../stores/leadsStore.js'
 import { useLeadColumnsStore } from '../../stores/leadColumnsStore.js'
 import { useMeetingsStore }         from '../../stores/meetingsStore.js'
@@ -37,6 +37,7 @@ import { LEAD_COLUMNS, leadAggregates } from '../../lib/leadColumns.jsx'
 import { visibleColumns } from '../../lib/tableColumns.js'
 import { DataTable } from '../ui/DataTable.jsx'
 import { BulkDeleteBar } from '../ui/BulkDeleteBar.jsx'
+import { BulkSetStatus } from './BulkSetStatus.jsx'
 import { ListEmpty } from '../ui/ListEmpty.jsx'
 
 export function LeadsTable() {
@@ -50,6 +51,7 @@ export function LeadsTable() {
   const { getPermissions } = useBatchLeadPermissions()
 
   const leads = getFilteredLeads()
+  const [bulkNote, setBulkNote] = useState(null)   // step099: result of a bulk status change
 
   // step096: the visible columns come from lib/leadColumns.jsx and the user's choice
   // (Columns panel). Stage is only offered while the disabled stage flag is on.
@@ -79,6 +81,20 @@ export function LeadsTable() {
 
   return (
     <>
+    {bulkNote && (
+      <div role="status" className={`flex items-start gap-2 text-xs pb-1 ${bulkNote.tone === 'ok' ? 'text-teal-700' : 'text-amber-700'}`}>
+        <div className="min-w-0">
+          <p>{bulkNote.text}</p>
+          {bulkNote.failed?.length > 0 && (
+            <p className="text-gray-600 break-words">
+              Not changed: {bulkNote.failed.slice(0, 10).map((f) => f.name).join(', ')}
+              {bulkNote.failed.length > 10 ? ` and ${bulkNote.failed.length - 10} more` : ''}. They stay selected.
+            </p>
+          )}
+        </div>
+        <button type="button" onClick={() => setBulkNote(null)} aria-label="Dismiss" className="ml-auto text-gray-500 hover:text-gray-900"><X size={12} /></button>
+      </div>
+    )}
     {sortHidden && (
       <p className="flex items-center gap-1.5 text-xs text-gray-500 pb-1" role="status">
         <ArrowDownUp size={12} aria-hidden="true" /> Sorted by {sortCol.label} ({sortDir === 'asc' ? 'ascending' : 'descending'}) — that column is hidden.
@@ -89,8 +105,9 @@ export function LeadsTable() {
       rows={leads}
       isLoading={false}
       selectable
-      selectionBar={({ rows, clear }) => (
-        <BulkDeleteBar module="leads" rows={rows} clear={clear} canDeleteRow={(l) => getPermissions(l).canDelete} />
+      selectionBar={({ rows, clear, keepOnly }) => (
+        <BulkDeleteBar module="leads" rows={rows} clear={clear} canDeleteRow={(l) => getPermissions(l).canDelete}
+          extra={<BulkSetStatus rows={rows} clear={clear} keepOnly={keepOnly} canEditRow={(l) => getPermissions(l).canEdit} onNote={setBulkNote} />} />
       )}
       sort={{ field: sortField, dir: sortDir }}
       onSort={setSort}
@@ -119,7 +136,7 @@ export function LeadsTable() {
             icon: Trash2,
             danger: true,
             onClick: () => {
-              if (confirm(`Delete lead "${l.name}"?`)) deleteLead(l.id)
+              if (confirm(`Delete lead "${l.name}"?`)) deleteLead(l.id).then((r) => { if (r && !r.ok) window.alert(`The lead was not deleted: ${r.message}`) })
             },
           },
         ].filter(Boolean)

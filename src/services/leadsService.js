@@ -23,6 +23,8 @@ import { supabase }         from '../lib/supabaseClient.js'
 import { throwClassified }  from '../lib/supabaseErrors.js'
 import { todayLocal } from '../lib/dates.js'
 import { computeLeadValue, effectiveLeadValue, toAmount } from '../lib/leadValue.js'
+import { statusOf, LEAD_STATUS_KEYS } from '../lib/leadStatus.js'
+import { describeDbError } from '../lib/bulkDelete.js'
 
 // ── Field mappers ─────────────────────────────────────────────────────────────
 
@@ -59,6 +61,7 @@ function toApp(row) {
     scopeOfCustomization: row.scope_of_customization ?? '',
     sourceOther:  row.source_other  ?? '',
     designation:  row.designation   ?? '',   // step076
+    status:       statusOf(row),             // step099: key; missing (pre-046) reads as 'active'
     // step078: whole number or null (null = not entered, NOT 0).
     headcount:    row.headcount === null || row.headcount === undefined ? null : Number(row.headcount),
     createdAt:    row.created_at    ?? '',
@@ -67,6 +70,7 @@ function toApp(row) {
     createdBy:    row.created_by    ?? '',
     ownerId:      row.owner_id      ?? null,
     contactId:    row.contact_id    ?? null,   // UUID of originating contact (if converted)
+    orgId:        row.org_id        ?? null,   // step100: lets the UI see a company mismatch
   }
 }
 
@@ -107,6 +111,8 @@ function toDb(payload) {
   }
   // step078: blank → NULL; otherwise a whole number >= 0 (the column CHECKs it).
   if (payload.headcount !== undefined) row.headcount = toHeadcount(payload.headcount)
+  // step099: only the five known keys are ever written (the column CHECKs it too).
+  if (payload.status !== undefined && LEAD_STATUS_KEYS.includes(payload.status)) row.status = payload.status
   if (payload.designation !== undefined) {
     row.designation = String(payload.designation ?? '').trim() || null
   }
@@ -161,13 +167,14 @@ export async function getLeads() {
 export async function getLeadStageFacets() {
   const { data, error } = await supabase
     .from('leads')
-    .select('stage, assignee')
+    .select('stage, assignee, status')
 
   if (error) throwClassified(error)
 
   return (data ?? []).map((row) => ({
     stage:    row.stage    ?? 'New',
     assignee: row.assignee ?? '',
+    status:   statusOf(row),   // step099
   }))
 }
 
@@ -241,15 +248,35 @@ export async function patchLeadStage(id, stage) {
   return toApp(data)
 }
 
+// ── Set the status of many leads (step099, bulk "Set status") ─────────────────
+// One UPDATE per chunk through the leads table (RLS decides which rows change).
+// Returns the ids that were actually updated; the caller treats the rest as failed.
+export async function patchLeadsStatusChunk(orgId, ids, status) {
+  if (!orgId) throw new Error('No active company — nothing was changed.')
+  if (!LEAD_STATUS_KEYS.includes(status)) throw new Error('Unknown status.')
+  const { data, error } = await supabase
+    .from('leads')
+    .update({ status, last_activity: todayLocal() })
+    .eq('org_id', orgId)
+    .in('id', ids)
+    .select('id')
+  if (error) throwClassified(error)
+  return (data ?? []).map((r) => r.id)
+}
+
 // ── Delete a lead ─────────────────────────────────────────────────────────────
 
 export async function removeLead(id) {
-  const { error } = await supabase
+  // step100: .select('id') — without it a delete that removed 0 rows looked like
+  // success (no error) and the lead came back on reload.
+  const { data, error } = await supabase
     .from('leads')
     .delete()
     .eq('id', id)
+    .select('id')
 
-  if (error) throwClassified(error)
+  if (error) throw new Error(describeDbError(error))
+  if (!data?.length) throw new Error('The lead was not deleted — it was already removed, or it belongs to a different company than your session is using.')
   return { id }
 }
 

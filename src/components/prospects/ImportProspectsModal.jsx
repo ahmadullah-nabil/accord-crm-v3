@@ -12,8 +12,8 @@ import React, { useMemo, useRef, useState } from 'react'
 import { Upload, Download } from 'lucide-react'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
 import { FormError } from '../ui/FormKit.jsx'
-import { useProspectCategories, useImportProspects, prospectKeys } from '../../hooks/useProspects.js'
-import { useQueryClient } from '@tanstack/react-query'
+import { useProspectCategories, useImportProspects } from '../../hooks/useProspects.js'
+import { useImportRefresh } from '../../hooks/useImportRefresh.js'
 import { fetchExistingKeys, createCategory } from '../../services/prospectsService.js'
 import {
   parseCsvText, mapProspectHeaders, analyzeRows, planImport, importTemplateCsv, catKey,
@@ -23,13 +23,13 @@ import { useAuthStore } from '../../stores/authStore.js'
 import { isAdmin } from '../../lib/permissions.js'
 import { useFocusTrap } from '../../hooks/useFocusTrap.js'
 
-export function ImportProspectsModal({ open, onClose }) {
+export function ImportProspectsModal({ open, onClose, visibleCount = 0 }) {
   useFocusTrap(open)
   const user = useAuthStore((s) => s.user)
   const admin = isAdmin(user)
   const { all, active } = useProspectCategories()
   const importM = useImportProspects()
-  const qc = useQueryClient()
+  const { afterImport, onClosed } = useImportRefresh('prospects')
   const fileRef = useRef(null)
 
   const [stage, setStage] = useState('pick')           // pick | validate | importing | done
@@ -56,7 +56,7 @@ export function ImportProspectsModal({ open, onClose }) {
     setError(''); setResult(null); setExistingKeys(new Set()); importM.reset()
     if (fileRef.current) fileRef.current.value = ''
   }
-  const close = () => { reset(); onClose() }
+  const close = () => { reset(); onClose(); onClosed() }   // step101: page 1 + top, only after a successful import
 
   const onFile = async (e) => {
     const file = e.target.files?.[0]
@@ -97,7 +97,8 @@ export function ImportProspectsModal({ open, onClose }) {
       setProgress({ done: 0, total: rows.length })
       const out = await importM.mutateAsync({ rows, onProgress: (done, total) => setProgress({ done, total }) })
       setResult({ ...out, skipped: plan.skipped, blanked: plan.headcountBlanked })
-      qc.invalidateQueries({ queryKey: prospectKeys.root() })
+      // step101: reload the list, category tab counts, totals and dependent numbers now (full or partial).
+      if (out.saved > 0) afterImport(out.saved, visibleCount)
       setStage('done')
     } catch (err) {
       setError(err.message || 'Import failed.')

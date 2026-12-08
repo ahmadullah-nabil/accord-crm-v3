@@ -30,6 +30,7 @@
 
 import { supabase } from '../lib/supabaseClient.js'
 import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
+import { statusOf, leadStatusLabel, DEFAULT_LEAD_STATUS } from '../lib/leadStatus.js'
 
 /** Max rows fetched per entity. Keeps the dropdown fast and the payload small. */
 export const SEARCH_LIMIT = 5
@@ -67,7 +68,7 @@ const ENTITIES = [
     type:    'lead',
     label:   'Leads',
     table:   'leads',
-    columns: 'id, name, company, email, stage, assignee',
+    columns: 'id, name, company, email, stage, assignee, status',
     search:  ['name', 'company', 'email'],
     order:   { column: 'last_activity', ascending: false },
     toResult: (r) => ({
@@ -75,7 +76,8 @@ const ENTITIES = [
       type:      'lead',
       title:     r.name || 'Untitled lead',
       subtitle:  [r.company, r.email].filter(Boolean).join(' · '),
-      meta:      LEADS_STAGE_ENABLED ? (r.stage || '') : '',   // step076: no stage labels while stages are off
+      // step076: no stage labels while stages are off. step099: the status shows only when it is not Active.
+      meta:      [LEADS_STAGE_ENABLED ? (r.stage || '') : '', statusOf(r) !== DEFAULT_LEAD_STATUS ? leadStatusLabel(statusOf(r)) : ''].filter(Boolean).join(' · '),
     }),
   },
   {

@@ -56,7 +56,8 @@ export function filterSource(fetchPage, size = CHUNK_SIZE) {
  * failed and the run STOPS; what was deleted before stays deleted.
  * → { deleted: id[], failed: [{id,name,reason}], stopped: string|null, notAttempted: number }
  */
-export async function runBulkDelete({ source, deleteChunk, total, preFailed = [], onProgress }) {
+export async function runBulkDelete({ source, deleteChunk, total, preFailed = [], onProgress,
+  failReason = 'Not deleted' }) {
   const deleted = []
   const failed = [...preFailed]
   const seen = new Set()
@@ -71,8 +72,13 @@ export async function runBulkDelete({ source, deleteChunk, total, preFailed = []
     const batch = fresh.slice(0, room)
     batch.forEach((it) => seen.add(it.id))
     let ok
+    let reasons = {}
     try {
-      ok = new Set(await deleteChunk(batch.map((it) => it.id)))
+      // step100: a chunk returns either the deleted ids, or { deleted, reasons } where
+      // reasons maps an id to the real reason it was not deleted.
+      const out = await deleteChunk(batch.map((it) => it.id))
+      ok = new Set(Array.isArray(out) ? out : out.deleted)
+      if (!Array.isArray(out)) reasons = out.reasons ?? {}
     } catch (e) {
       const reason = e?.message || 'The request failed'
       batch.forEach((it) => failed.push({ id: it.id, name: it.name, reason }))
@@ -82,7 +88,7 @@ export async function runBulkDelete({ source, deleteChunk, total, preFailed = []
     }
     for (const it of batch) {
       if (ok.has(it.id)) deleted.push(it.id)
-      else failed.push({ id: it.id, name: it.name, reason: 'Not deleted — you may not be allowed to delete it, or it was already removed' })
+      else failed.push({ id: it.id, name: it.name, reason: reasons[it.id] || failReason })
     }
     progress()
   }
@@ -91,13 +97,13 @@ export async function runBulkDelete({ source, deleteChunk, total, preFailed = []
 }
 
 /** One honest sentence. Never says success when anything failed. */
-export function summarize(result, plural = 'records') {
+export function summarize(result, plural = 'records', verb = 'Deleted', verbNeg = 'deleted') {
   const d = result.deleted.length
   const f = result.failed.length
-  if (f === 0 && result.notAttempted === 0) return `Deleted ${d} ${d === 1 ? plural.replace(/s$/, '') : plural}.`
+  if (f === 0 && result.notAttempted === 0) return `${verb} ${d} ${d === 1 ? plural.replace(/s$/, '') : plural}.`
   const reasons = [...new Set(result.failed.map((x) => x.reason))].slice(0, 2).join('; ')
-  const parts = [`Deleted ${d}.`]
-  if (f > 0) parts.push(`${f} could not be deleted: ${reasons}.`)
+  const parts = [`${verb} ${d}.`]
+  if (f > 0) parts.push(`${f} could not be ${verbNeg}: ${reasons}.`)
   if (result.stopped) parts.push(`Stopped early${result.notAttempted ? ` — ${result.notAttempted} not attempted` : ''}.`)
   return parts.join(' ')
 }
@@ -117,4 +123,58 @@ export function allMatchingRequest(filters, { limit = CHUNK_SIZE, failedCount = 
     search: filters.search ?? '', categoryIds: filters.categoryIds ?? [], status: filters.status ?? 'All',
     sort: filters.sort, dir: filters.dir, limit, offset: failedCount,
   }
+}
+
+// ── step100: what did a DELETE really do, and why were rows not deleted? ───────
+// Pure, so every response shape is unit-tested.
+
+/** A readable message for a PostgREST/Postgres error. Never the old "you do not have
+ *  permission to VIEW" text (wrong for a delete) and never swallowed. */
+export function describeDbError(error) {
+  if (!error) return ''
+  const code = error.code ?? ''
+  const msg = error.message ?? String(error)
+  const detail = error.details ? ` ${error.details}` : ''
+  if (code === '23503' || error.status === 409 || /foreign key|violates/i.test(msg)) {
+    const fk = /constraint "([^"]+)"/.exec(`${msg}${detail}`)?.[1] ?? /table "([^"]+)"/.exec(`${msg}${detail}`)?.[1]
+    return `Blocked by a link from another table${fk ? ` (${fk})` : ''}: ${msg}`
+  }
+  if (code === '42501' || error.status === 403 || /row-level security|permission denied/i.test(msg)) {
+    return `The database refused the delete (permission): ${msg}`
+  }
+  return `${msg}${code ? ` (${code})` : ''}`
+}
+
+/** Compare what was requested with what the response returned. Ids are compared
+ *  case-insensitively and returned as REQUESTED (so callers keep their own spelling).
+ *  data === null/undefined with no error = a response without a body (e.g. 204).
+ *  → { deleted: id[], missing: id[], noBody: boolean, errorText: string } */
+export function interpretDeleteResponse(requested, { data, error, status } = {}) {
+  // supabase-js puts the HTTP status on the response, not on the error object.
+  if (error) return { deleted: [], missing: [...requested], noBody: false, errorText: describeDbError({ status, ...error }) }
+  const noBody = data === null || data === undefined
+  const got = new Set((Array.isArray(data) ? data : []).map((r) => String(r?.id ?? r).toLowerCase()))
+  const deleted = requested.filter((id) => got.has(String(id).toLowerCase()))
+  const missing = requested.filter((id) => !got.has(String(id).toLowerCase()))
+  return { deleted, missing, noBody, errorText: '' }
+}
+
+/** For rows the DELETE did not report: `found` is a Map(lowercase id → org_id) from ONE
+ *  re-read with the same RLS as the user. Gives the real reason per id; ids confirmed
+ *  gone after a body-less response count as deleted. */
+export function explainMissing({ missing, found, activeOrgId, noBody = false, readError = null }) {
+  const deletedByReread = []
+  const reasons = {}
+  for (const id of missing) {
+    if (readError) { reasons[id] = `Not deleted, and the check afterwards failed: ${describeDbError(readError)}`; continue }
+    const key = String(id).toLowerCase()
+    if (found.has(key)) {
+      const org = found.get(key)
+      reasons[id] = org && activeOrgId && String(org).toLowerCase() !== String(activeOrgId).toLowerCase()
+        ? 'Belongs to a different company than the one shown. Your session is on another company: sign out and back in, then try again.'
+        : 'Still exists — the database refused the delete.'
+    } else if (noBody) deletedByReread.push(id)
+    else reasons[id] = 'Already removed, or no longer visible to you (it may belong to another company).'
+  }
+  return { deletedByReread, reasons }
 }

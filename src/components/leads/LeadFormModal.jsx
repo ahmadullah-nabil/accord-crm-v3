@@ -29,6 +29,7 @@ import { ChevronDown } from 'lucide-react'
 import { useLeadsStore, STAGES, PRIORITIES, SOURCES } from '../../stores/leadsStore.js'
 import { useAuthStore } from '../../stores/authStore.js'
 import { LEADS_STAGE_ENABLED } from '../../lib/leadsConfig.js'
+import { LEAD_STATUSES, DEFAULT_LEAD_STATUS } from '../../lib/leadStatus.js'
 import { SOURCE_DETAIL_LABELS, sourceHasDetail } from '../../lib/leadSources.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { Modal, ModalBody }     from '../ui/Modal.jsx'
@@ -46,6 +47,7 @@ const WHOLE_RE = /^\d+$/
 const EMPTY = {
   name: '', designation: '', company: '', headcount: '', email: '', phone: '',
   stage: 'New', priority: 'Medium',
+  status: DEFAULT_LEAD_STATUS,   // step099
   source: 'Web Search', sourceOther: '', assignee: '',
   // step067 — the form holds modules SPLIT, the database holds them JOINED.
   modules: [], customModules: '',
@@ -317,6 +319,15 @@ export function LeadFormModal() {
                 <input className="input-base" value={form.sourceOther} onChange={set('sourceOther')} />
               </FormField>
             )}
+
+            {/* step099: Lead Status. New leads start Active; the edit form shows the current value. */}
+            <FormRow>
+              <FormField label="Status">
+                <select className="input-base" value={form.status} onChange={set('status')}>
+                  {LEAD_STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                </select>
+              </FormField>
+            </FormRow>
 
             {/* Stage: hidden while LEADS_STAGE_ENABLED is false. */}
             {LEADS_STAGE_ENABLED && (

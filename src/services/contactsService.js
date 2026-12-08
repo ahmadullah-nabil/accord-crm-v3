@@ -138,11 +138,13 @@ export async function patchContact(id, payload) {
 // ── Delete a contact ──────────────────────────────────────────────────────────
 
 export async function removeContact(id) {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('contacts')
     .delete()
     .eq('id', id)
+    .select('id')   // step100: 0 rows deleted must not look like success
 
   if (error) throwClassified(error)
+  if (!data?.length) throw new Error('The contact was not deleted — it was already removed, or it belongs to a different company than your session is using.')
   return { id }
 }

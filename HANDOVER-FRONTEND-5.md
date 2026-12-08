@@ -1119,7 +1119,7 @@ Manual tests: Compact/Default/Large, sidebar expanded and collapsed, both compan
 **Shared now:** `src/lib/tableColumns.js` (defaults, saved-choice parsing, toggle, always-on, per-user/per-company storage; pure, Node-tested), `src/hooks/useColumnPrefs.js` (loads the choice for the active user + company, saves only after that choice has loaded), `src/components/ui/ColumnsMenu.jsx` (the panel, takes `defs`). Prospects now uses all three through thin wrappers in `prospectColumns.jsx`; its saved-choice key (`accord.prospects.columns.<user>.<company>`) and defaults are unchanged, nothing migrated.
 
 **Leads:** `src/lib/leadColumns.jsx` lists every column once; `src/stores/leadColumnsStore.js` holds the choice (a separate store because leadColumns imports leadsStore, which would make a cycle). Key `accord.leads.columns.<user>.<company>`. The Columns button sits in the Leads toolbar (table view only).
-- **Default = exactly today's table:** Company (contact · designation under it), Priority, Source, One-time cost, MMC / AMC, Assignee, Last activity. (Assignee is not in the list you gave, but it is on the table today, so it stays on by default.) Stage is not offered (disabled flag).
+- **Default (changed in step101, see section 37):** Company (contact · designation under it), Headcount, Priority, One-time cost, MMC / AMC. *(Before step101 it was Company, Priority, Source, One-time cost, MMC / AMC, Assignee, Last activity.)* (Assignee is not in the list you gave, but it is on the table today, so it stays on by default.) Stage is not offered (disabled flag).
 - **Optional:** Contact, Designation, Phone, Email, Headcount, Modules, Scope of Customization (one line, tooltip), Created. When Contact or Designation has its own column it leaves the Company sub-line, so nothing shows twice. New empty cells are empty; the existing columns keep their dashes.
 - **Skipped:** Next follow-up. A lead has no follow-up field; tasks link to it only through the tasks table, which would need an extra query per list.
 - **Totals** (footer strip): Total OTC shows only while One-time cost is visible; Total MMC / Total AMC only while MMC / AMC is visible; the Leads count always. Same numbers and formatting. Hiding a column leaves no gap.
@@ -1182,3 +1182,131 @@ Manual tests: Compact/Default/Large, sidebar expanded and collapsed, both compan
 
 ### Manual tests
 1. Both logos visible, same height, balanced, divider between. 2. Rename `public/brand/ace-advisory.svg` temporarily: "ACE Advisory" text shows, nothing breaks. 3. Wrong password: same message as before, under the form. 4. Correct sign-in lands where it did before. 5. Remember me works; focus ring visible on its box. 6. Forgot password link works. 7. Show/hide toggles, label changes. 8. Enter submits; button disabled and loading while submitting. 9. Keyboard-only run through every control. 10. Phone width: card full width with margins, logos side by side, no overflow. 11. Compact / Default / Large: card centred, no page scroll at desktop height. 12. Browser zoom 200%. 13. No subtitle, no footer. 14. Forgot, reset, verify-email and sign-up pages (type `/signup`) show the same card and still work. 15. Browser autofill does not break the layout. 16. Dark theme.
+
+---
+
+## 35. step099 — Lead Status (filter, column, form, lead page, bulk, counts, export, import)
+
+**RUN ORDER (important):** run `supabase/clean-install/046_leads_status.sql` **before** deploying this code. The app now reads and writes `leads.status`; the Dashboard lead counts and global search select the column explicitly, so without 046 they error. 046 is idempotent and transactional, pre-checks that `leads` and `org_id` exist, and can be run twice. Then run `supabase/verification/069_migration_state.sql` and read the four new `046` rows. No policy change; no older migration edited. Do not re-run 043/044 after 045.
+
+**Field:** `leads.status` text NOT NULL DEFAULT `'active'`, CHECK in (`active`, `paused`, `onboarded`, `unlikely`, `lost`), index `(org_id, status)`. Existing leads become Active by the default itself. Labels (Active, Paused, Onboarded, Unlikely, **Cancelled / Lost**) and everything else about the field live in ONE file: `src/lib/leadStatus.js`. Stage is untouched (`LEADS_STAGE_ENABLED` stays false).
+
+**Where it shows**
+- **Filter:** "All statuses / Active / … " select next to Priority; part of Clear and of the Mine/All presets. Remembered per user and company (`useLeadStatusFilter`). The other Leads filters are *not* remembered today, so I did not change that.
+- **Column:** "Status" chip in the Columns panel, default OFF; sortable (in the order above).
+- **Form:** "Status" select in the Deal section, default Active; edit shows the current value.
+- **Lead page:** chip beside Priority; with edit permission it is a one-click menu. It writes through `patchLead` (the edit path) and adds a History line "Status changed from X to Y" (activity type `lead_updated`).
+- **Bulk "Set status"** in the Leads selection bar (only if at least one selected lead is editable): chunks of 100 via `patchLeadsStatusChunk` (one `UPDATE … WHERE org_id AND id IN (…)` per chunk, RLS decides rows). Leads you cannot edit are skipped and listed; rows the database did not update are listed as failed and **stay selected**; counts refresh. The result line sits above the table so it survives the bar closing. Bulk changes write no per-lead History line (one UPDATE per chunk).
+- **Export:** "Status" column (label). **Import:** optional "Lead Status" column + in the template; labels/keys, any case, variants (Cancelled, Canceled, Lost, Cancelled / Lost, On hold → Paused, …); blank = Active; unknown (including "Won") = Active **plus a warning row** in the import result; files without the column work.
+- **Search / lead rail:** status shown only when not Active.
+- **Analytics:** the step090 "Leads by priority" list is now "Leads by status" (five statuses, zeros included; subtitle keeps the period total and adds the open count). No chart.
+
+**"Open leads" — exactly where it is defined**
+- The rule: `OPEN_LEAD_STATUSES = ['active']` in `src/lib/leadStatus.js`. **There is no separate thresholds file in this codebase** (the only thresholds are constants in `hooks/useIntelligence.js`), so the rule sits with the status definitions.
+- Uses it: (1) Dashboard Lead Overview counts (`useLeadStageCounts`) — now open leads only, label "open"; clicking it opens Leads filtered to Active. (2) My pipeline (`usePersonalized`). (3) The inactive-lead notification scan (`useIntelligence`), also `.in('status', …)` in the query.
+- Not present in this code: a Dashboard queue/briefing, "no next step", quiet-lead logic, "Dashboard V1". The Analytics KPI counts leads *created* in the period (not "open"), so it is unchanged.
+
+**Convert to client:** `convertLeadToClient` only creates the client and links `clients.lead_id`; it does **not** mark the lead won/converted, so I did **not** set Onboarded (per your rule). Decision for you: set status to Onboarded on conversion, or leave it manual.
+
+**Also fixed:** step097's bulk-delete bar cleared the selection the moment a run succeeded, which unmounted the dialog before its "Deleted N" result could be read. It now clears when the dialog is closed.
+
+**Tests run:** Node tests (parsing labels/keys/variants/blank/unknown, open rule, filter, counts, remembered-key per user+company, importer with and without the column and with other columns, bulk runner partial failure and wording): all ok. `npm run build` passes; undefined-identifier lint clean.
+**Not tested:** the migration (no local Postgres here: default applied to existing rows, CHECK rejecting a bad value, two companies, running twice — please run it twice and check 069); real Supabase for every write (RLS on bulk status, the History line); everything in a browser; the three display sizes.
+
+### Manual tests
+1. After 046: Leads default view unchanged (all leads, no Status column). 2. Status filter → Cancelled / Lost shows only those; reload and switch company: choice is remembered per company; Clear resets it. 3. Columns → Status on/off; sort by Status. 4. Edit a lead's status in the form; new lead defaults to Active. 5. Lead page: change status from the chip; History shows "Status changed from Active to Paused"; rail shows the chip only when not Active. 6. Select 5 leads → Set status → Paused; counts refresh; as a user who cannot edit some leads, those are listed and stay selected. 7. Dashboard Lead Overview and My pipeline exclude non-Active leads. 8. Analytics "Leads by status". 9. Export has a Status column. 10. Import a file with and without "Lead Status"; "Won" and a typo appear as warnings. 11. Global search shows a status only for non-Active leads. 12. Both companies; Compact / Default / Large.
+
+---
+
+## 36. step100 — Leads delete fails for an Admin ("Deleted 0 … may not be allowed")
+
+**Status: cause is very probably a COMPANY MISMATCH between what the page says and what the session is; the app side is fixed, nothing in the database was changed. The diagnostic SQL below confirms it.**
+
+### Diagnosis
+- **Two different sources of "the current company".** The sidebar and every `org_id` the app sends come from `my_organizations()` → `useActiveOrg()`, which reads the stored selection (`user_org_selection` via `resolve_acting_org`). Row-level security uses `current_org_id()`, which reads the **`org_id` claim inside the signed-in session token** (minted by `custom_access_token_hook`); it only falls back to `resolve_acting_org()` when the token has NO claim (030). The token is re-minted only on login/refresh/`set_current_org` + `refreshSession`. If the two disagree (a selection changed outside the app, another tab/device, a refresh that did not happen), the page says Accord while the token says another company.
+- **Your simulation lacked exactly that claim.** It set `sub` and `role` but no `org_id`, so `current_org_id()` fell back to the stored selection (Accord). The app's real token carries the claim. Evidence that the **app is closer to the truth**: in the simulation Admin + Accord sees 0 of that lead, in the app the same lead is visible, so the lead's `org_id` is not the Accord id and the app's token is on that company. The SELECT policy cannot hide an Accord lead from an Accord Admin (`current_org_role() IN ('Admin','AGM')`).
+- **Why delete says 0:** step097's request is `DELETE … ?org_id=eq.<active company>&id=in.(…)`. The `<active company>` came from `useActiveOrg()` (Accord); the rows belong to the token's company, so the filter matched nothing → 0 rows, no error → "Deleted 0". The database owner delete worked because the owner bypasses RLS and the org filter was not applied.
+- **The decision logic itself was not wrong**: it correctly reports what the response returns. What was wrong was the catch-all reason text, and that the single delete (lead page, contacts, opportunities) did not check the returned rows at all, so a 0-row delete looked like success and the lead "came back" on reload.
+- Policies/functions read (latest versions): `current_org_id` (030), `current_org_role` / `is_org_member` (022), `resolve_acting_org` (030), `get_visible_profile_ids` (022), `fill_org_id` (022a), leads policies (009, 041). I found **no database defect** and made no database change.
+- **Foreign keys to leads:** `clients.lead_id` and `prospects.lead_id` are `ON DELETE SET NULL`; nothing else has a foreign key to leads (tasks, meetings, activities, files link by text id). So a lead with activities, tasks, history, a client or a prospect cannot cause a 409. If one ever did, the message now names the constraint.
+- Not confirmed (needs SQL I may not run): the 124 rows' real `org_id`s and whether they are a mix. **Run `supabase/verification/100_leads_diagnostic.sql`** (read only): leads per org, rows outside the Accord id, duplicates per org, the stored selection per user, memberships. Expected: the 124 leads sit under the other company's id, or the stored selection differs from the company in your token.
+
+### Fix (frontend only)
+- **Honest failure reasons** (`lib/bulkDelete.js`, `services/bulkDeleteService.js`): when a delete returns fewer ids than requested, ONE re-read of those ids (same RLS) decides per row: *"Still exists — the database refused the delete"*, *"Belongs to a different company than the one shown… sign out and back in"*, *"Already removed, or no longer visible to you"*, or the database error text (e.g. `Blocked by a link from another table (<constraint>)`, `permission`). A response without a body whose rows are gone afterwards counts as deleted. Ids compare case-insensitively. The old "may not be allowed, or already removed" catch-all is gone (also in Set status).
+- **Mismatch warning on /leads:** `toApp` now carries `orgId`; if any loaded lead's company differs from the company shown, an amber banner names it and says to sign out and in. (The Leads store is a single cache that is reset on company switch, so I did not re-key it; rows are not hidden, because hiding them would show an empty list with no explanation.)
+- **Single delete:** lead (page and table row), contact and opportunity deletes now check the returned row and report why; the lead page shows the message and returns to the lead instead of failing silently.
+- **Kept from step097:** confirmation, typed DELETE from 10, export first, chunking, stop on a hard error, partial-failure list, org filter on every request (RLS is not loosened anywhere).
+- **Contacts / Opportunities / Prospects bulk delete:** same service path, so they would have failed the same way under the same mismatch, and now give the same reasons. Prospects are Admin-only by their policy.
+
+### The fix for YOU (not code)
+Sign out and sign in again so the token's company matches the stored one, then retry. If the diagnostic shows the lead rows really belong to the other company, switch to it (sidebar) and delete there.
+
+### Noted, not changed
+"Leads DELETE - authenticated" lets any signed-in member of the company delete leads while the app hides Delete by role (the open-write-policies audit item; its own step).
+
+### Tests
+Node: 204 no body, 200 `[]`, 200 all, 200 some, 403, 409 foreign key, ids in a different case, the re-read reasons, a failed re-read, the runner with per-id reasons and with a thrown error. `npm run build` passes, undefined-identifier lint clean.
+**Not tested:** anything against real Supabase (the actual response shapes, the re-read under RLS), the browser, and the mismatch scenario itself.
+
+### Manual tests
+1. Select 2 duplicate leads → Delete: removed, or each failure names a real reason. 2. Delete one lead from the lead page; force a failure and see the alert. 3. Delete a lead that has activities/tasks/a client: it deletes. 4. Switch company, then delete. 5. In a mismatch session (token on the other company): the amber banner shows and the failure says "different company". 6. Contacts / Opportunities bulk delete behave the same.
+
+---
+
+## 37. step101 — Prospect comments stay · Leads default columns · lists refresh after import
+
+**SQL: none. No RLS, grant or role rule changed.** Nothing run on any database.
+
+### Part A — prospect comments disappeared
+**Cause (page logic):** `useAddComment` showed a `pending-…` row and relied on the refetch to replace it. The saved row never took the pending row's place, so any refetch that did not contain the comment removed it. A refetch can miss it when the session token is on another company than the page (the insert lands in the token's company; the read then cannot see it). The list query itself drops nothing (the profile join is embedded; a missing author shows "Former member").
+**Check the mismatch theory** (read-only, you run it): `select c.id, c.org_id as comment_org, p.org_id as prospect_org from prospect_comments c join prospects p on p.id = c.prospect_id where c.org_id <> p.org_id;` — any row = a comment saved under another company (Part D explains how).
+**Fixed** (`src/lib/commentCache.js`, `hooks/useProspects.js`, `components/prospects/ProspectComments.jsx`, `services/prospectsService.js`):
+- The saved row **replaces the pending row in the same position**; a refetch can no longer drop it (comments we saved are remembered per list and put back on the first page until the server returns them, then forgotten: no duplicate). Only a real failure removes the pending row.
+- Real failure: the text goes back in the box, the real error shows, with **Retry**.
+- After saving, the service reads the prospect's `org_id`; if the comment's differs (or the prospect cannot be read), it is a failure with the reason, and our stray row is deleted best-effort.
+- The next-page offset counts only rows the server gave us; rows are de-duplicated by id, so the 21st comment shows on top and "Show more" does not repeat one.
+- Leads and clients do not use this component (activity timeline), so they are unchanged.
+
+### Part B — Leads default columns
+Default is now **Company, Headcount, Priority, One-time cost, MMC / AMC**. Source, Assignee, Last activity, Contact, Designation, Phone, Email, Modules, Scope of Customization, Created, Status are in the Columns panel, off by default. Headcount is **sortable** (numeric, blanks as 0), plain number, empty when blank, between Company and Priority. The Company sub-line still shows contact · designation while those have no column. Saved choices are not migrated or erased; a person who saved one keeps it (a saved choice with no Headcount entry gets Headcount on, since it is a default-on column that did not exist for them). **Reset to default** gives the new default. Totals footer still follows the visible columns. Tests updated (step096 test).
+
+### Part C — lists refresh after an import
+**Importers found:** Leads, Contacts, Clients (shared `ImportModal`) and Prospects (own modal). Meetings, Tasks, Modules, Opportunities have no importer.
+**Cause for Leads:** the Leads list is a Zustand store; the toolbar only invalidated the React Query key `['leads']`, which that list does not read, so it needed a browser reload. Also, the toolbars closed the dialog the instant the import succeeded, so the result step was never seen; the dialog now stays until the person closes it.
+**Fixed** (`lib/importRefresh.js`, `hooks/useImportRefresh.js`, `components/ui/ImportNotice.jsx`, `stores/importNoticeStore.js`): one helper for all four. After a successful import (full or partial, count > 0) it invalidates the right keys (org-scoped ones carry the active organisation id: `['prospects', orgId]`, `['prospect-categories', orgId]` = category tab counts and totals; plus Dashboard, Analytics, global search, timeline where they depend on it) and, for Leads, re-fetches the store quietly (`reloadQuiet`: no loading flash; a failed refetch leaves the rows untouched). When the dialog closes after a successful import: page 1 (Prospects), scroll to top, filters kept. If filters hide some new rows: "N imported. Some are hidden by your filters. Clear filters". A failed or empty import never calls the helper, so the list is not touched.
+
+### Tested / not tested
+**Tested (Node):** comment cache (success keeps row, refetch with the saved row no duplicate, lagging refetch does not remove it, real failure removes only the pending row, 21st comment on top, page 2 duplicate), the org check, Leads defaults / saved choice kept / headcount, the key table per module, hidden-by-filters maths; build; undefined-identifier lint; step095/097/099/100 tests still pass.
+**Not tested:** anything in a browser; real Supabase (the saved row's org read, RLS); the real importers end to end; both companies.
+
+### Manual tests
+1. Prospect page: post a comment → it stays at the top, box clears; reload; leave and return; still there. Post 21+ comments: the new one is on top, "Show more" shows no repeats.
+2. Break it (offline or a mismatched session): the text returns to the box with the real message and Retry.
+3. Leads default view shows exactly five columns; Columns panel lists the rest off; tick Source → shows; Reset to default → five again. A person with a saved choice keeps it. Sort by Headcount both ways. Hide One-time cost → Total OTC disappears.
+4. Import 3 leads (no reload): they appear; Dashboard and header counts update; the result dialog is visible until you close it, then the list is at the top.
+5. Import into Prospects: category tab counts and totals update, list goes to page 1. Same for Contacts and Clients.
+6. Filter the list so the new rows are hidden, import: the one-line notice with "Clear filters" appears and clears the filters.
+7. Import a file that fails entirely: the list is unchanged.
+
+---
+
+## 38. step102 — Company session consistency
+
+**SQL: none. Auth, roles, RLS and the access-token hook are unchanged.** Nothing run on any database.
+
+**How it works today:** `set_current_org` writes `user_org_selection`; `custom_access_token_hook` (030) puts `org_id` into the token **at mint time**; `current_org_id()` (030) reads the token's claim and only falls back to the stored selection when the claim is absent. The sidebar and every request's `org_id` filter use `my_organizations()` = the stored selection.
+**When they can differ:** (1) a switch whose session refresh fails — the old code left the new selection stored with the old token; (2) another tab or device switches company (this tab keeps its token); (3) the selection changes in the database while this tab keeps its token (an admin edit, a removed membership); (4) a refresh that fails silently; (5) a user's first sign-in after migration 039 if their token pre-dates the hook. Not confirmable from here which one hit you; (1)–(3) are covered below.
+
+**Built** (frontend only):
+- `lib/sessionOrg.js` (pure, tested): decode the token's `org_id` (read-only; only the id leaves the function; never logged or stored), compare, refresh once, the guard, and the switch steps.
+- **Switch:** `set_current_org` → forced `refreshSession` → read the new token and check it carries the new company → only then the data and sidebar change. On any failure the **previous company is put back** (`set_current_org` again), the sidebar stays, and a clear error shows. Only if even that fails is it reported as "sign out and back in".
+- **Checks** (`hooks/useCompanySessionWatch.js`, mounted once in AppLayout): on app load / after sign-in, whenever the shown company changes, on tab focus. A mismatch triggers **one** automatic refresh; if they now match the caches are dropped and the page reloads its data (as for a switch).
+- **Write guard:** the Supabase client's `fetch` (`lib/fetchGuard.js`, one small addition to `supabaseClient.js`) holds every write (table POST/PATCH/PUT/DELETE, storage changes, the write RPCs `remove_org_module`, `rename_org_module`, `set_member_role`, `accept_invitation`) until the check passes (passes are remembered 15 s so a bulk action is one check). Reads, auth and the repair calls (`my_organizations`, `set_current_org`) are never held. If the mismatch survives the refresh the write **fails with** "Your session is on <A>, but this page shows <B>. Signing you in again." and the user is signed out after 5 s (the banner has a Sign in again button).
+- **Banner:** the step100 amber banner on /leads is now the shared `CompanySessionBanner` in AppLayout, driven by the same check; it disappears the moment the two match. The old per-lead-row check was removed (it could not occur when the two match).
+- **Hook off / no claim in the token:** treated as consistent (the database then uses the stored selection itself).
+**Fails open on purpose:** if the check itself cannot run (network), the write goes ahead; RLS is the boundary, this is the explanation.
+
+**Honest limits:** a write already in flight when another tab switches is not caught; a guarded RPC list is explicit (a new write RPC must be added to `WRITE_RPCS` in `lib/sessionOrg.js`); other tabs do not learn of a switch until they are focused; sign-out after a mismatch discards unsaved form text.
+**Tested (Node):** token decode, match, mismatch, missing claim, unknown selection, refresh succeeds, refresh fails (once only), still-mismatched → blocked with the exact message, pass cached / mismatch never cached, concurrent checks share one, which requests are guarded, switch success / refresh failure rollback / stale-claim rollback / rollback failure. Build and lint clean. **Not tested:** real tokens, real refresh, two tabs, the hook, any browser behaviour, the sign-out timer.
+
+**Manual tests:** switch company: data, sidebar title and a new record all agree; a switch with the network off (after the first request) keeps the old company with an error; two tabs, switch in tab 1, go back to tab 2 and (on focus) it refreshes by itself and shows the new company, or if it cannot, shows the banner; in tab 2 try a write while mismatched → the message and then sign-out; sign out and in; banner never shows in normal use; as a user with one company nothing changes.

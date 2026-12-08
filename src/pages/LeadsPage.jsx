@@ -25,6 +25,7 @@ import { LeadFormModal }    from '../components/leads/LeadFormModal.jsx'
 import { useLeadsStore }    from '../stores/leadsStore.js'
 import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
 import { useColumnPrefs } from '../hooks/useColumnPrefs.js'
+import { useLeadStatusFilter } from '../hooks/useLeadStatusFilter.js'
 import { useLeadColumnsStore } from '../stores/leadColumnsStore.js'
 import { LEAD_COLUMNS, LEAD_COLUMNS_PREFIX } from '../lib/leadColumns.jsx'
 // Meeting modals are mounted here so they work when triggered from the lead panel
@@ -46,6 +47,10 @@ export function LeadsPage() {
   // step096: visible columns, per person AND company.
   useColumnPrefs({ prefix: LEAD_COLUMNS_PREFIX, defs: LEAD_COLUMNS,
                    columns: useLeadColumnsStore((s) => s.columns), setColumns: useLeadColumnsStore.getState().setColumns })
+
+  // step102: the token-vs-selection warning is the app-wide CompanySessionBanner (AppLayout).
+
+  useLeadStatusFilter()   // step099: remembered Status filter, per person and company
 
   // step079: leads open as a full page, not a side panel. The table and Kanban
   // navigate directly; anything that still calls openDetail(id) (global search,

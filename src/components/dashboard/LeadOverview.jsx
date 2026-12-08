@@ -52,6 +52,7 @@ export function LeadOverview({ owner = 'all', onSetOwner = () => {} }) {
   const setStageFilter    = useLeadsStore((s) => s.setStageFilter)
   const setAssigneeFilter = useLeadsStore((s) => s.setAssigneeFilter)
   const clearFilters      = useLeadsStore((s) => s.clearFilters)
+  const setStatusFilter   = useLeadsStore((s) => s.setStatusFilter)
 
   const {
     byStage, other, total, grandTotal, owners,
@@ -90,6 +91,7 @@ export function LeadOverview({ owner = 'all', onSetOwner = () => {} }) {
 
   const go = (stage) => {
     clearFilters()
+    setStatusFilter('active')   // step099: this widget counts open leads, so the click-through shows the same set
     if (stage) setStageFilter(stage)
     if (owner !== 'all') setAssigneeFilter(owner)
     navigate('/leads')
@@ -196,7 +198,7 @@ export function LeadOverview({ owner = 'all', onSetOwner = () => {} }) {
             <span className="text-base font-bold text-gray-900 tabular-nums leading-none">
               {isLoading ? '—' : total}
             </span>
-            <span>{owner === 'all' ? 'total' : `of ${grandTotal}`}</span>
+            <span>{owner === 'all' ? 'open' : `of ${grandTotal} open`}</span>
             <ArrowRight size={11} className="transition-transform group-hover:translate-x-0.5" />
           </button>
         </div>

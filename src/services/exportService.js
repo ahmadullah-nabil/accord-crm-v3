@@ -17,6 +17,7 @@ import { monthlyAmount } from '../lib/clientPricing.js'
 import { todayLocal } from '../lib/dates.js'
 import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
 import { sourceText } from '../lib/leadValue.js'
+import { leadStatusLabel } from '../lib/leadStatus.js'
 
 // ── CSV builder ───────────────────────────────────────────────────────────────
 
@@ -82,6 +83,7 @@ const LEAD_EXPORT_FIELDS = [
   { key: 'mmc',          header: 'MMC (monthly)'  },
   { key: 'amc',          header: 'AMC (annual)'   },   // step075: 034 added the column; the export lacked it
   { key: 'assignee',     header: 'Assignee'       },
+  { key: 'status',       header: 'Status',        format: (v) => leadStatusLabel(v) },   // step099: the label
   { key: 'notes',        header: 'Notes'          },
   // step067. "Which open leads want Payroll" is a spreadsheet question before
   // it is ever a dashboard one, so the column has to leave the app.

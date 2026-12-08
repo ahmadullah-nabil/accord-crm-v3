@@ -22,6 +22,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { getLeadStageFacets } from '../services/leadsService.js'
 import { STAGES } from '../stores/leadsStore.js'
+import { isOpenLead } from '../lib/leadStatus.js'
 
 export const leadStageKeys = {
   facets: () => ['leads', 'stage-facets'],
@@ -44,7 +45,9 @@ export function useLeadStageCounts(owner = '') {
     staleTime: 30_000,
   })
 
-  const rows = query.data ?? NONE
+  // step099: the Overview counts OPEN leads only (OPEN_LEAD_STATUSES in lib/leadStatus.js).
+  const all  = query.data ?? NONE
+  const rows = useMemo(() => (all === NONE ? NONE : all.filter(isOpenLead)), [all])
 
   /** Every assignee that actually holds a lead. Sorted, de-duplicated, blanks
    *  dropped — unassigned leads still COUNT, they just are not an option. */

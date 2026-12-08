@@ -105,7 +105,8 @@ export async function patchOpportunityStage(id, stage) {
 }
 
 export async function removeOpportunity(id) {
-  const { error } = await supabase.from('opportunities').delete().eq('id', id)
+  const { data, error } = await supabase.from('opportunities').delete().eq('id', id).select('id')   // step100: 0 rows must not look like success
   if (error) throwClassified(error)
+  if (!data?.length) throw new Error('The opportunity was not deleted — it was already removed, or it belongs to a different company than your session is using.')
   return { id }
 }

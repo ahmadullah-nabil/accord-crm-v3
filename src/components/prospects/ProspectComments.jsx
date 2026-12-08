@@ -3,8 +3,9 @@
 // top (Post, or Ctrl/Cmd+Enter), then the comments newest first, 20 at a time with
 // "Show more". Nothing else — no tabs, no activity types.
 //
-//   add      optimistic (the comment shows at once, with a faint "sending" look); if
-//            the save fails it is taken back and the text returns to the box.
+//   add      optimistic (the comment shows at once, with a faint "sending" look); the saved
+//            row then takes its place and stays; if the save fails it is taken back, the text
+//            returns to the box with the real error and a Retry (step101).
 //   edit     author only (the database enforces it too) — in place, Save / Cancel
 //   delete   author, or an Admin for any comment — always asks first
 //   time     relative ("3h ago"); the exact date and time on hover
@@ -18,6 +19,7 @@ import { useAuthStore } from '../../stores/authStore.js'
 import { isAdmin } from '../../lib/permissions.js'
 import { relativeTime, exactDateTime } from '../../lib/relativeTime.js'
 import { COMMENT_MAX } from '../../services/prospectsService.js'
+import { visibleRows } from '../../lib/commentCache.js'
 import {
   useProspectComments, useAddComment, useUpdateComment, useDeleteComment,
 } from '../../hooks/useProspects.js'
@@ -31,14 +33,17 @@ function Composer({ prospectId }) {
   const ref = useRef(null)
   const empty = text.trim() === ''
 
-  const post = () => {
-    if (empty || add.isPending) return
-    const body = text
-    setError(''); setText('')                       // optimistic: clear at once
+  // The text is only cleared when the comment is really saved: the box empties at once (the
+  // optimistic row shows above), and a real failure puts the text back with the real reason
+  // and a Retry. Nothing a person typed is ever lost.
+  const send = (body) => {
+    setError(''); setText('')
     add.mutate(body, {
-      onError: (e) => { setText(body); setError(e?.message || 'Could not post the comment.'); ref.current?.focus() },
+      onError: (e) => { setText((t) => t || body); setError(e?.message || 'Could not post the comment.'); ref.current?.focus() },
     })
   }
+  const post = () => { if (!empty && !add.isPending) send(text) }
+  const retry = () => { if (!add.isPending && text.trim()) send(text) }
 
   return (
     <div>
@@ -59,7 +64,13 @@ function Composer({ prospectId }) {
           Post
         </button>
       </div>
-      {error && <div className="mt-2"><FormError>{error}</FormError></div>}
+      {error && (
+        <div className="mt-2 flex items-start gap-2">
+          <div className="flex-1"><FormError>{error}</FormError></div>
+          <button type="button" onClick={retry} disabled={empty || add.isPending}
+                  className="text-sm text-teal-700 hover:underline whitespace-nowrap disabled:opacity-60">Retry</button>
+        </div>
+      )}
     </div>
   )
 }
@@ -144,7 +155,7 @@ export function ProspectComments({ prospectId }) {
   const user = useAuthStore((s) => s.user)
   const admin = isAdmin(user)
   const q = useProspectComments(prospectId)
-  const comments = (q.data?.pages ?? []).flatMap((p) => p.rows)
+  const comments = visibleRows(q.data)
 
   return (
     <section aria-label="Comments" className="px-4 py-4">

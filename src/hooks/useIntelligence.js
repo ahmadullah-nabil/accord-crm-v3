@@ -30,6 +30,7 @@ import {
   notifyInactiveLead,
 } from '../services/notificationsService.js'
 import { todayLocal, localISODate } from '../lib/dates.js'
+import { OPEN_LEAD_STATUSES } from '../lib/leadStatus.js'
 
 // ── Thresholds ────────────────────────────────────────────────────────────────
 const STALE_OPP_DAYS     = 14    // opportunity with no activity for 14 days
@@ -150,6 +151,7 @@ async function runIntelligenceScan(userId, qc) {
     const { data: leads } = await supabase
       .from('leads')
       .select('id, name, company, stage, last_activity, assignee')
+      .in('status', OPEN_LEAD_STATUSES)   // step099: only Active leads are "open"
       .not('stage', 'in', '("Won","Lost")')
       .lt('last_activity', inactiveDate)
 

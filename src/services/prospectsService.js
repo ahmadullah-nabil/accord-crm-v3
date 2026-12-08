@@ -20,6 +20,7 @@ import { toProspect, convertBlockReason, statusParam, PAGE_SIZE } from '../lib/p
 import { insertLead, removeLead } from './leadsService.js'
 import { logActivity, ACTIVITY_TYPES } from './activityService.js'
 import { ownershipStamp } from '../lib/users.js'
+import { commentOrgProblem } from '../lib/commentCache.js'
 
 const txt = (v) => { const s = String(v ?? '').trim(); return s === '' ? null : s }
 const whole = (v) => {
@@ -157,10 +158,11 @@ export async function searchLeadsForLink(term) {
 
 export const COMMENT_PAGE = 20
 export const COMMENT_MAX = 2000
-const COMMENT_COLS = 'id, prospect_id, body, created_by, created_at, updated_at, author:profiles!created_by(name, avatar_url)'
+const COMMENT_COLS = 'id, org_id, prospect_id, body, created_by, created_at, updated_at, author:profiles!created_by(name, avatar_url)'
 
 export const toComment = (r) => ({
   id:           r.id,
+  orgId:        r.org_id ?? null,
   prospectId:   r.prospect_id,
   body:         r.body ?? '',
   createdBy:    r.created_by ?? null,
@@ -188,7 +190,17 @@ export async function addComment(prospectId, body) {
   const { data, error } = await supabase.from('prospect_comments')
     .insert({ prospect_id: prospectId, body: text }).select(COMMENT_COLS).single()
   if (error) throwClassified(error)
-  return toComment(data)
+  const saved = toComment(data)
+  // step101: the saved comment must sit in the SAME company as its prospect. If the session
+  // token is on another company the insert still succeeds (in that company) but the page can
+  // never read it back. Say so instead of showing a success that vanishes.
+  const { data: p } = await supabase.from('prospects').select('org_id').eq('id', prospectId).maybeSingle()
+  const problem = commentOrgProblem(saved.orgId, p?.org_id)
+  if (problem) {
+    await supabase.from('prospect_comments').delete().eq('id', saved.id)   // best effort: take back our own stray row
+    throw new Error(problem)
+  }
+  return saved
 }
 
 export async function updateComment(id, body) {

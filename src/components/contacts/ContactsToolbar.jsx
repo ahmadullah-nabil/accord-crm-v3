@@ -12,12 +12,13 @@
 
 import React, { useState } from 'react'
 import { Plus, Upload } from 'lucide-react'
-import { useQueryClient } from '@tanstack/react-query'
 import { useContactsStore }                   from '../../stores/contactsStore.js'
 import { CONTACT_TYPES, CONTACT_STATUSES }    from '../../lib/contactsData.js'
 import { useAssignableMembers }               from '../../hooks/useTeam.js'
 import { useAuthStore }                       from '../../stores/authStore.js'
 import { isManager }                          from '../../lib/permissions.js'
+import { useImportRefresh } from '../../hooks/useImportRefresh.js'
+import { ImportNotice } from '../ui/ImportNotice.jsx'
 import { ImportModal }                        from '../import-export/ImportModal.jsx'
 import { ExportButton }                       from '../import-export/ExportButton.jsx'
 import { ViewHeader }                         from '../ui/ViewHeader.jsx'
@@ -45,7 +46,7 @@ export function ContactsToolbar({ total, filtered }) {
   const canImport = isManager(user)
   const [showImport, setShowImport] = useState(false)
   useImportRequest('contacts', () => setShowImport(true))   // step091: empty-state Import button
-  const qc = useQueryClient()
+  const { afterImport, onClosed: onImportClosed } = useImportRefresh('contacts')
 
   const hasFilters =
     Boolean(searchQuery) || typeFilter !== 'All' || statusFilter !== 'All' || assigneeFilter !== 'All'
@@ -87,14 +88,15 @@ export function ContactsToolbar({ total, filtered }) {
         }
       />
 
+      {/* step101: the list and every dependent number reload as soon as the import succeeds; the
+          result dialog stays open until the person closes it, and closing it goes to the top. */}
+      <ImportNotice module="contacts" visible={filtered} hasFilters={hasFilters} onClear={clearFilters} />
+
       {showImport && (
         <ImportModal
           entityType="contact"
-          onClose={() => setShowImport(false)}
-          onSuccess={() => {
-            setShowImport(false)
-            qc.invalidateQueries({ queryKey: ['contacts'] })
-          }}
+          onClose={() => { setShowImport(false); onImportClosed() }}
+          onSuccess={(n) => afterImport(n, filtered)}
         />
       )}
     </>

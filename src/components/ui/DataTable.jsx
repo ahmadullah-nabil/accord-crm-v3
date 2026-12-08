@@ -124,6 +124,7 @@ export function DataTable({
     <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
       {selectionBar && selected.size > 0 && selectionBar({
         ids: [...selected], rows: rows.filter((r) => selected.has(getRowId(r))), clear: () => setSelected(new Set()),
+        keepOnly: (keep) => setSelected(new Set(keep)),   // step099: failed rows stay selected
       })}
       <div className="overflow-x-auto">
         <table className="w-full text-sm border-collapse">

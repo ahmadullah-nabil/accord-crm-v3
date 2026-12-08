@@ -30,6 +30,7 @@ import { HRM_MODULES } from '../lib/modules.js'
 import { computeLeadValue } from '../lib/leadValue.js'
 import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
 import { mapSourceText } from '../lib/leadSources.js'
+import { parseLeadStatus, DEFAULT_LEAD_STATUS } from '../lib/leadStatus.js'
 import {
   STAGES, PRIORITIES, SOURCES,
 } from '../stores/leadsStore.js'
@@ -52,6 +53,8 @@ export const LEAD_IMPORT_FIELDS = [
   { key: 'phone',       label: 'Phone',       required: false },
   ...(LEADS_STAGE_ENABLED ? [{ key: 'stage', label: 'Stage', required: false, allowed: STAGES }] : []),
   { key: 'priority',    label: 'Priority',    required: false, allowed: PRIORITIES },
+  // step099: optional. Labels or keys, any case; blank = Active; unknown = Active + a warning.
+  { key: 'leadStatus',  label: 'Lead Status', required: false },
   { key: 'source',      label: 'Source',      required: false },
   // step072: Value is a LEGACY column. It is used only when the row has neither
   // OTC nor MMC; otherwise the lead's value is derived as OTC + 12 × MMC.
@@ -306,6 +309,15 @@ export function validateLeadRows(rawRows, columnMap, importFields, validAssignee
       if (!canonModules.has(m.toLowerCase())) note('Modules', `"${m}" is not a known module — kept as typed`)
     }
 
+    // step099: Lead Status. A file without the column is fine (status = Active). A blank
+    // cell is Active. A value we do not recognise (including "Won") becomes Active and
+    // is reported in the import result, never silently.
+    if ('leadStatus' in mapped) {
+      const ps = parseLeadStatus(mapped.leadStatus)
+      if (ps.unknown) note('Lead Status', `"${String(mapped.leadStatus).trim()}" is not a known status — set to Active`)
+      mapped.status = ps.status
+    } else mapped.status = DEFAULT_LEAD_STATUS
+
     // Source: free text → one of the six. A row that matched nothing goes to
     // "Other" with its text as the detail, and is reported.
     if (!blank(mapped.source)) {
@@ -412,6 +424,7 @@ export async function importLeads(rows, user) {
           phone:     row.phone    ?? null,
           stage:     row.stage    ?? 'New',
           priority:  row.priority ?? 'Medium',
+          status:    row.status   ?? DEFAULT_LEAD_STATUS,   // step099
           source:    row.source   ?? null,
           sourceOther: row.sourceOther ?? null,
           designation: row.designation ?? null,
@@ -502,7 +515,7 @@ export function downloadTemplate(entityType) {
   const leadExample = {
     name: 'Farhan Hossain', designation: 'Head of HR', company: 'GreenTech BD', headcount: '120',
     email: 'farhan@greentech.io', phone: '+8801711000001', stage: 'New',
-    priority: 'Medium', source: 'Recommendation', value: '', otc: '50000', mmc: '300',
+    priority: 'Medium', leadStatus: 'Active', source: 'Recommendation', value: '', otc: '50000', mmc: '300',
     modules: '"Payroll, Attendance"', assignee: 'Rezwan Ahmed', notes: '',
   }
   const exampleRow = {

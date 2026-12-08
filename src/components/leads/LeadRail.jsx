@@ -8,6 +8,8 @@
 import React from 'react'
 import { RecordRail } from '../records/RecordRail.jsx'
 import { formatShortDate } from '../../lib/leadActivity.js'
+import { LeadStatusChip } from './LeadStatus.jsx'
+import { statusOf, DEFAULT_LEAD_STATUS } from '../../lib/leadStatus.js'
 
 const KEY = 'accord.leadRail.collapsed'
 const searchText = (l) => [l.company, l.name, l.phone, l.email]
@@ -22,6 +24,7 @@ function Item(l) {
           <span className="text-xs text-gray-400 tnum flex-shrink-0">{formatShortDate(l.lastActivity)}</span>
         )}
       </div>
+      {statusOf(l) !== DEFAULT_LEAD_STATUS && <div className="mt-0.5"><LeadStatusChip status={statusOf(l)} /></div>}   {/* step099: only when not Active */}
       {l.company && l.name && <p className="text-sm text-gray-500 truncate" title={l.name}>{l.name}</p>}
       {contact && <p className="text-xs text-gray-400 truncate" title={contact}>{contact}</p>}
     </>

@@ -36,6 +36,8 @@ import { todayLocal }            from '../lib/dates.js'
 import { hasValue }              from '../lib/hasValue.js'
 import { sourceText }            from '../lib/leadValue.js'
 import { PRIORITY_COLORS }       from '../stores/leadsStore.js'
+import { LeadStatusChip, LeadStatusMenu } from '../components/leads/LeadStatus.jsx'
+import { statusOf } from '../lib/leadStatus.js'
 import { EmailComposer }         from '../components/email/EmailComposer.jsx'
 import { ConvertToClientButton } from '../components/clients/ConvertToClientButton.jsx'
 import { LeadRail }              from '../components/leads/LeadRail.jsx'
@@ -68,7 +70,7 @@ export function LeadRecordPage() {
   const { id } = useParams()
   const navigate = useNavigate()
 
-  const { leads, isLoading, error, initialize, openEditModal, openAddModal, deleteLead, getFilteredLeads } = useLeadsStore()
+  const { leads, isLoading, error, initialize, openEditModal, openAddModal, deleteLead, getFilteredLeads, setLeadStatus } = useLeadsStore()
 
   // Cold arrival (pasted link, new tab): the store may be empty. When it already
   // holds leads (we came from the table) there is nothing to fetch.
@@ -145,8 +147,12 @@ export function LeadRecordPage() {
     if (!lead) return
     if (window.confirm(`Delete lead "${lead.company || lead.name}"?`)) {
       const after = onNext ? ordered[index + 1].id : onPrev ? ordered[index - 1].id : null
-      deleteLead(lead.id)
+      const done = deleteLead(lead.id)
       navigate(after ? `/leads/${after}` : '/leads')
+      // step100: a refused delete used to vanish silently; now it says why and returns to the lead.
+      done.then((res) => {
+        if (res && !res.ok) { window.alert(`The lead was not deleted: ${res.message}`); navigate(`/leads/${lead.id}`) }
+      })
     }
   }
 
@@ -187,6 +193,10 @@ export function LeadRecordPage() {
                       {hasValue(lead.priority) && (
                         <span className={`badge ${PRIORITY_COLORS[lead.priority] || 'bg-gray-100 text-gray-600'}`}>{lead.priority}</span>
                       )}
+                      {/* step099: status chip; one click opens the five-status menu (no confirmation). */}
+                      {perms.canEdit
+                        ? <LeadStatusMenu current={statusOf(lead)} onPick={(k) => setLeadStatus(lead.id, k)} />
+                        : <LeadStatusChip status={statusOf(lead)} />}
                       {hasValue(src) && <span className="badge bg-gray-100 text-gray-600 max-w-[18rem] truncate" title={src}>{src}</span>}
                     </div>
                     {sub.length > 0 && <p className="text-sm text-gray-500 truncate">{sub.join(' · ')}</p>}

@@ -113,7 +113,7 @@ export function ViewHeader({
   )
 }
 
-function FilterSelect({ label, value, onChange, options }) {
+function FilterSelect({ label, allLabel, value, onChange, options }) {
   const set = value !== 'All'
   return (
     <select
@@ -127,8 +127,12 @@ function FilterSelect({ label, value, onChange, options }) {
           : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300'
         }`}
     >
-      <option value="All">{label}</option>
-      {options.map((o) => <option key={o} value={o}>{o}</option>)}
+      <option value="All">{allLabel ?? label}</option>
+      {/* options: strings, or { value, label } when the stored value is not the text shown (step099) */}
+      {options.map((o) => {
+        const v = typeof o === 'object' ? o.value : o
+        return <option key={v} value={v}>{typeof o === 'object' ? o.label : o}</option>
+      })}
     </select>
   )
 }

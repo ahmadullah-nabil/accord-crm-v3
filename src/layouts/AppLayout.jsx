@@ -14,6 +14,8 @@ import { useActiveOrg, useActiveRoleSync } from '../hooks/useOrganizations.js'
 import { useWorkspaceStore }    from '../stores/workspaceStore.js'
 import { NoOrganization }       from '../components/auth/NoOrganization.jsx'
 import { PendingInviteBanner }  from '../components/auth/PendingInviteBanner.jsx'
+import { CompanySessionBanner } from '../components/layout/CompanySessionBanner.jsx'
+import { useCompanySessionWatch } from '../hooks/useCompanySessionWatch.js'
 
 export function AppLayout() {
   const { mobileMenuOpen, closeMobileMenu } = useUiStore()
@@ -42,6 +44,7 @@ export function AppLayout() {
   // effect's deps (useNotificationsRealtime) so the realtime channel re-subscribes.
   const epoch = useWorkspaceStore((s) => s.epoch)
   const { name: orgName, organizations } = useActiveOrg()
+  useCompanySessionWatch()   // step102 — token company vs stored selection, on load / focus
   useActiveRoleSync()   // step086 — user.role = membership role in the active company
   useEffect(() => {
     const base = 'Accord CRM'
@@ -120,6 +123,8 @@ export function AppLayout() {
             never eats the height <main> passes down to the pages that fill
             the viewport. */}
         <PendingInviteBanner />
+        {/* step102 — token company ≠ company shown. Renders null while they match. */}
+        <CompanySessionBanner />
 
         {/* Scrollable page content.
             Padding tightened from p-4/p-6 to p-3/p-4 — the modules are still

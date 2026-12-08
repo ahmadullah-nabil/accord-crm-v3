@@ -11,7 +11,7 @@
 import {
   getKpiSummary,
   getRevenueTimeSeries,
-  getLeadPriorities,
+  getLeadStatuses,
   getLeadsBySource,
   getLeadStats,
   getTaskStats,
@@ -30,8 +30,8 @@ export async function fetchRevenueTimeSeries(range) {
   return getRevenueTimeSeries(range)
 }
 
-export async function fetchLeadPriorities(range) {
-  return getLeadPriorities(range)
+export async function fetchLeadStatuses(range) {
+  return getLeadStatuses(range)
 }
 
 export async function fetchLeadsBySource(range) {

@@ -20,7 +20,8 @@
 
 import { supabase } from '../lib/supabaseClient.js'
 import { isRowOverdue, localISODate } from '../lib/dates.js'
-import { leadMoneyTotals, countByPriority } from '../lib/analyticsMath.js'
+import { leadMoneyTotals } from '../lib/analyticsMath.js'
+import { countByStatus } from '../lib/leadStatus.js'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -200,21 +201,21 @@ function dateToBucket(dateStr, range) {
   return d.toLocaleString('en', { month: 'short' })
 }
 
-// ── Leads by priority (step090) ───────────────────────────────────────────────
+// ── Leads by status (step099; was by priority in step090) ─────────────────────
 // Replaces the stage funnel: stage is disabled in this app, so every lead sat in
-// "New" and the funnel read 100% drop-off. Priority is a real, filled-in field.
+// "New". Lead Status is a real field. All five statuses are listed, zeros included.
 
-export async function getLeadPriorities(range) {
+export async function getLeadStatuses(range) {
   const dateFrom = rangeToDate(range)
   try {
     const { data, error } = await supabase
       .from('leads')
-      .select('priority, created_at')
+      .select('status, created_at')
       .gte('created_at', dateFrom)
     if (error) throw error
-    return countByPriority(data ?? [])
+    return countByStatus(data ?? [])
   } catch (err) {
-    console.error('[analyticsService] getLeadPriorities:', err.message)
+    console.error('[analyticsService] getLeadStatuses:', err.message)
     return []
   }
 }

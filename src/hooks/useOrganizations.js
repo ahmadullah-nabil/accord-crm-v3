@@ -29,6 +29,7 @@ import { resetWorkspace } from '../stores/workspaceStore.js'
 import { useAuthStore } from '../stores/authStore.js'
 import { useEffect } from 'react'
 import { fetchActiveOrgRole } from '../services/authService.js'
+import { switchCompanySteps, orgClaimOf } from '../lib/sessionOrg.js'
 
 async function rpc(name, args) {
   const { data, error } = await supabase.rpc(name, args)
@@ -92,6 +93,7 @@ export function useActiveRoleSync() {
 
 export function useSwitchOrg() {
   const qc = useQueryClient()
+  const { orgId: previousOrgId } = useActiveOrg()
 
   // Drop every trace of the previous company: query cache, org-scoped zustand
   // stores, and (via the epoch bump) the local state of whatever page is open.
@@ -102,18 +104,16 @@ export function useSwitchOrg() {
 
   return useMutation({
     mutationFn: async (orgId) => {
-      const result = await rpc('set_current_org', { p_org_id: orgId })
-
-      // Step 2. Without this the claim is stale — see the header.
-      const { error } = await supabase.auth.refreshSession()
-      if (error) {
-        const e = new Error(
-          'Switched company, but the session could not be refreshed. ' +
-          'Please sign out and back in.',
-        )
-        e.committed = true          // the server-side selection HAS changed
-        throw e
-      }
+      // step102: set_current_org → forced refresh → check the new token carries the new
+      // company. On any failure the previous company is put back and the UI does not change.
+      let result = null
+      await switchCompanySteps({
+        previous: previousOrgId,
+        target: orgId,
+        setCurrent: async (id) => { const r = await rpc('set_current_org', { p_org_id: id }); if (id === orgId) result = r },
+        refresh: async () => { const { error } = await supabase.auth.refreshSession(); if (error) throw error },
+        readClaim: async () => orgClaimOf((await supabase.auth.getSession()).data?.session?.access_token),
+      })
       // step086: the new company may give this person a different role. Apply it
       // BEFORE the caches are dropped so no page ever renders the new company's
       // data with the old company's permissions.

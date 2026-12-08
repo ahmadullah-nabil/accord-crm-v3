@@ -10,6 +10,7 @@ import { useLeadsStore } from '../stores/leadsStore.js'
 import { useActiveOrg } from './useOrganizations.js'
 import { useCreateTask } from './useTasks.js'
 import { useProspectsStore } from '../stores/prospectsStore.js'
+import { addPending, replacePending, dropRow, mergeSaved, serverRowCount } from '../lib/commentCache.js'
 import {
   listProspects, getProspectsByIds, createProspect, updateProspect, deleteProspect, linkProspect,
   convertProspectToLead, listCategories, getCategoryUsage, createCategory, renameCategory,
@@ -138,29 +139,46 @@ export const commentKeys = {
   list: (orgId, prospectId) => ['prospects', orgId, 'comments', prospectId],
 }
 
+// step101: comments we saved ourselves, per list key. A refetch that does not contain one yet
+// (lag, or a company mismatch hiding it) puts it back instead of making it vanish; it leaves
+// this map the moment the server returns it. See lib/commentCache.js.
+const savedComments = new Map()   // key string → Map(id → row)
+const keyStr = (k) => JSON.stringify(k)
+
 export function useProspectComments(prospectId) {
   const { orgId, enabled } = useReady()
+  const key = commentKeys.list(orgId, prospectId)
   return useInfiniteQuery({
-    queryKey: commentKeys.list(orgId, prospectId),
-    queryFn: ({ pageParam }) => listComments(prospectId, { offset: pageParam }),
+    queryKey: key,
+    queryFn: async ({ pageParam }) => {
+      const page = await listComments(prospectId, { offset: pageParam })
+      if (pageParam !== 0) return page
+      const { page: merged, stillMissing } = mergeSaved(page, savedComments.get(keyStr(key)))
+      savedComments.set(keyStr(key), stillMissing)
+      return merged
+    },
     initialPageParam: 0,
-    getNextPageParam: (last, all) => (last.hasMore ? all.reduce((n, p) => n + p.rows.length, 0) : undefined),
+    getNextPageParam: (last, all) => (last.hasMore ? serverRowCount(all) : undefined),
     enabled: enabled && Boolean(prospectId),
   })
 }
 
 /** The list rows (counts, last activity) and this prospect's header need a refresh after any comment change. */
-function useRefreshAfterComment(prospectId) {
+function useRefreshAfterComment(prospectId, { comments = true } = {}) {
   const qc = useQueryClient()
   const { orgId } = useReady()
   return () => {
-    qc.invalidateQueries({ queryKey: commentKeys.list(orgId, prospectId) })
+    if (comments) qc.invalidateQueries({ queryKey: commentKeys.list(orgId, prospectId) })
     qc.invalidateQueries({ queryKey: ['prospects', orgId, 'list'] })
     qc.invalidateQueries({ queryKey: prospectKeys.byId(orgId, prospectId) })
   }
 }
 
-/** Optimistic add: the comment shows at once, and is taken back if the save fails. */
+/**
+ * Optimistic add. The comment shows at once at the top; on success the saved row takes its
+ * place; only a real failure removes it (the composer then gets the text back and the real
+ * error). A refetch can never drop it. `retry` is just mutate again with the same text.
+ */
 export function useAddComment(prospectId) {
   const qc = useQueryClient()
   const { orgId } = useReady()
@@ -171,21 +189,22 @@ export function useAddComment(prospectId) {
     mutationFn: (body) => addComment(prospectId, body),
     onMutate: async (body) => {
       await qc.cancelQueries({ queryKey: key })
-      const previous = qc.getQueryData(key)
+      const now = new Date().toISOString()
       const temp = {
         id: `pending-${Date.now()}`, prospectId, body: String(body).trim(), createdBy: user?.id ?? null,
-        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+        createdAt: now, updatedAt: now,
         authorName: user?.name ?? '', authorAvatar: user?.avatar ?? null, pending: true,
       }
-      qc.setQueryData(key, (old) => {
-        if (!old?.pages?.length) return { pages: [{ rows: [temp], hasMore: false }], pageParams: [0] }
-        const [first, ...rest] = old.pages
-        return { ...old, pages: [{ ...first, rows: [temp, ...first.rows] }, ...rest] }
-      })
-      return { previous }
+      qc.setQueryData(key, (old) => addPending(old, temp))
+      return { tempId: temp.id }
     },
-    onError: (_e, _b, ctx) => { qc.setQueryData(key, ctx?.previous) },
-    onSettled: refresh,
+    onSuccess: (saved, _body, ctx) => {
+      const m = savedComments.get(keyStr(key)) ?? new Map()
+      m.set(saved.id, saved); savedComments.set(keyStr(key), m)
+      qc.setQueryData(key, (old) => replacePending(old, ctx.tempId, saved))
+      refresh()
+    },
+    onError: (_e, _b, ctx) => { qc.setQueryData(key, (old) => dropRow(old, ctx?.tempId)) },
   })
 }
 
@@ -196,7 +215,12 @@ export function useUpdateComment(prospectId) {
 
 export function useDeleteComment(prospectId) {
   const refresh = useRefreshAfterComment(prospectId)
-  return useMutation({ mutationFn: (id) => deleteComment(id), onSettled: refresh })
+  const { orgId } = useReady()
+  return useMutation({
+    mutationFn: (id) => deleteComment(id),
+    onSuccess: (_r, id) => { savedComments.get(keyStr(commentKeys.list(orgId, prospectId)))?.delete(id) },
+    onSettled: refresh,
+  })
 }
 
 // ── Follow-up (step089) ───────────────────────────────────────────────────────

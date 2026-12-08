@@ -37,6 +37,7 @@ function invalidateLeadQueries() {
   queryClient.invalidateQueries({ queryKey: ['leads'] })
 }
 import { todayLocal } from '../lib/dates.js'
+import { matchesStatusFilter, statusOf, LEAD_STATUS_KEYS, statusChangeText } from '../lib/leadStatus.js'
 
 // ─── Store ────────────────────────────────────────────────────────────────────
 //
@@ -72,6 +73,7 @@ export const useLeadsStore = create((set, get) => ({
   priorityFilter: 'All',
   sourceFilter:   'All',
   assigneeFilter: 'All',
+  statusFilter:   'All',   // step099: 'All' or a lead status key
   sortField:      'lastActivity',
   sortDir:        'desc',
 
@@ -101,12 +103,26 @@ export const useLeadsStore = create((set, get) => ({
     }
   },
 
+  // step101: re-fetch after an import WITHOUT blanking the list: no loading flag, and a failed
+  // fetch leaves the rows and the page exactly as they were. Resolves true when it reloaded.
+  reloadQuiet: async () => {
+    if (!useAuthStore.getState().isAuthenticated) return false
+    const ticket = ++loadSeq
+    try {
+      const leads = await getLeads()
+      if (ticket !== loadSeq) return false
+      set({ leads })
+      return true
+    } catch { return false }
+  },
+
   // ── Filter actions ─────────────────────────────────────────────────────────
   setSearchQuery:    (q) => set({ searchQuery: q }),
   setStageFilter:    (s) => set({ stageFilter: s }),
   setPriorityFilter: (p) => set({ priorityFilter: p }),
   setSourceFilter:   (s) => set({ sourceFilter: s }),
   setAssigneeFilter: (a) => set({ assigneeFilter: a }),
+  setStatusFilter:   (s) => set({ statusFilter: s }),
   setViewMode:       (m) => set({ viewMode: m }),
 
   setSort: (field) =>
@@ -130,6 +146,7 @@ export const useLeadsStore = create((set, get) => ({
       priorityFilter: 'All',
       sourceFilter:   'All',
       assigneeFilter: 'All',
+      statusFilter:   'All',
     }),
 
   // ── addLead ────────────────────────────────────────────────────────────────
@@ -291,6 +308,37 @@ export const useLeadsStore = create((set, get) => ({
     }
   },
 
+  // ── setLeadStatus (step099) ──────────────────────────────────────────────
+  // One-click status change from the lead page. Goes through patchLead (the same
+  // update path as the edit form) and logs "Status changed from X to Y" to the
+  // activity history. Optimistic; reloads on failure.
+  setLeadStatus: async (id, status) => {
+    const prev = get().leads.find((l) => l.id === id)
+    if (!prev || statusOf(prev) === status) return
+    const from = statusOf(prev)
+    set((s) => ({ leads: s.leads.map((l) => (l.id === id ? { ...l, status } : l)) }))
+    try {
+      const updated = await patchLead(id, { status })
+      set((s) => ({ leads: s.leads.map((l) => (l.id === id ? updated : l)) }))
+      invalidateLeadQueries()
+      const u = useAuthStore.getState().user
+      logActivity({
+        type:        ACTIVITY_TYPES.LEAD_UPDATED,
+        actor:       u?.name ?? 'Unknown',
+        actorId:     u?.id ?? null,
+        action:      statusChangeText(from, status),
+        subject:     updated.company || updated.name,
+        detail:      '',
+        entityType:  'lead',
+        entityId:    id,
+        entityLabel: updated.name,
+      }).then(() => queryClient.invalidateQueries({ queryKey: ['timeline'] }))   // History shows the new line
+    } catch (err) {
+      console.error('[leadsStore] setLeadStatus failed:', err)
+      try { set({ leads: await getLeads(), error: err.message ?? 'Failed to change status.' }) } catch { /* ignore */ }
+    }
+  },
+
   // ── deleteLead ────────────────────────────────────────────────────────────
   // Optimistic: remove immediately, then delete from Supabase.
   deleteLead: async (id) => {
@@ -307,10 +355,12 @@ export const useLeadsStore = create((set, get) => ({
     try {
       await removeLead(id)
       invalidateLeadQueries()
+      return { ok: true }
     } catch (err) {
       console.error('[leadsStore] deleteLead failed:', err)
-      // Roll back — restore the snapshot
+      // Roll back — restore the snapshot. step100: and SAY why (it used to fail silently).
       set({ leads: previous })
+      return { ok: false, message: err?.message || 'The lead could not be deleted.' }
     }
   },
 
@@ -319,7 +369,7 @@ export const useLeadsStore = create((set, get) => ({
   getFilteredLeads: () => {
     const {
       leads, searchQuery, stageFilter, priorityFilter,
-      sourceFilter, assigneeFilter, sortField, sortDir,
+      sourceFilter, assigneeFilter, statusFilter, sortField, sortDir,
     } = get()
 
     let result = leads.filter((l) => {
@@ -331,13 +381,16 @@ export const useLeadsStore = create((set, get) => ({
       if (priorityFilter !== 'All' && l.priority !== priorityFilter) return false
       if (sourceFilter   !== 'All' && l.source   !== sourceFilter)   return false
       if (assigneeFilter !== 'All' && l.assignee !== assigneeFilter) return false
+      if (!matchesStatusFilter(l, statusFilter)) return false
       return true
     })
 
     result.sort((a, b) => {
       let av = a[sortField] ?? ''
       let bv = b[sortField] ?? ''
-      if (sortField === 'value' || sortField === 'otc') { av = Number(av) || 0; bv = Number(bv) || 0 }
+      // step099: sort statuses in their defined order, not alphabetically.
+      if (sortField === 'status') { av = LEAD_STATUS_KEYS.indexOf(statusOf(a)); bv = LEAD_STATUS_KEYS.indexOf(statusOf(b)) }
+      if (sortField === 'value' || sortField === 'otc' || sortField === 'headcount') { av = Number(av) || 0; bv = Number(bv) || 0 }
       // step075: 'recurring' is not a field. Sort on the annualised recurring fee
       // (AMC as is, MMC × 12) so monthly and annual leads are comparable.
       if (sortField === 'recurring') {
