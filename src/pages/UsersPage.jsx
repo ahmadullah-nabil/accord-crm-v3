@@ -42,7 +42,9 @@ import { useWorkspaceUsers, useSetUserActive } from '../hooks/useUserManagement.
 import { useInvitations }    from '../hooks/useInvitations.js'
 import { UsersTable }        from '../components/users/UsersTable.jsx'
 import { UserEditModal }     from '../components/users/UserEditModal.jsx'
-import { UserCreateModal }   from '../components/users/UserCreateModal.jsx'
+import { MemberAddModal }    from '../components/users/MemberAddModal.jsx'
+import { ResetPasswordModal } from '../components/users/ResetPasswordModal.jsx'
+import { useMustChangeIds } from '../hooks/useAccountAdmin.js'
 import { PendingInvitations } from '../components/users/PendingInvitations.jsx'
 import { ViewHeader }        from '../components/ui/ViewHeader.jsx'
 import { Segmented, SegButton } from '../components/ui/Segmented.jsx'
@@ -65,6 +67,8 @@ export function UsersPage() {
   const { data: users = [], isLoading, isError, refetch } = useWorkspaceUsers()
   const { data: invitations = [] } = useInvitations()
   const setActiveMutation = useSetUserActive()
+  const { data: mustChangeIds = [] } = useMustChangeIds()
+  const [resetting, setResetting] = useState(null)
 
   const [editingUser, setEditingUser] = useState(null)
   const [showCreate,  setShowCreate]  = useState(false)
@@ -86,7 +90,7 @@ export function UsersPage() {
   const total    = users.length
   const active   = users.filter((u) => u.isActive).length
   const inactive = users.filter((u) => !u.isActive).length
-  const pendingN = invitations.filter((i) => i.status === 'pending').length
+  const pendingN = invitations.filter((i) => i.displayStatus === 'pending').length
 
   const q = query.trim().toLowerCase()
   const visible = users.filter((u) => {
@@ -197,6 +201,8 @@ export function UsersPage() {
                 hasFilters={hasFilters}
                 onEdit={(user) => setEditingUser(user)}
                 onToggleActive={handleToggleActive}
+                mustChangeIds={mustChangeIds}
+                onResetPassword={(user) => setResetting(user)}
               />
             </div>
           </>
@@ -207,12 +213,12 @@ export function UsersPage() {
             {/* PendingInvitations renders nothing when the list is empty — which
                 is right when it sits above a table, and wrong inside a tab of
                 its own. The empty state belongs here, not in that file. */}
-            {pendingN === 0
+            {invitations.length === 0
               ? (
                 <div className="card py-16 text-center">
-                  <p className="text-sm font-semibold text-gray-800 mb-1">No pending invitations</p>
+                  <p className="text-sm font-semibold text-gray-800 mb-1">No invitations yet</p>
                   <p className="text-xs text-gray-400">
-                    Invite someone with Add member — they appear here until they sign up.
+                    Use Add member to make a one-time invite link.
                   </p>
                 </div>
               )
@@ -267,7 +273,8 @@ export function UsersPage() {
         />
       )}
 
-      {showCreate && <UserCreateModal onClose={() => setShowCreate(false)} />}
+      {showCreate && <MemberAddModal onClose={() => setShowCreate(false)} />}
+      {resetting && <ResetPasswordModal user={resetting} onClose={() => setResetting(null)} />}
     </>
   )
 }

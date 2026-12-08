@@ -103,3 +103,12 @@ export function commentOrgProblem(commentOrgId, prospectOrgId) {
   if (a !== b) return 'The comment was saved under a different company than this prospect, because your session is on another company. It was not kept.'
   return null
 }
+
+/** step106. Blocks a second submit before React has re-rendered (key repeat, double click). */
+export function createSubmitGate() {
+  let busy = false
+  return { begin: () => (busy ? false : (busy = true)), end: () => { busy = false }, get busy() { return busy } }
+}
+
+/** step106. After a failed save the draft goes back in the box unless the person already typed something new. */
+export const restoreDraft = (current, failedBody) => (current && String(current).trim() ? current : failedBody)

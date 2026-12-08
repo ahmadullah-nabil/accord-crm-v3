@@ -157,9 +157,6 @@ export function EmailVerificationPage() {
         >
           <ArrowLeft size={13} /> Back to login
         </button>
-        <Link to="/signup" className="text-teal-600 hover:text-teal-700 font-medium">
-          Use different email
-        </Link>
       </div>
     </div>
   )

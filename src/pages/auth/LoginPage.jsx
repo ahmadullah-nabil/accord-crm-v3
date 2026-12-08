@@ -23,6 +23,8 @@ export function LoginPage() {
   const location = useLocation()
   // '/' resolves the stored default-module preference via DefaultRedirect
   const from     = location.state?.from?.pathname || '/'
+  // step106: /signup redirects here (access is by invitation only)
+  const notice   = location.state?.notice || ''
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -47,6 +49,8 @@ export function LoginPage() {
       <h1 className="font-display font-semibold text-gray-900 text-h1 text-center mb-6">
         Sign in
       </h1>
+
+      {notice && <div className="mb-4"><AuthAlert type="info" message={notice} /></div>}
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <AuthField label="Email address" id="email">

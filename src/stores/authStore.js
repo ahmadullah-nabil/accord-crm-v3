@@ -1,12 +1,12 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { setWriteBlocker } from '../lib/fetchGuard.js'
+import { writeBlockedMessage } from '../lib/passwordGate.js'
 import {
   signInWithPassword,
-  signUpWithEmail,
   signOut        as supabaseSignOut,
   getSession,
   fetchProfile,
-  upsertProfile,
   sendPasswordResetEmail,
   updatePassword,
   resendVerificationEmail,
@@ -30,6 +30,8 @@ function buildUser(supabaseUser, profile) {
     // Hierarchy fields — present after profiles_team_patch.sql is applied
     managerId:     profile?.manager_id    ?? null,
     teamId:        profile?.team_id       ?? null,
+    // step106: true while the person still has a temporary password (server-owned flag).
+    mustChangePassword: Boolean(profile?.must_change_password),
     emailVerified: supabaseUser.email_confirmed_at !== null,
     createdAt:     supabaseUser.created_at?.split('T')[0] ?? '',
   }
@@ -117,7 +119,10 @@ export const useAuthStore = create(
           if (session?.user) {
             const profile = await fetchProfile(session.user.id).catch(() => null)
             const user    = buildUser(session.user, profile)
-            set({ user })
+            // step106: a password update must not flip the flag by itself: only login, a refresh
+            // of the profile, or clear-must-change decide it (avoids a late event undoing the clear).
+            const keep = get().user?.mustChangePassword
+            set({ user: keep === undefined ? user : { ...user, mustChangePassword: keep } })
           }
         }
       },
@@ -146,47 +151,6 @@ export const useAuthStore = create(
           set({ user, isAuthenticated: true, isLoading: false, rememberMe,
                 pendingVerificationEmail: null })
           return { success: true }
-
-        } catch (err) {
-          const msg = parseAuthError(err)
-          set({ isLoading: false, error: msg })
-          return { success: false }
-        }
-      },
-
-      // ── signup ────────────────────────────────────────────────────────────
-      signup: async ({ name, email, password, company = '' }) => {
-        set({ isLoading: true, error: null })
-        try {
-          const { user: sbUser } = await signUpWithEmail({
-            email: email.trim().toLowerCase(),
-            password,
-            name:  name.trim(),
-            company: company.trim(),
-          })
-
-          // Supabase returns a user object even when email confirmation is required.
-          // If the user is null it means email confirmation is required.
-          const targetEmail = sbUser?.email ?? email.trim().toLowerCase()
-
-          // Attempt to upsert the profile row in case the DB trigger isn't set up
-          if (sbUser?.id) {
-            await upsertProfile({
-              id:      sbUser.id,
-              name:    name.trim(),
-              company: company.trim(),
-              email:   targetEmail,
-            }).catch(() => {
-              // Silently ignore profile creation failures here — trigger will handle it
-            })
-          }
-
-          set({
-            isLoading: false,
-            error: null,
-            pendingVerificationEmail: targetEmail,
-          })
-          return { success: true, email: targetEmail }
 
         } catch (err) {
           const msg = parseAuthError(err)
@@ -316,3 +280,6 @@ function parseAuthError(err) {
   if (msg.includes('network'))                      return 'Network error. Please check your connection.'
   return msg
 }
+
+// step106: a session with a temporary password cannot write data (backstop behind the route gate).
+setWriteBlocker(() => writeBlockedMessage(useAuthStore.getState().user))

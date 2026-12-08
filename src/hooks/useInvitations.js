@@ -8,13 +8,8 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../stores/authStore.js'
-import {
-  listInvitations,
-  inviteUser,
-  revokeInvitation,
-  renewInvitation,
-  getMembershipStatus,
-} from '../services/invitationService.js'
+import { listInvitations, getMembershipStatus } from '../services/invitationService.js'
+import { createInvite, reissueInvite, revokeInvite } from '../services/accountAdminService.js'
 import { userMgmtKeys } from './useUserManagement.js'
 import { teamKeys }     from './useTeam.js'
 
@@ -64,36 +59,14 @@ export function useMembershipStatus() {
 
 // ── Writes ────────────────────────────────────────────────────────────────────
 
-export function useInviteUser() {
+// step106: all three go through server functions; each refreshes the Invitations tab.
+function useInviteMutation(fn) {
   const qc = useQueryClient()
-
-  return useMutation({
-    mutationFn: inviteUser,
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: invitationKeys.all() })
-      // The invited person is NOT a user yet — no auth account exists until
-      // they sign up. The user list and assignee roster deliberately do not
-      // change here. Invalidating them would be a lie that resolves to the
-      // same data and teaches nobody anything.
-    },
-  })
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: invitationKeys.all() }) })
 }
-
-export function useRevokeInvitation() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: revokeInvitation,
-    onSuccess: () => qc.invalidateQueries({ queryKey: invitationKeys.all() }),
-  })
-}
-
-export function useRenewInvitation() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: renewInvitation,
-    onSuccess: () => qc.invalidateQueries({ queryKey: invitationKeys.all() }),
-  })
-}
+export const useInviteUser = () => useInviteMutation(createInvite)
+export const useReissueInvite = () => useInviteMutation(reissueInvite)
+export const useRevokeInvitation = () => useInviteMutation(revokeInvite)
 
 /**
  * Called after a person accepts and appears for real. Not wired to anything

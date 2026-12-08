@@ -1,7 +1,7 @@
 import React from 'react'
 import {
   CheckCircle2, XCircle, MoreHorizontal,
-  Pencil, UserCheck, UserX, ChevronUp, ChevronDown,
+  Pencil, UserCheck, UserX, ChevronUp, ChevronDown, KeyRound,
 } from 'lucide-react'
 import { Avatar }   from '../ui/Avatar.jsx'
 import { Badge }    from '../ui/Badge.jsx'
@@ -10,7 +10,7 @@ import { ROLES }    from '../../lib/users.js'
 
 const ROLE_ORDER = [ROLES.ADMIN, ROLES.AGM, ROLES.MANAGER, ROLES.EMPLOYEE, ROLES.EXECUTIVE]
 
-export function UsersTable({ users, isLoading, onEdit, onToggleActive, hasFilters = false }) {
+export function UsersTable({ users, isLoading, onEdit, onToggleActive, hasFilters = false, mustChangeIds = [], onResetPassword }) {
   const [sort, setSort] = React.useState({ field: 'name', dir: 'asc' })
 
   const toggle = (field) =>
@@ -85,6 +85,8 @@ export function UsersTable({ users, isLoading, onEdit, onToggleActive, hasFilter
               allUsers={users}
               onEdit={() => onEdit(user)}
               onToggleActive={() => onToggleActive(user)}
+              mustChange={mustChangeIds.includes(user.id)}
+              onResetPassword={onResetPassword ? () => onResetPassword(user) : undefined}
             />
           ))}
         </tbody>
@@ -93,7 +95,7 @@ export function UsersTable({ users, isLoading, onEdit, onToggleActive, hasFilter
   )
 }
 
-function UserRow({ user, allUsers, onEdit, onToggleActive }) {
+function UserRow({ user, allUsers, onEdit, onToggleActive, mustChange = false, onResetPassword }) {
   const [menuOpen, setMenuOpen] = React.useState(false)
   const manager = allUsers.find((u) => u.id === user.managerId)
 
@@ -108,6 +110,10 @@ function UserRow({ user, allUsers, onEdit, onToggleActive }) {
               {user.name || '—'}
             </p>
             <p className="text-xs text-gray-400 truncate">{user.email}</p>
+            {mustChange && (
+              <span className="inline-block mt-0.5 text-[0.7rem] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700"
+                    title="Has a temporary password and has not chosen their own yet">Must change password</span>
+            )}
           </div>
         </div>
       </td>
@@ -159,6 +165,7 @@ function UserRow({ user, allUsers, onEdit, onToggleActive }) {
           <RowMenu
             onEdit={() => { onEdit(); setMenuOpen(false) }}
             onToggle={() => { onToggleActive(); setMenuOpen(false) }}
+            onReset={onResetPassword ? () => { onResetPassword(); setMenuOpen(false) } : undefined}
             isActive={user.isActive}
             onClose={() => setMenuOpen(false)}
           />
@@ -168,7 +175,7 @@ function UserRow({ user, allUsers, onEdit, onToggleActive }) {
   )
 }
 
-function RowMenu({ onEdit, onToggle, isActive, onClose }) {
+function RowMenu({ onEdit, onToggle, onReset, isActive, onClose }) {
   const menuRef = React.useRef(null)
 
   React.useEffect(() => {
@@ -198,6 +205,15 @@ function RowMenu({ onEdit, onToggle, isActive, onClose }) {
       >
         <Pencil size={13} /> Edit member
       </button>
+
+      {onReset && (
+        <button
+          onClick={onReset}
+          className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
+        >
+          <KeyRound size={13} /> Reset password
+        </button>
+      )}
 
       <button
         onClick={onToggle}

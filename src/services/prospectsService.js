@@ -21,6 +21,7 @@ import { insertLead, removeLead } from './leadsService.js'
 import { logActivity, ACTIVITY_TYPES } from './activityService.js'
 import { ownershipStamp } from '../lib/users.js'
 import { commentOrgProblem } from '../lib/commentCache.js'
+import { dbg } from '../lib/debugProspectComments.js'
 
 const txt = (v) => { const s = String(v ?? '').trim(); return s === '' ? null : s }
 const whole = (v) => {
@@ -196,6 +197,7 @@ export async function addComment(prospectId, body) {
   // never read it back. Say so instead of showing a success that vanishes.
   const { data: p } = await supabase.from('prospects').select('org_id').eq('id', prospectId).maybeSingle()
   const problem = commentOrgProblem(saved.orgId, p?.org_id)
+  dbg('org check', { commentOrg: saved.orgId, prospectOrg: p?.org_id ?? null, problem })   // step106 debug
   if (problem) {
     await supabase.from('prospect_comments').delete().eq('id', saved.id)   // best effort: take back our own stray row
     throw new Error(problem)

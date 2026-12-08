@@ -44,3 +44,25 @@ verify_jwt = true
 # diagnostic that existed to prove tokens.ts refreshed correctly against a live
 # provider. send-email now exercises that path on every send, which is a better
 # test than a read-only probe, so the diagnostic no longer earns its deployment.
+
+# ── step106: invite links, Admin-created users, forced password change ─────────
+[functions.create-invite]
+verify_jwt = true          # Admin / AGM only; role + company are read server-side
+
+[functions.revoke-invite]
+verify_jwt = true
+
+[functions.accept-invite]
+# MUST be false: the person opening an invite link has no account and no session yet. Authenticity
+# is the single-use, expiring, hashed token; the function is rate limited and answers every bad
+# token with the same message.
+verify_jwt = false
+
+[functions.create-user]
+verify_jwt = true          # Admin only
+
+[functions.reset-user-password]
+verify_jwt = true          # Admin only
+
+[functions.clear-must-change]
+verify_jwt = true          # the signed-in person, for their own account only

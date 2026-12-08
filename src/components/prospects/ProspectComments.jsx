@@ -19,7 +19,7 @@ import { useAuthStore } from '../../stores/authStore.js'
 import { isAdmin } from '../../lib/permissions.js'
 import { relativeTime, exactDateTime } from '../../lib/relativeTime.js'
 import { COMMENT_MAX } from '../../services/prospectsService.js'
-import { visibleRows } from '../../lib/commentCache.js'
+import { visibleRows, createSubmitGate, restoreDraft } from '../../lib/commentCache.js'
 import {
   useProspectComments, useAddComment, useUpdateComment, useDeleteComment,
 } from '../../hooks/useProspects.js'
@@ -36,10 +36,16 @@ function Composer({ prospectId }) {
   // The text is only cleared when the comment is really saved: the box empties at once (the
   // optimistic row shows above), and a real failure puts the text back with the real reason
   // and a Retry. Nothing a person typed is ever lost.
+  // step106: `sending` blocks a second submit in the same tick (key repeat, double click) before
+  // React has re-rendered; the button shows "Saving…" until the server has answered. The draft is
+  // kept for a failed save (put back in the box with the reason).
+  const gate = useRef(createSubmitGate())
   const send = (body) => {
+    if (!gate.current.begin()) return
     setError(''); setText('')
     add.mutate(body, {
-      onError: (e) => { setText((t) => t || body); setError(e?.message || 'Could not post the comment.'); ref.current?.focus() },
+      onError: (e) => { setText((t) => restoreDraft(t, body)); setError(e?.message || 'Could not post the comment.'); ref.current?.focus() },
+      onSettled: () => { gate.current.end() },
     })
   }
   const post = () => { if (!empty && !add.isPending) send(text) }
@@ -59,9 +65,9 @@ function Composer({ prospectId }) {
           <span className="text-xs text-gray-400 tnum">{text.length}/{COMMENT_MAX}</span>
         )}
         <span className="hidden sm:inline text-xs text-gray-400 ml-auto">Ctrl+Enter to post</span>
-        <button type="button" onClick={post} disabled={empty}
+        <button type="button" onClick={post} disabled={empty || add.isPending}
                 className="btn-primary sm:ml-0 ml-auto">
-          Post
+          {add.isPending ? 'Saving…' : 'Post'}
         </button>
       </div>
       {error && (

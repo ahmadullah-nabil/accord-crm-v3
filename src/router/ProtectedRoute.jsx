@@ -2,6 +2,8 @@ import React from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '../stores/authStore.js'
 import { PageSpinner } from '../components/ui/Spinner.jsx'
+import { gateDecision } from '../lib/passwordGate.js'
+import { ForcePasswordChangePage } from '../pages/auth/ForcePasswordChangePage.jsx'
 
 export function ProtectedRoute({ children, allowedRoles = null }) {
   const { isAuthenticated, isBootstrapping, user } = useAuthStore()
@@ -20,8 +22,14 @@ export function ProtectedRoute({ children, allowedRoles = null }) {
     return <PageSpinner />
   }
 
-  if (!isAuthenticated) {
+  // step106: a temporary password blocks EVERY protected route (deep links and reloads too): only
+  // the Set-new-password page renders, so no shell, no sidebar and no data load.
+  const gate = gateDecision({ isAuthenticated, mustChange: user?.mustChangePassword })
+  if (gate === 'login') {
     return <Navigate to="/login" state={{ from: location }} replace />
+  }
+  if (gate === 'force-change') {
+    return <ForcePasswordChangePage />
   }
 
   if (allowedRoles && !allowedRoles.includes(user?.role)) {

@@ -1,169 +1,114 @@
 // ─── PendingInvitations ───────────────────────────────────────────────────────
-//
-// People who have been invited but have not signed up yet.
-//
-// They deliberately do NOT appear in the users table: no auth account exists, so
-// a row there would be someone you cannot assign work to, message, or manage.
-// But leaving them invisible entirely was worse — an admin had no way to see who
-// had been invited, resend a link, or withdraw one, and would re-invite the same
-// person because nothing on screen said they already had.
-//
-// The panel hides itself when there is nothing pending. An empty "Pending
-// invitations (0)" box on every visit is furniture, not information.
-
+// step106. The Invitations tab: every invitation of the active company with its status
+// (pending, expired, used, revoked), who created it and when. Re-issue makes a NEW one-time link
+// (the old one stops working) and shows it once; Revoke kills the link at once. A plain token is
+// never available again: only its hash is stored.
 import React, { useState } from 'react'
-import {
-  MailCheck, Copy, Check, X, RefreshCw, AlertTriangle, ChevronDown, ChevronUp,
-} from 'lucide-react'
-import {
-  useInvitations, useRevokeInvitation, useRenewInvitation,
-} from '../../hooks/useInvitations.js'
-import { buildInviteLink } from '../../services/invitationService.js'
-import { Spinner } from '../ui/Spinner.jsx'
+import { RefreshCw, Ban } from 'lucide-react'
+import { useInvitations, useReissueInvite, useRevokeInvitation } from '../../hooks/useInvitations.js'
+import { useWorkspaceUsers } from '../../hooks/useUserManagement.js'
+import { buildInviteUrl, INVITE_DAYS } from '../../lib/inviteRules.js'
+import { Modal, ModalBody } from '../ui/Modal.jsx'
+import { ShowOnce } from './ShowOnce.jsx'
 
-function daysLeft(expiresAt) {
-  const ms = new Date(expiresAt) - new Date()
-  return Math.ceil(ms / (24 * 60 * 60 * 1000))
+const STATUS_STYLE = {
+  pending: 'bg-emerald-50 text-emerald-700',
+  expired: 'bg-amber-50 text-amber-700',
+  used:    'bg-gray-100 text-gray-600',
+  revoked: 'bg-red-50 text-red-700',
 }
+const fmt = (d) => (d ? new Date(d).toLocaleDateString() : '—')
 
 export function PendingInvitations() {
   const { data: invitations = [], isLoading } = useInvitations()
+  const { data: users = [] } = useWorkspaceUsers()
+  const reissue = useReissueInvite()
   const revoke = useRevokeInvitation()
-  const renew  = useRenewInvitation()
-
-  const [copiedId, setCopiedId] = useState('')
-  const [open, setOpen]         = useState(true)
+  const [error, setError] = useState('')
+  const [link, setLink] = useState(null)       // { email, url, expiresAt } — shown once
   const [confirmId, setConfirmId] = useState('')
 
-  // Accepted and revoked rows are kept in the table for audit, but this panel
-  // is about what still needs action.
-  const pending = invitations.filter((i) => i.status === 'pending')
-
   if (isLoading) return null
-  if (pending.length === 0) return null
+  const who = (id) => users.find((u) => u.id === id)?.name || '—'
 
-  const handleCopy = (email, id) => {
-    navigator.clipboard?.writeText(buildInviteLink(email)).then(() => {
-      setCopiedId(id)
-      setTimeout(() => setCopiedId(''), 2000)
-    })
+  const doReissue = async (inv) => {
+    setError('')
+    try {
+      const r = await reissue.mutateAsync(inv.id)
+      setLink({ email: r.invite.email, url: buildInviteUrl(window.location.origin, r.token), expiresAt: r.invite.expiresAt })
+    } catch (e) { setError(e.message) }
+  }
+  const doRevoke = async (inv) => {
+    setError(''); setConfirmId('')
+    try { await revoke.mutateAsync(inv.id) } catch (e) { setError(e.message) }
   }
 
   return (
-    <div className="card overflow-hidden">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center gap-2.5 px-5 py-3.5 hover:bg-gray-50 transition-colors"
-      >
-        <div className="w-7 h-7 bg-amber-50 rounded-lg flex items-center justify-center ring-1 ring-amber-200">
-          <MailCheck size={14} className="text-amber-600" />
-        </div>
-        <div className="text-left">
-          <p className="text-sm font-semibold text-gray-900">
-            Pending invitations ({pending.length})
-          </p>
-          <p className="text-xs text-gray-500">
-            Invited but not signed up yet — they appear as members once they do
-          </p>
-        </div>
-        {open
-          ? <ChevronUp size={15} className="text-gray-400 ml-auto" />
-          : <ChevronDown size={15} className="text-gray-400 ml-auto" />}
-      </button>
-
-      {open && (
-        <div className="border-t border-gray-100 divide-y divide-gray-50">
-          {pending.map((inv) => {
-            const left    = daysLeft(inv.expiresAt)
-            const expired = inv.isExpired
-
-            return (
-              <div key={inv.id} className="px-5 py-3 flex items-center gap-3 flex-wrap">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-gray-900 truncate">{inv.email}</p>
-                  <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                    <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">
-                      {inv.role}
-                    </span>
-                    {inv.department && (
-                      <span className="text-xs text-gray-400">{inv.department}</span>
-                    )}
-                    {/* Expiry is derived from expires_at on every render, never
-                        stored — a stored "expired" flag is wrong the moment it
-                        is read a day later. Same rule as overdue tasks. */}
-                    <span className={`text-xs flex items-center gap-1
-                      ${expired ? 'text-red-500' : left <= 3 ? 'text-amber-600' : 'text-gray-400'}`}>
-                      {expired
-                        ? <><AlertTriangle size={10} /> Expired</>
-                        : `Expires in ${left} day${left === 1 ? '' : 's'}`}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {expired ? (
-                    <button
-                      onClick={() => renew.mutate(inv.id)}
-                      disabled={renew.isPending}
-                      className="text-xs px-2.5 py-1.5 rounded-lg border border-gray-200
-                                 hover:bg-gray-50 inline-flex items-center gap-1.5 disabled:opacity-60"
-                      title="Extend by another 14 days"
-                    >
-                      <RefreshCw size={12} /> Renew
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => handleCopy(inv.email, inv.id)}
-                      className="text-xs px-2.5 py-1.5 rounded-lg border border-gray-200
-                                 hover:bg-gray-50 inline-flex items-center gap-1.5"
-                      title="Copy the signup link"
-                    >
-                      {copiedId === inv.id
-                        ? <><Check size={12} className="text-teal-500" /> Copied</>
-                        : <><Copy size={12} /> Copy link</>}
-                    </button>
-                  )}
-
-                  {/* Two-step, because revoking is silent from the invitee's
-                      side — they simply find the link stops working, with no
-                      way to tell it was deliberate. */}
-                  {confirmId === inv.id ? (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => { revoke.mutate(inv.id); setConfirmId('') }}
-                        className="text-xs px-2.5 py-1.5 rounded-lg bg-red-500 text-onfill hover:bg-red-600"
-                      >
-                        Revoke
-                      </button>
-                      <button
-                        onClick={() => setConfirmId('')}
-                        className="text-xs px-2 py-1.5 rounded-lg text-gray-500 hover:bg-gray-100"
-                      >
-                        Cancel
-                      </button>
+    <div className="space-y-2">
+      {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
+      <div className="card overflow-hidden">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-gray-100 text-left text-xs font-medium text-gray-500">
+              <th className="px-4 py-2.5">Person</th><th className="px-4 py-2.5">Role</th><th className="px-4 py-2.5">Status</th>
+              <th className="px-4 py-2.5">Created by</th><th className="px-4 py-2.5">Created</th><th className="px-4 py-2.5 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {invitations.map((inv) => {
+              const st = inv.displayStatus
+              return (
+                <tr key={inv.id} className="border-b border-gray-50 last:border-0">
+                  <td className="px-4 py-2.5"><p className="font-medium text-gray-900">{inv.fullName || '—'}</p><p className="text-xs text-gray-400">{inv.email}</p></td>
+                  <td className="px-4 py-2.5 text-xs text-gray-600">{inv.role}</td>
+                  <td className="px-4 py-2.5">
+                    <span className={`inline-block text-xs font-semibold px-2 py-0.5 rounded-full capitalize ${STATUS_STYLE[st]}`}>{st}</span>
+                    {st === 'pending' && <span className="block text-xs text-gray-400">until {fmt(inv.expiresAt)}</span>}
+                  </td>
+                  <td className="px-4 py-2.5 text-xs text-gray-600">{who(inv.invitedBy)}</td>
+                  <td className="px-4 py-2.5 text-xs text-gray-600">{fmt(inv.createdAt)}</td>
+                  <td className="px-4 py-2.5">
+                    <div className="flex items-center justify-end gap-1.5">
+                      {st !== 'used' && (
+                        <button type="button" onClick={() => doReissue(inv)} disabled={reissue.isPending}
+                                className="text-xs px-2.5 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 inline-flex items-center gap-1.5 disabled:opacity-60"
+                                title="Make a new link. The old one stops working.">
+                          <RefreshCw size={12} /> Re-issue link
+                        </button>
+                      )}
+                      {(st === 'pending' || st === 'expired') && (confirmId === inv.id ? (
+                        <>
+                          <button type="button" onClick={() => doRevoke(inv)} className="text-xs px-2.5 py-1.5 rounded-lg bg-red-500 text-onfill hover:bg-red-600">Revoke</button>
+                          <button type="button" onClick={() => setConfirmId('')} className="text-xs px-2 py-1.5 rounded-lg text-gray-500 hover:bg-gray-100">Cancel</button>
+                        </>
+                      ) : (
+                        <button type="button" onClick={() => setConfirmId(inv.id)}
+                                className="text-xs px-2.5 py-1.5 rounded-lg border border-gray-200 hover:bg-red-50 hover:text-red-600 inline-flex items-center gap-1.5">
+                          <Ban size={12} /> Revoke
+                        </button>
+                      ))}
                     </div>
-                  ) : (
-                    <button
-                      onClick={() => setConfirmId(inv.id)}
-                      className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50
-                                 transition-colors"
-                      title="Withdraw this invitation" aria-label="Withdraw this invitation"
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-              </div>
-            )
-          })}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
 
-          {(revoke.isPending || renew.isPending) && (
-            <div className="px-5 py-2 flex items-center gap-2 text-xs text-gray-400">
-              <Spinner size="sm" /> Updating…
+      {link && (
+        <Modal open onClose={() => setLink(null)} title="New invite link" size="md">
+          <ModalBody>
+            <div className="space-y-4">
+              <ShowOnce label={`New link for ${link.email}`} value={link.url}
+                note={`Send this link to the person. It works once and expires on ${new Date(link.expiresAt).toLocaleDateString()} (${INVITE_DAYS} days). The previous link no longer works. You will not be able to see this one again.`} />
+              <div className="flex justify-end"><button type="button" className="btn-primary" onClick={() => setLink(null)}>Done</button></div>
             </div>
-          )}
-        </div>
+          </ModalBody>
+        </Modal>
       )}
     </div>
   )
 }
+
+export default PendingInvitations

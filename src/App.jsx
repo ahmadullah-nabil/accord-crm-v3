@@ -1,16 +1,19 @@
 import React from 'react'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 
 import { AppLayout }   from './layouts/AppLayout.jsx'
 import { AuthLayout }  from './layouts/AuthLayout.jsx'
 import { ProtectedRoute } from './router/ProtectedRoute.jsx'
 import { GuestRoute }     from './router/GuestRoute.jsx'
 import { DefaultRedirect } from './router/DefaultRedirect.jsx'
+import { useAuthStore } from './stores/authStore.js'
+import { gateDecision } from './lib/passwordGate.js'
+import { ForcePasswordChangePage } from './pages/auth/ForcePasswordChangePage.jsx'
 
 import { LoginPage }              from './pages/auth/LoginPage.jsx'
 import { ForgotPasswordPage }      from './pages/auth/ForgotPasswordPage.jsx'
 import { ResetPasswordPage }       from './pages/auth/ResetPasswordPage.jsx'
-import { SignupPage }              from './pages/auth/SignupPage.jsx'
+import { AcceptInvitePage }        from './pages/auth/AcceptInvitePage.jsx'
 import { EmailVerificationPage }   from './pages/auth/EmailVerificationPage.jsx'
 
 import { DashboardPage } from './pages/DashboardPage.jsx'
@@ -35,6 +38,13 @@ import { ModulesPage }          from './pages/ModulesPage.jsx'
 import { NotificationsPage }    from './pages/NotificationsPage.jsx'
 import { NotFoundPage }         from './pages/NotFoundPage.jsx'
 
+// step106: even an unknown address shows only the Set-new-password page to a person who must change it.
+function GateOnly({ children }) {
+  const { isAuthenticated, user } = useAuthStore()
+  return gateDecision({ isAuthenticated, mustChange: user?.mustChangePassword }) === 'force-change'
+    ? <ForcePasswordChangePage /> : children
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -58,11 +68,16 @@ export default function App() {
           }
         >
           <Route path="/login"           element={<LoginPage />} />
-          <Route path="/signup"          element={<SignupPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password"  element={<ResetPasswordPage />} />
           <Route path="/verify-email"    element={<EmailVerificationPage />} />
         </Route>
+
+        {/* step106: sign-up is closed. /signup goes to sign in with a plain note; an invite link is
+            the only way in, and it must work whoever is (or is not) signed in, so it sits outside
+            GuestRoute. */}
+        <Route path="/signup" element={<Navigate to="/login" replace state={{ notice: 'Access is by invitation. Ask your admin for a link.' }} />} />
+        <Route path="/accept-invite" element={<AcceptInvitePage />} />
 
         {/* Protected app routes */}
         <Route
@@ -134,7 +149,7 @@ export default function App() {
         </Route>
 
         {/* 404 */}
-        <Route path="*" element={<NotFoundPage />} />
+        <Route path="*" element={<GateOnly><NotFoundPage /></GateOnly>} />
       </Routes>
     </BrowserRouter>
   )

@@ -1419,6 +1419,55 @@ checks(mig, what, ok, detail) AS (
               ELSE false END,
          'the CHECK makes this impossible once 046 has run'
 
+  -- ═══════════════════════ 047–049 · step106 ═══════════════════
+  UNION ALL
+  SELECT '047', 'trigger prospect_comments_a_org_from_prospect exists on prospect_comments',
+         EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('public.prospect_comments')
+                 AND tgname = 'prospect_comments_a_org_from_prospect' AND NOT tgisinternal),
+         'absent = run 047 (a comment takes its company from its prospect)'
+
+  UNION ALL
+  SELECT '048', 'no prospect comment sits in a different company than its prospect',
+         CASE WHEN to_regclass('public.prospect_comments') IS NULL OR to_regclass('public.prospects') IS NULL THEN false
+              ELSE NOT EXISTS (SELECT 1 FROM public.prospect_comments c JOIN public.prospects p ON p.id = c.prospect_id
+                               WHERE c.org_id IS DISTINCT FROM p.org_id) END,
+         'FAIL = run supabase/verification/106_prospect_comment_orgs.sql, then (if it flags rows) 048_repair_prospect_comment_org.sql'
+
+  UNION ALL
+  SELECT '049', 'org_invitations has full_name, token_hash, revoked_at',
+         (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'org_invitations'
+            AND column_name IN ('full_name','token_hash','revoked_at')) = 3,
+         'absent = run 049_invites_and_password_flag.sql (invite links need these)'
+
+  UNION ALL
+  SELECT '049', 'trigger org_invitations_client_guard exists (only an Admin can invite an Admin from a browser)',
+         EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('public.org_invitations')
+                 AND tgname = 'org_invitations_client_guard' AND NOT tgisinternal),
+         'absent = run 049 (audit A-06 stays open for browser writes)'
+
+  UNION ALL
+  SELECT '049', 'user_password_flags exists, RLS on, and browsers cannot write it',
+         to_regclass('public.user_password_flags') IS NOT NULL
+         AND COALESCE((SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.user_password_flags')), false)
+         AND NOT has_table_privilege('authenticated', 'public.user_password_flags', 'INSERT')
+         AND NOT has_table_privilege('authenticated', 'public.user_password_flags', 'UPDATE')
+         AND NOT has_table_privilege('authenticated', 'public.user_password_flags', 'DELETE'),
+         'absent or writable = run 049; a writable flag could be cleared from the browser'
+
+  UNION ALL
+  SELECT '049', 'user_admin_log exists with RLS on',
+         to_regclass('public.user_admin_log') IS NOT NULL
+         AND COALESCE((SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.user_admin_log')), false),
+         'absent = run 049'
+
+  UNION ALL
+  SELECT '049', 'invite functions are NOT executable by a browser role',
+         to_regprocedure('public.invite_claim(text)') IS NOT NULL
+         AND NOT has_function_privilege('authenticated', 'public.invite_claim(text)', 'EXECUTE')
+         AND NOT has_function_privilege('anon', 'public.invite_claim(text)', 'EXECUTE')
+         AND NOT has_function_privilege('authenticated', 'public.account_create_finish(uuid,uuid,text,text,uuid)', 'EXECUTE'),
+         'FAIL = a browser could claim an invite or create a membership: re-run 049'
+
   UNION ALL
   SELECT 'ALL', 'every auth user has an active membership',
          d.users_no_membership = 0,
@@ -1452,6 +1501,12 @@ infos(mig, what, detail) AS (
          'Customize Access Token (JWT) Claims must point at public.custom_access_token_hook. '
          'Proof: sign out, sign in, decode the access_token at jwt.io, look for "org_id". '
          'See VERIFY-CHECKLIST-069.md section C1.'
+  UNION ALL
+  SELECT '049', 'STEP106 EDGE FUNCTIONS + SIGN-UP TOGGLE — NOT CHECKABLE FROM SQL',
+         'Deploy create-invite, revoke-invite, accept-invite, create-user, reset-user-password and '
+         'clear-must-change (see HANDOVER-FRONTEND-5.md section 41). Also turn OFF Authentication → '
+         'Sign In / Providers → "Allow new users to sign up": the app no longer signs people up, so the '
+         'public endpoint should be closed too.'
   UNION ALL
   SELECT '030', 'EDGE FUNCTION DEPLOY STATE — NOT CHECKABLE FROM SQL',
          'step065 edited calendar-sync, integration-disconnect, integration-list, oauth-callback, '

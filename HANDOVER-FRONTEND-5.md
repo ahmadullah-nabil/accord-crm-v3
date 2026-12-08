@@ -1367,3 +1367,63 @@ Default is now **Company, Headcount, Priority, One-time cost, MMC / AMC**. Sourc
 10. Company with zero Active leads but some Paused: empty state offers "Clear filters", which shows them.
 
 **Could not test:** the browser (look, widths with five columns, the dropdown text), a real sign-in/out cycle and company switch, and the Prospects columns in the app (only in Node).
+
+## 41. step106 — prospect comments and refresh · invite-link sign-up · temporary password
+
+### Read this first
+- **Step 103 (create-user function, `user_admin_log`) is not in this repository.** The commit "step103-104" contains only the import work. There was no create-user function, no log table and no reset-password action, so they are built here (Part B).
+- Public sign-up is closed in the **app**. The Supabase **endpoint** is closed only when you switch off *Authentication → Sign In / Providers → Allow new users to sign up*. Do that, or anyone can still call the API directly. (024's trigger `accept_invitation_on_signup` turns a pending invitation into a membership for whoever signs up with that email; with sign-ups off it cannot be reached.)
+- Nothing is committed, no SQL was run, `custom_access_token_hook` and every existing policy are untouched.
+
+### Run order
+1. `supabase/clean-install/047_prospect_comment_org_from_prospect.sql`
+2. `supabase/verification/106_prospect_comment_orgs.sql` (read only). Run `048_repair_prospect_comment_org.sql` **only** if it flags MISMATCH rows (it changes data: it moves those comments to their prospect's company; it is a no-op otherwise).
+3. `supabase/clean-install/049_invites_and_password_flag.sql`
+4. `supabase/verification/069_migration_state.sql` (new checks for 047, 048, 049).
+5. Deploy the functions (a push does NOT deploy them):
+```
+supabase functions deploy create-invite
+supabase functions deploy revoke-invite
+supabase functions deploy accept-invite --no-verify-jwt
+supabase functions deploy create-user
+supabase functions deploy reset-user-password
+supabase functions deploy clear-must-change
+```
+Secrets: none new. `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are supplied by Supabase to every function; `APP_URL` / `APP_URL_ALLOWED` (CORS) already exist. The service-role key is never in the frontend, a `VITE_` variable or the repo (a test scans `src/`). If a function is missing the app says which one and points here.
+
+### Part C — prospect comments and refresh
+**Cause: not proven from code, so no fix is claimed for it.** I traced add → insert → optimistic row → replace → refetch → merge. Read and write already use the same company in the database (RLS needs `org_id = current_org_id()` for both; 044's `check_parent` rejects a comment whose company differs from its prospect), the keys match (`['prospects', org, 'comments', id]` is loaded and invalidated), nothing filters or limits the new row, and a refetch cannot drop a saved row (step 101 merge). That leaves something only the live system can show, so:
+- **Diagnostics (temporary):** in the browser console run `localStorage.debugProspectComments = '1'`, reload, add a comment. The console prints `[debugProspectComments]` lines: `write` (company used), `insert returned` (company the database returned), `org check` (comment vs prospect company), `read` (company used, query key, rows returned, the companies on those rows). Send back those lines (no comment text, no token is printed). Turn off with `localStorage.removeItem('debugProspectComments')`. Remove for good: delete `src/lib/debugProspectComments.js` and the lines marked `step106 debug`.
+- **Read-only SELECT:** `supabase/verification/106_prospect_comment_orgs.sql`.
+- **Hardening:** 047 makes the prospect the single source of the comment's company (the client never sends it); RLS still decides who may write, so nothing is loosened. A mismatch is refused with a clear message.
+- **Composer:** the button shows "Saving…" and is disabled while a save runs; a second submit in the same tick is blocked; a failed save puts the draft back with the reason (inline, there is no toast system in the app). Two quick comments both stay.
+- **Refresh:** `lib/prospectRefresh.js` is the one table of what reloads per change (comment, field/status/category/owner, follow-up, convert, delete, bulk delete, import, link), applied by `useProspectRefresh()`. Invalidation only: no page reload, no flicker, scroll, tab and draft stay. Convert also reloads the Leads store quietly (it used `initialize()`, which blanked the list). Setting a follow-up now refreshes the prospect, the list and Tasks (it did not before).
+
+### Part A — invite link
+- Reused `org_invitations` (024); 049 adds `full_name`, `token_hash`, `revoked_at`, `last_issued_at`. `accepted_at` = used, `invited_by` = created by. No second system.
+- Functions: `create-invite` (also re-issue: the old link dies), `revoke-invite`, `accept-invite` (the only one without a session; `verify_jwt = false`). Token = 32 random bytes, URL-safe, stored as SHA-256, single use (atomic claim), 7-day expiry, constant-time compare. Every bad token (unknown, expired, used, revoked, deactivated or removed person) returns the **same** message after a 400 ms delay; rate limit 30/10 min per IP and 12/10 min per token. Role and company come from the invitation row; the caller's role is read from `memberships`, the company from `resolve_acting_org`.
+- **A-06:** the server functions enforce "AGM cannot invite an Admin", and a trigger on `org_invitations` enforces it for direct browser writes too (only an Admin may set role Admin; browsers cannot write `token_hash` or mark an invite accepted). The Members page itself stays Admin-only (route unchanged), so an AGM has no form; the rule is the server's.
+- An email that already has an account only gets the membership; their password is not touched and they sign in normally.
+- `/accept-invite` (login layout, both logos): preview, password twice with the live rules, sign in, dashboard; a signed-in person is signed out first and told. The session company is consistent because a new person has exactly one membership, and the existing step 102 session check runs on load. `/signup` redirects to login with "Access is by invitation. Ask your admin for a link." The browser never calls `auth.signUp` (a test scans the code); `SignupPage`, `signUpWithEmail`, `createWorkspaceUser` and the old invite modal were removed.
+- Members → Add member → *Invite link*; Members → Invitations lists pending / expired / used / revoked with created by and date, Re-issue link and Revoke. The link is shown once.
+
+### Part B — temporary password
+- **Flag location:** new table `user_password_flags` (049), **not** a `profiles` column. Reason: "Users can update own profile" lets a person write any column of their own profiles row and 040 guards only five columns, so a profiles flag could be cleared from the browser. The new table has no INSERT/UPDATE/DELETE policy and no write grant; only the service role (the functions) writes it. Default false, existing users and invite users are never flagged.
+- `create-user` (Admin only) sets it in the same transaction; `reset-user-password` (Admin only, a member of your company, not yourself) sets a new temporary password and the flag. Both show the password once (the Admin typed or generated it) and never store or log it; `user_admin_log` has no free-text column.
+- **Clearing:** the person calls `auth.updateUser({ password })`, then `clear-must-change`, which uses `auth.uid()` from the JWT only and clears the flag only if signing in with the new password succeeds. Then the session refreshes. Failure at any step leaves it on.
+- **Gate:** `ProtectedRoute` renders only the Set-new-password page on every protected route (deep links, reloads, and the 404 route); no shell, no sidebar, no data. Sign out always works.
+- **Backstop:** `fetchGuard` refuses table / storage / write-RPC requests while the flag is on. **Honest limit:** the gate and backstop live in the browser, and a person can still call the API directly with their token until the password is changed. A server-side lock is possible without touching the hook: a RESTRICTIVE policy using `auth.jwt() -> 'app_metadata'` (Edge Functions can set `app_metadata.must_change_password` with the admin API and it appears in the token). I did not add it: it needs a policy on every table and your approval.
+- Members: "Must change password" badge until changed; row menu "Reset password".
+- Shared rules `lib/passwordRules.js` (server copy `_shared/passwordRules.ts`, tested identical): at least 10 characters, not the email, not the name, not the temporary password (Supabase itself refuses the same password), not in a built-in list of 45 common passwords.
+
+### Tests (Node, `t106` + earlier `t095`–`t105`, all pass; build and undefined-identifier lint clean)
+Part C: same company for write and read, keys per mutation type (and that every key is under the company), draft restored after a failed save, two quick comments, no double submit. Part A: token shape/length, SHA-256 vector, constant-time compare, status logic, role guard (UI copy and server rule agree on every pair), identical message, URL helpers. Part B: gate decisions, sign-out always allowed, flag stays on failure and clears only after success, the write backstop (writes held, reads / auth / functions pass), the passwords rules in both copies, static checks of the functions (flag set on create and reset, clear after verifying, no secret in logs or `user_admin_log`, no service-role key or `signUp` in `src/`).
+
+### Manual tests
+**Prospects:** add a comment and it stays; leave the page and return; reload; switch company and back; the list's last activity updates; change status and the page updates without a reload; convert to lead updates both lists; two quick comments both stay; a failed save keeps the text.
+**Invite:** invite a test email; open the link in a private window; a weak password is rejected; set one, land in the CRM with the right role and company; the same link again fails; an expired and a revoked link fail with the same message; an AGM cannot invite an Admin (direct call); a non-admin cannot see the form; `/signup` redirects.
+**Temporary password:** create a user with a temporary password; in a private window sign in as them and see only Set new password; reload and use a deep link, still only that page; a weak password is rejected; set a new one and reach the dashboard; sign out and in with the new one; the temporary one no longer works; the Admin sees the badge before and not after; Reset password gates again; an invite-link user is never gated.
+**Not deployed:** with a function not deployed, the dialog says which one and where to look.
+
+### Could not test
+The real database (RLS, the migrations, the triggers), the Deno functions themselves (only their shared logic and static checks), Supabase Auth behaviour (`email_confirm`, same-password refusal, `admin.createUser`), the browser (pages, copy buttons, the gate on reload, the private-window flows), and the Part C cause on live data (needs the diagnostics output).

@@ -20,6 +20,7 @@
 // over WhatsApp anyway, and was usually never changed.
 
 import { supabase } from '../lib/supabaseClient.js'
+import { inviteStatus } from '../lib/inviteRules.js'
 
 // ── Shape mapping ─────────────────────────────────────────────────────────────
 
@@ -40,6 +41,11 @@ function toApp(row) {
     // Derived, never stored — same rule as overdue tasks. A stored flag would
     // be wrong the moment it is read a day later.
     isExpired:  row.status === 'pending' && new Date(row.expires_at) < new Date(),
+    fullName:   row.full_name ?? '',
+    revokedAt:  row.revoked_at ?? null,
+    lastIssuedAt: row.last_issued_at ?? null,
+    // step106: 'pending' | 'expired' | 'used' | 'revoked' (see lib/inviteRules.js)
+    displayStatus: inviteStatus(row),
   }
 }
 
@@ -85,102 +91,6 @@ export async function getMembershipStatus() {
   }
 }
 
-// ── Writes ────────────────────────────────────────────────────────────────────
-
-/**
- * Invite someone into the caller's organisation.
- *
- * org_id is NOT passed. The column defaults to current_org_id(), and the RLS
- * WITH CHECK rejects anything else — so an admin cannot invite into another
- * org even by editing the request. Sending it from the client would add a
- * value the server is going to overrule anyway.
- *
- * Re-inviting the same address UPDATES the existing row rather than adding a
- * second one. Two pending invitations for one email that disagree about the
- * role is a question with no correct answer.
- */
-export async function inviteUser({
-  email,
-  role       = 'Employee',
-  managerId  = null,
-  department = '',
-}) {
-  const clean = email.trim().toLowerCase()
-
-  const { data: me } = await supabase.auth.getUser()
-
-  const { data, error } = await supabase
-    .from('org_invitations')
-    .upsert(
-      {
-        email:      clean,
-        role,
-        manager_id: managerId || null,
-        department: department.trim(),
-        invited_by: me?.user?.id ?? null,
-        // Re-inviting a revoked or expired person must reopen the invitation,
-        // not leave it closed with a fresh timestamp.
-        status:     'pending',
-        expires_at: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
-      },
-      { onConflict: 'org_id,email' },
-    )
-    .select()
-    .single()
-
-  if (error) {
-    // The most likely failure by far, and the least self-explanatory error.
-    if (error.message?.includes('row-level security')) {
-      throw new Error('Only an Admin or AGM can invite people to this organisation.')
-    }
-    throw new Error(error.message)
-  }
-  return toApp(data)
-}
-
-/**
- * Withdraw a pending invitation.
- *
- * Marked 'revoked' rather than deleted. "Who invited this person, and who
- * changed their mind" is what an audit asks, and a deleted row cannot answer.
- * Revoked rows are also what let a later re-invite reuse the same (org, email)
- * slot cleanly.
- */
-export async function revokeInvitation(id) {
-  const { error } = await supabase
-    .from('org_invitations')
-    .update({ status: 'revoked' })
-    .eq('id', id)
-
-  if (error) throw new Error(error.message)
-  return true
-}
-
-/** Push a pending invitation's expiry out by another 14 days. */
-export async function renewInvitation(id) {
-  const { data, error } = await supabase
-    .from('org_invitations')
-    .update({
-      status:     'pending',
-      expires_at: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
-    })
-    .eq('id', id)
-    .select()
-    .single()
-
-  if (error) throw new Error(error.message)
-  return toApp(data)
-}
-
-/**
- * The signup URL to hand to the invited person.
- *
- * Carries the email as a hint only — it prefills the field. It is NOT the
- * authorisation: the invitation row is. Someone who edits this URL to another
- * address gets an account with no membership, because the trigger matches on
- * the address they actually sign up with.
- */
-export function buildInviteLink(email) {
-  const base = `${window.location.origin}/signup`
-  return `${base}?email=${encodeURIComponent(email)}`
-}
+// step106: invitations are created, re-issued and revoked by the server functions
+// (services/accountAdminService.js), so a one-time link is issued server-side and the token is
+// stored hashed. Nothing here writes org_invitations any more.

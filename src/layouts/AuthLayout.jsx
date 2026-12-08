@@ -10,13 +10,13 @@ import React from 'react'
 import { Outlet } from 'react-router-dom'
 import { AuthLogos } from '../components/auth/AuthLogos.jsx'
 
-export function AuthLayout() {
+export function AuthLayout({ children }) {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
       <main className="w-full max-w-[26rem] bg-white border border-gray-200 rounded-3xl
                        pt-10 px-6 pb-8 sm:px-9 sm:pb-9">
         <AuthLogos />
-        <Outlet />
+        {children ?? <Outlet />}
       </main>
     </div>
   )

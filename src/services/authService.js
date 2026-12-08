@@ -8,6 +8,7 @@
 // All functions throw on error so authStore can catch and set error state.
 
 import { supabase } from '../lib/supabaseClient.js'
+import { fetchOwnMustChange } from './accountAdminService.js'
 
 // ── Sign in with email + password ─────────────────────────────────────────────
 export async function signInWithPassword(email, password) {
@@ -16,21 +17,8 @@ export async function signInWithPassword(email, password) {
   return data // { user, session }
 }
 
-// ── Sign up new user ──────────────────────────────────────────────────────────
-// Creates the Supabase Auth user. The profile row is created by a Postgres
-// trigger (on_auth_user_created). See SUPABASE_MIGRATION.md for the SQL.
-export async function signUpWithEmail({ email, password, name, company = '' }) {
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { name, company },                           // stored in raw_user_meta_data
-      emailRedirectTo: `${import.meta.env.VITE_APP_URL ?? window.location.origin}/verify-email`,
-    },
-  })
-  if (error) throw error
-  return data // { user, session }
-}
+// step106: there is no sign-up here. Accounts come from an invite link (accept-invite) or an Admin
+// (create-user), both server-side; the browser never calls supabase.auth.signUp.
 
 // ── Sign out ──────────────────────────────────────────────────────────────────
 export async function signOut() {
@@ -71,7 +59,7 @@ export async function fetchProfile(userId) {
   // company the user is ACTING in — never profiles.role (a legacy display copy,
   // mirrored for Accord only). null = could not be determined → buildUser fails
   // closed to the lowest role.
-  return { ...data, org_role: await fetchActiveOrgRole() }
+  return { ...data, org_role: await fetchActiveOrgRole(), must_change_password: await fetchOwnMustChange(userId).catch(() => false) }
 }
 
 /** Role in the active company, from my_organizations() (030). null on any failure. */
