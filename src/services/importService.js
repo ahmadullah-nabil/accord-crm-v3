@@ -24,12 +24,19 @@ import { supabase } from '../lib/supabaseClient.js'
 import { logActivity, ACTIVITY_TYPES } from './activityService.js'
 import { insertLead, toHeadcount } from './leadsService.js'
 import { insertContact }  from './contactsService.js'
+import { insertTask } from './tasksService.js'
+import { logImportedNote } from './timelineService.js'
+import { todayLocal } from '../lib/dates.js'
+import {
+  parseImportDate, parseRecurringType, inferRecurringType, companyKey, planLeadHistory,
+  NOTE_MAX,
+} from '../lib/leadImport.js'
 import { ownershipStamp } from '../lib/users.js'
 import { parseMoney, parseModules } from './clientImport.js'
 import { HRM_MODULES } from '../lib/modules.js'
 import { computeLeadValue } from '../lib/leadValue.js'
 import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
-import { mapSourceText } from '../lib/leadSources.js'
+import { mapSourceText, sourceHasDetail } from '../lib/leadSources.js'
 import { parseLeadStatus, DEFAULT_LEAD_STATUS } from '../lib/leadStatus.js'
 import {
   STAGES, PRIORITIES, SOURCES,
@@ -56,14 +63,23 @@ export const LEAD_IMPORT_FIELDS = [
   // step099: optional. Labels or keys, any case; blank = Active; unknown = Active + a warning.
   { key: 'leadStatus',  label: 'Lead Status', required: false },
   { key: 'source',      label: 'Source',      required: false },
+  // step104: the text shown as "Recommendation: …" / "Other: …" on the lead.
+  { key: 'sourceDetail', label: 'Source Detail', required: false, exactOnly: true },
   // step072: Value is a LEGACY column. It is used only when the row has neither
   // OTC nor MMC; otherwise the lead's value is derived as OTC + 12 × MMC.
   { key: 'value',       label: 'Value',       required: false },
   { key: 'otc',         label: 'OTC',         required: false },
   { key: 'mmc',         label: 'MMC',         required: false },
+  { key: 'recurringType', label: 'Recurring Type', required: false, exactOnly: true },   // step104: MMC | AMC
+  { key: 'amc',         label: 'AMC',         required: false, exactOnly: true },          // step104
   { key: 'modules',     label: 'Modules',     required: false },
+  { key: 'scopeOfCustomization', label: 'Scope of Customization', required: false, exactOnly: true },   // step104
   { key: 'assignee',    label: 'Assignee',    required: false },
+  // step104: Notes is no longer stored on the lead; it becomes ONE History note per lead.
   { key: 'notes',       label: 'Notes',       required: false },
+  { key: 'lastUpdateDate',   label: 'Last Update Date',    required: false, exactOnly: true },   // dated History entry
+  { key: 'nextAction',       label: 'Next Action',         required: false, exactOnly: true },
+  { key: 'nextFollowupDate', label: 'Next Follow-up Date', required: false, exactOnly: true },
 ]
 
 export const CONTACT_IMPORT_FIELDS = [
@@ -276,7 +292,7 @@ export function validateLeadRows(rawRows, columnMap, importFields, validAssignee
       const a = mapped.assignee.toString().trim()
       if (!assigneeSet.has(a.toLowerCase())) {
         errors.push(`Assignee "${a}" is not a workspace member. Leave blank or use a valid name from your team.`)
-      } else mapped.assignee = a
+      } else mapped.assignee = validAssigneeNames.find((n) => n.toLowerCase() === a.toLowerCase()) ?? a   // step104: the member's own spelling
     } else mapped.assignee = null
 
     // Money. Unreadable → null + note (never skips the row).
@@ -300,6 +316,36 @@ export function validateLeadRows(rawRows, columnMap, importFields, validAssignee
         if (hc === null) note('Headcount', `"${mapped.headcount}" is not a whole number — left blank`)
         mapped.headcount = hc
       }
+    }
+
+    // step104: AMC amount + Recurring Type. Same money parser; unreadable → blank + a warning.
+    if ('amc' in mapped) {
+      const r = parseMoney(mapped.amc)
+      mapped.amc = r.value
+      if (r.note) note('AMC', `${r.note} — left blank`)
+    }
+    {
+      const rt = parseRecurringType(mapped.recurringType)
+      if (rt === undefined) note('Recurring Type', `"${String(mapped.recurringType).trim()}" is not MMC or AMC — worked out from the amounts`)
+      const type = rt || inferRecurringType(mapped)
+      mapped.recurringType = type
+      // the lead form keeps only the amount of the chosen type
+      if (type === 'amc') { mapped.mmc = null } else { mapped.amc = null }
+    }
+    if (!blank(mapped.scopeOfCustomization)) mapped.scopeOfCustomization = mapped.scopeOfCustomization.toString().trim()
+    else mapped.scopeOfCustomization = null
+
+    // step104: dates for History. A bad date never skips the row: it falls back and is reported.
+    const lastUpdate = parseImportDate(mapped.lastUpdateDate)
+    if (lastUpdate.ok === false) note('Last Update Date', `"${String(mapped.lastUpdateDate).trim()}" is not a valid date (use dd/mm/yyyy or yyyy-mm-dd) — the import time is used`)
+    const nextDate = parseImportDate(mapped.nextFollowupDate)
+    if (nextDate.ok === false) note('Next Follow-up Date', `"${String(mapped.nextFollowupDate).trim()}" is not a valid date — no follow-up task was made`)
+    if (!blank(mapped.notes) && mapped.notes.toString().trim().length > NOTE_MAX) {
+      note('Notes', `longer than ${NOTE_MAX} characters — cut to ${NOTE_MAX} in History`)
+    }
+    mapped.history = {
+      notes: blank(mapped.notes) ? '' : mapped.notes.toString().trim(),
+      lastUpdate, nextAction: blank(mapped.nextAction) ? '' : mapped.nextAction.toString().trim(), nextDate,
     }
 
     // Modules
@@ -326,6 +372,11 @@ export function validateLeadRows(rawRows, columnMap, importFields, validAssignee
       mapped.source = m.source
       mapped.sourceOther = m.detail
     } else { mapped.source = null; mapped.sourceOther = null }
+    // step104: an explicit Source Detail wins, but only for a source that has a detail box.
+    if (!blank(mapped.sourceDetail)) {
+      if (sourceHasDetail(mapped.source)) mapped.sourceOther = mapped.sourceDetail.toString().trim()
+      else note('Source Detail', `ignored: ${mapped.source ? `"${mapped.source}" has no detail box` : 'the row has no Source'}`)
+    }
 
     // Blank optional text → null, never ''.
     for (const k of ['company', 'phone', 'notes', 'designation']) {
@@ -380,9 +431,28 @@ export async function detectDuplicates(validRows, entityTable) {
   const unique     = []
   const duplicates = []
 
+  // step104: a lead whose COMPANY NAME already exists in this company (case- and
+  // punctuation-insensitive) is never created again and never gets history a second time.
+  // Also the second row of the same company inside the file. Not overridable.
+  const companySeen = new Map()   // key → existing lead id | 'file'
+  if (entityTable === 'leads') {
+    for (const l of await fetchLeadCompanies()) {
+      const k = companyKey(l.company)
+      if (k && !companySeen.has(k)) companySeen.set(k, l.id)
+    }
+  }
+
   for (const row of validRows) {
     const emailKey = row.email?.toLowerCase()
     const phoneKey = row.phone?.replace(/\D/g, '')
+    const coKey = entityTable === 'leads' ? companyKey(row.company) : ''
+
+    if (coKey && companySeen.has(coKey)) {
+      duplicates.push({ row, existingId: companySeen.get(coKey), matchedOn: 'company', hard: true,
+                        inFile: companySeen.get(coKey) === 'file' })
+      continue
+    }
+    if (coKey) companySeen.set(coKey, 'file')
 
     if (emailKey && existingEmails.has(emailKey)) {
       duplicates.push({ row, existingId: existingEmails.get(emailKey), matchedOn: 'email' })
@@ -396,6 +466,18 @@ export async function detectDuplicates(validRows, entityTable) {
   return { unique, duplicates }
 }
 
+/** Every lead's id + company in the active company (RLS-scoped), paged past the 1000-row cap. */
+async function fetchLeadCompanies() {
+  const out = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('leads').select('id, company').range(from, from + 999)
+    if (error) throw new Error(error.message)
+    out.push(...(data ?? []))
+    if ((data?.length ?? 0) < 1000) break
+  }
+  return out
+}
+
 // ── Step 5: Bulk insert ───────────────────────────────────────────────────────
 
 /**
@@ -406,17 +488,23 @@ export async function detectDuplicates(validRows, entityTable) {
  *
  * Returns { imported: number, failed: FailedRow[] }
  */
-export async function importLeads(rows, user) {
+export async function importLeads(rows, user, { members = [] } = {}) {
   const { createdBy, ownerId } = ownershipStamp(user)
   const failed    = []
   let   imported  = 0
+  // step104: what the History / follow-up part wrote
+  const history = { notes: 0, tasks: 0, overdue: 0, failures: [] }
+  const nowIso = new Date().toISOString()
+  const today = todayLocal()
+  const idOfMember = (name) => members.find((m) => m.name && name && m.name.toLowerCase() === String(name).toLowerCase())?.id ?? null
 
   // Process in batches of 50 to avoid timeout on large imports
   for (let i = 0; i < rows.length; i += 50) {
     const batch = rows.slice(i, i + 50)
     for (const row of batch) {
+      let lead
       try {
-        const result = await insertLead({
+        lead = await insertLead({
           name:      row.name     ?? '',
           // step072: blank optional values go in as null, never ''.
           company:   row.company  ?? null,
@@ -430,23 +518,62 @@ export async function importLeads(rows, user) {
           designation: row.designation ?? null,
           headcount: row.headcount ?? null,
           assignee:  row.assignee ?? null,
-          notes:     row.notes    ?? null,
+          // step104: Notes are History now, not a field on the lead.
           modules:   row.modules  ?? [],
           // OTC/MMC blank = 0 (NOT NULL columns). leadsService.toDb derives
           // value = OTC + 12 × MMC; `value` here is only the legacy figure for a
           // row that has neither.
           otc:       row.otc      ?? 0,
           mmc:       row.mmc      ?? 0,
+          amc:       row.amc      ?? 0,
+          recurringType: row.recurringType ?? 'mmc',
+          scopeOfCustomization: row.scopeOfCustomization ?? null,
           value:     computeLeadValue(row) > 0 ? undefined : (row.value ?? 0),
           createdBy,
           ownerId,
         })
         imported++
-        // Yield to event loop between rows
-        await new Promise((r) => setTimeout(r, 0))
       } catch (err) {
         failed.push({ row, error: err.message })
+        continue
       }
+
+      // step104: History note + follow-up task. A failure here keeps the lead and is
+      // reported for THIS lead only; other leads are unaffected.
+      if (row.history) {
+        const label = row.company || row.name || 'Lead'
+        const plan = planLeadHistory(row.history, row.status ?? DEFAULT_LEAD_STATUS, nowIso, today)
+        const fullLabel = `${lead.name || ''}${lead.name && lead.company ? ' — ' : ''}${lead.company || ''}`
+        // Attributed to the lead's Assignee when that is a member, else the person importing.
+        const assigneeId = idOfMember(row.assignee)
+        if (plan.note) {
+          try {
+            await logImportedNote({
+              entityType: 'lead', entityId: lead.id, entityLabel: fullLabel, body: plan.note.text,
+              occurredAt: plan.note.occurredAt, hasTime: plan.note.hasTime,
+              actorName: assigneeId ? row.assignee : (user?.name ?? ''), actorId: assigneeId ?? user?.id ?? null,
+            })
+            history.notes++
+          } catch (e) { history.failures.push({ label, what: 'History note', error: e.message }) }
+        }
+        if (plan.task) {
+          try {
+            await insertTask({
+              title: `Follow-up — ${lead.company || lead.name}`,
+              description: plan.task.text.slice(0, 500),
+              type: 'Follow-up', status: 'Todo', priority: 'Medium',
+              dueDate: plan.task.dueDate,
+              assignee: row.assignee || user?.name || '',
+              relatedType: 'Lead', relatedId: lead.id, relatedLabel: fullLabel,
+              createdBy,
+            })
+            history.tasks++
+            if (plan.task.overdue) history.overdue++
+          } catch (e) { history.failures.push({ label, what: 'Follow-up task', error: e.message }) }
+        }
+      }
+      // Yield to event loop between rows
+      await new Promise((r) => setTimeout(r, 0))
     }
   }
 
@@ -464,7 +591,7 @@ export async function importLeads(rows, user) {
     }).catch(() => {})
   }
 
-  return { imported, failed }
+  return { imported, failed, history }
 }
 
 /**
@@ -515,8 +642,11 @@ export function downloadTemplate(entityType) {
   const leadExample = {
     name: 'Farhan Hossain', designation: 'Head of HR', company: 'GreenTech BD', headcount: '120',
     email: 'farhan@greentech.io', phone: '+8801711000001', stage: 'New',
-    priority: 'Medium', leadStatus: 'Active', source: 'Recommendation', value: '', otc: '50000', mmc: '300',
-    modules: '"Payroll, Attendance"', assignee: 'Rezwan Ahmed', notes: '',
+    priority: 'Medium', leadStatus: 'Active', source: 'Recommendation', sourceDetail: 'Referred by Rahim',
+    value: '', otc: '50000', mmc: '300', recurringType: 'MMC', amc: '',
+    modules: '"Payroll, Attendance"', scopeOfCustomization: 'Custom payslip layout', assignee: 'Rezwan Ahmed',
+    notes: 'Demo done, waiting for budget approval', lastUpdateDate: '15/12/2026',
+    nextAction: 'Call to confirm budget', nextFollowupDate: '22/12/2026',
   }
   const exampleRow = {
     lead: fields.map((f) => leadExample[f.key] ?? ''),

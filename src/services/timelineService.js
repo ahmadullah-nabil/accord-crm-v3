@@ -386,3 +386,20 @@ export async function logFollowUpStatus({
     occurred_at:  new Date().toISOString(),
   })
 }
+
+// ── step104: a History note written by the CSV importer ───────────────────────
+// The SAME note_added event the Add activity dialog writes, so the lead page shows it with
+// no changes. Differences: the date is the one from the file (a calendar day at 12:00
+// Asia/Dhaka, so hasTime is false and the UI hides the synthetic time), and
+// metadata.imported = true marks it (metadata is free-form JSON; no new column).
+export async function logImportedNote({
+  entityType, entityId, entityLabel = '', body, occurredAt, hasTime = false, actorName, actorId = null,
+}) {
+  return insertEvent({
+    type: TIMELINE_TYPES.NOTE_ADDED, actor: actorName, actor_id: actorId ? String(actorId) : null,
+    action: 'added a note', subject: entityLabel, detail: clip(body),
+    entity_type: entityType, entity_id: String(entityId), entity_label: entityLabel,
+    occurred_at: occurredAt,
+    metadata: { body, visibility: 'internal', hasTime, imported: true, createdAt: new Date().toISOString() },
+  })
+}

@@ -24,6 +24,7 @@ import {
   LEAD_IMPORT_FIELDS, CONTACT_IMPORT_FIELDS,
   downloadTemplate,
 } from '../../services/importService.js'
+import { autoMapLeadColumns } from '../../lib/leadImport.js'
 import {
   CLIENT_IMPORT_FIELDS, autoMapClientColumns, validateClientRows,
   importClients, downloadClientTemplate,
@@ -65,10 +66,23 @@ function StepBar({ current }) {
   )
 }
 
+// step104: a titled list inside the lead import result
+function ResultList({ tone, title, items }) {
+  const c = tone === 'red' ? ['border-red-100', 'bg-red-50', 'text-red-700'] : ['border-amber-100', 'bg-amber-50', 'text-amber-700']
+  return (
+    <div className={`border ${c[0]} rounded-xl overflow-hidden`}>
+      <div className={`${c[1]} px-4 py-2`}><span className={`text-xs font-semibold ${c[2]}`}>{title}</span></div>
+      <div className="max-h-[160px] overflow-y-auto divide-y divide-gray-50">
+        {items.map((t, i) => <p key={i} className="px-4 py-1.5 bg-white text-xs text-gray-600">{t}</p>)}
+      </div>
+    </div>
+  )
+}
+
 // ── Main component ────────────────────────────────────────────────────────────
 export function ImportModal({ entityType, onClose, onSuccess }) {
   const user   = useAuthStore((s) => s.user)
-  const { names: memberNames } = useAssignableMembers()
+  const { names: memberNames, members } = useAssignableMembers()
   const { allModules } = useOrgModules()   // step077: managed names (archived too, so old CSVs still match)
   const moduleNames = allModules.map((m) => m.name)
 
@@ -104,14 +118,16 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
       setCsvData(parsed)
       setColumnMap(isClient
         ? autoMapClientColumns(parsed.headers)
-        : autoMapColumns(parsed.headers, importFields))
+        : entityType === 'lead'
+          ? autoMapLeadColumns(parsed.headers, importFields)   // step104: exact first, so Source ≠ Source Detail
+          : autoMapColumns(parsed.headers, importFields))
       setStep(1)
     } catch (err) {
       setError(err.message)
     } finally {
       setIsWorking(false)
     }
-  }, [importFields, isClient])
+  }, [importFields, isClient, entityType])
 
   // ── Step 2: Column mapping ──────────────────────────────────────────────────
   const handleMap = () => {
@@ -155,12 +171,23 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
     setIsWorking(true)
     setError('')
     try {
+      // step104: a company-name match is never importable (no second lead, no second History).
       const rowsToImport = includeDups
-        ? [...dedupeResult.unique, ...dedupeResult.duplicates.map((d) => d.row)]
+        ? [...dedupeResult.unique, ...dedupeResult.duplicates.filter((d) => !d.hard).map((d) => d.row)]
         : dedupeResult.unique
 
       const fn     = isClient ? importClients : entityType === 'lead' ? importLeads : importContacts
-      const result = await fn(rowsToImport, user)
+      const out    = await fn(rowsToImport, user, { members })
+      // step104 (leads): skipped duplicates + the warnings of the rows that were imported
+      let result = out
+      if (entityType === 'lead') {
+        const imp = new Set(rowsToImport.map((r) => r._idx))
+        result = {
+          ...out,
+          skipped: dedupeResult.duplicates.filter((d) => d.hard || !includeDups),
+          warnings: (validation?.notes ?? []).filter((n) => imp.has(n.row)),
+        }
+      }
       setResult(result)
       setStep(4)
       if (result.imported > 0) onSuccess?.(result.imported)
@@ -379,15 +406,15 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                   <div className="border border-amber-100 rounded-xl overflow-hidden">
                     <div className="bg-amber-50 px-4 py-2">
                       <span className="text-xs font-semibold text-amber-700">
-                        These records already exist (matched by email or phone)
+                        These records already exist (matched by company name, email or phone)
                       </span>
                     </div>
                     <div className="max-h-[200px] overflow-y-auto divide-y divide-gray-50">
                       {dedupeResult.duplicates.map(({ row, matchedOn }, i) => (
                         <div key={i} className="px-4 py-2.5 bg-white flex items-center gap-3">
                           <div className="flex-1 min-w-0">
-                            <p className="text-xs font-medium text-gray-700 truncate">{row.name}</p>
-                            <p className="text-xs text-gray-400">{row.email || row.phone}</p>
+                            <p className="text-xs font-medium text-gray-700 truncate">{row.company || row.name}</p>
+                            <p className="text-xs text-gray-400">{matchedOn === 'company' ? 'already exists, skipped' : (row.email || row.phone)}</p>
                           </div>
                           <span className="text-xs font-semibold px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full flex-shrink-0">
                             {matchedOn} match
@@ -397,6 +424,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                     </div>
                   </div>
 
+                  {dedupeResult.duplicates.some((d) => !d.hard) && (
                   <label className="flex items-center gap-2.5 cursor-pointer select-none">
                     <div
                       className={`w-4 h-4 rounded border-2 flex items-center justify-center transition-all
@@ -413,6 +441,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                       Import duplicates anyway (creates additional records)
                     </span>
                   </label>
+                  )}
                 </>
               )}
 
@@ -443,6 +472,28 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                   </p>
                 )}
               </div>
+              {entityType === 'lead' && result.history && (
+                <div className="text-left space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <StatCard icon={CheckCircle2} color="emerald" label="Leads created" value={result.imported} />
+                    <StatCard icon={CheckCircle2} color="emerald" label="History notes created" value={result.history.notes} />
+                    <StatCard icon={CheckCircle2} color="emerald" label="Follow-up tasks created" value={result.history.tasks} />
+                    <StatCard icon={AlertTriangle} color="amber" label="Of those, overdue" value={result.history.overdue} />
+                  </div>
+                  {result.skipped?.length > 0 && (
+                    <ResultList tone="amber" title={`${result.skipped.length} row${result.skipped.length !== 1 ? 's' : ''} skipped as duplicates (already exist)`}
+                      items={result.skipped.map((d) => `Row ${d.row._idx} · ${d.row.company || d.row.name}${d.inFile ? ' · repeated in this file' : ''}`)} />
+                  )}
+                  {result.history.failures.length > 0 && (
+                    <ResultList tone="red" title={`${result.history.failures.length} History or follow-up item${result.history.failures.length !== 1 ? 's' : ''} could not be saved (the leads were kept)`}
+                      items={result.history.failures.map((f) => `${f.label} · ${f.what}: ${f.error}`)} />
+                  )}
+                  {result.warnings?.length > 0 && (
+                    <ResultList tone="amber" title={`${result.warnings.length} warning${result.warnings.length !== 1 ? 's' : ''} (the rows were still imported)`}
+                      items={result.warnings.map((n) => `Row ${n.row} · ${n.label || 'Unnamed'} · ${n.field}: ${n.message}`)} />
+                  )}
+                </div>
+              )}
               {result.failed.length > 0 && (
                 <div className="text-left border border-red-100 rounded-xl divide-y divide-gray-50 max-h-[160px] overflow-y-auto">
                   {result.failed.map(({ row, error }, i) => (
@@ -500,7 +551,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
               {isWorking
                 ? <><Spinner size="sm" color="white" /> Importing…</>
                 : <>Import {(includeDups
-                    ? dedupeResult.unique.length + dedupeResult.duplicates.length
+                    ? dedupeResult.unique.length + dedupeResult.duplicates.filter((d) => !d.hard).length
                     : dedupeResult.unique.length
                   )} records</>
               }

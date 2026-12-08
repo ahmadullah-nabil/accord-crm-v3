@@ -74,16 +74,19 @@ const LEAD_EXPORT_FIELDS = [
   // step076: no Stage column while LEADS_STAGE_ENABLED is false.
   ...(LEADS_STAGE_ENABLED ? [{ key: 'stage', header: 'Stage' }] : []),
   { key: 'priority',     header: 'Priority'       },
-  { key: 'source',       header: 'Source'         },   // "Recommendation: text" / "Other: text"
+  { key: 'source',       header: 'Source'         },   // step104: the plain source; the text is in Source Detail
+  { key: 'sourceOther',  header: 'Source Detail'  },
   { key: 'value',        header: 'Est. value'     },   // step072: derived, OTC + 12 × MMC
   // step067 — three money columns, deliberately. Value is the pipeline figure;
   // OTC and MMC are what was actually quoted. A spreadsheet that collapses
   // them cannot answer "what is our monthly recurring revenue if these close".
   { key: 'otc',          header: 'OTC'            },
-  { key: 'mmc',          header: 'MMC (monthly)'  },
-  { key: 'amc',          header: 'AMC (annual)'   },   // step075: 034 added the column; the export lacked it
+  { key: 'mmc',          header: 'MMC'            },   // step104: plain headers so the file re-imports
+  { key: 'recurringType', header: 'Recurring Type', format: (v) => (v === 'amc' ? 'AMC' : 'MMC') },
+  { key: 'amc',          header: 'AMC'            },   // step075: 034 added the column; the export lacked it
+  { key: 'scopeOfCustomization', header: 'Scope of Customization' },
   { key: 'assignee',     header: 'Assignee'       },
-  { key: 'status',       header: 'Status',        format: (v) => leadStatusLabel(v) },   // step099: the label
+  { key: 'status',       header: 'Lead Status',   format: (v) => leadStatusLabel(v) },   // step099: the label
   { key: 'notes',        header: 'Notes'          },
   // step067. "Which open leads want Payroll" is a spreadsheet question before
   // it is ever a dashboard one, so the column has to leave the app.
@@ -168,7 +171,7 @@ function filename(entity) {
 export async function exportLeads(records = null) {
   // If records are provided (e.g. pre-filtered from the page), use them.
   // Otherwise fetch fresh from Supabase (RLS scoped).
-  const data = (records ?? await getLeads()).map((l) => ({ ...l, source: sourceText(l) }))
+  const data = records ?? await getLeads()   // step104: source stays plain; Source Detail is its own column
   const csv  = buildCsvString(LEAD_EXPORT_FIELDS, data)
   triggerDownload(csv, filename('leads'))
   return data.length

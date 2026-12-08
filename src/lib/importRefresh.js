@@ -21,7 +21,7 @@ export const IMPORT_MODULES = ['leads', 'prospects', 'contacts', 'clients']
 export function keysAfterImport(module, orgId) {
   const org = orgId ? [orgId] : []
   switch (module) {
-    case 'leads':     return [['leads'], ...COMMON]
+    case 'leads':     return [['leads'], ['tasks'], ...COMMON]   // step104: follow-up tasks are created too
     case 'prospects': return [['prospects', ...org], ['prospect-categories', ...org], ['global-search'], ['dashboard']]
     case 'contacts':  return [['contacts'], ...COMMON]
     case 'clients':   return [['clients'], ...COMMON]
