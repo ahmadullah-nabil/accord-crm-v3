@@ -20,6 +20,7 @@ import { useAuthStore } from '../stores/authStore.js'
 import { useActiveOrg } from '../hooks/useOrganizations.js'
 import { isAdmin, isManager } from '../lib/permissions.js'
 import { loadView, saveView, loadPageSize, savePageSize } from '../lib/prospectView.js'
+import { loadColumns, saveColumns } from '../lib/prospectColumns.jsx'
 import { emptyDecision } from '../lib/emptyState.js'
 import { ProspectsToolbar }     from '../components/prospects/ProspectsToolbar.jsx'
 import { ProspectsTable }       from '../components/prospects/ProspectsTable.jsx'
@@ -57,6 +58,13 @@ export function ProspectsPage() {
 
   // ── remembered view (category / status / sort, per company) ───────────────
   const [hydrated, setHydrated] = useState(false)
+  const [colsLoadedFor, setColsLoadedFor] = useState(null)
+  const columns = useProspectsStore((s) => s.columns)
+  useEffect(() => {
+    // Save only after THIS user+company's choice has been loaded (never the previous company's).
+    if (!orgId || colsLoadedFor !== `${user?.id}:${orgId}`) return
+    saveColumns(window.localStorage, user?.id, orgId, columns)
+  }, [columns, orgId, user?.id, colsLoadedFor])
   useLayoutEffect(() => {
     if (!orgId) return
     // Category ids are validated once the categories have loaded (below).
@@ -69,6 +77,9 @@ export function ProspectsPage() {
     // step092: rows per page is the PERSON's choice (not the company's).
     const size = loadPageSize(window.localStorage, user?.id)
     if (size !== useProspectsStore.getState().pageSize) useProspectsStore.setState({ pageSize: size })
+    // step095: visible columns, per person AND company.
+    useProspectsStore.setState({ columns: loadColumns(window.localStorage, user?.id, orgId) })
+    setColsLoadedFor(`${user?.id}:${orgId}`)
     setHydrated(true)
   }, [orgId, user?.id])
   const onPageSize = (n) => { setPageSize(n); savePageSize(window.localStorage, user?.id, n) }

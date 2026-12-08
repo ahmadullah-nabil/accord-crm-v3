@@ -4,6 +4,7 @@
 // no client-side filtering here. Reset on a company switch (workspaceStore).
 import { create } from 'zustand'
 import { DEFAULT_SORT, PAGE_SIZE } from '../lib/prospectsData.js'
+import { defaultColumns, toggleColumn } from '../lib/prospectColumns.jsx'
 
 export const useProspectsStore = create((set) => ({
   searchQuery:    '',
@@ -13,6 +14,7 @@ export const useProspectsStore = create((set) => ({
   sortDir:        DEFAULT_SORT.dir,
   page:           1,
   pageSize:       PAGE_SIZE,
+  columns:        defaultColumns(),   // step095: { key: boolean }; loaded per user + company by the page
 
   formOpen:   false,
   editing:    null,            // a prospect row, or null = new
@@ -24,6 +26,8 @@ export const useProspectsStore = create((set) => ({
   setCategoryFilter: (ids) => set({ categoryFilter: ids, page: 1 }),
   setStatusFilter:   (v) => set({ statusFilter: v, page: 1 }),
   setSort: (field, dir) => set({ sortField: field, sortDir: dir, page: 1 }),
+  toggleColumn: (key) => set((s) => ({ columns: toggleColumn(s.columns, key) })),
+  resetColumns: () => set({ columns: defaultColumns() }),
   setPage: (n) => set({ page: Math.max(1, n) }),
   setPageSize: (n) => set({ pageSize: n, page: 1 }),
   clearFilters: () => set({ searchQuery: '', categoryFilter: [], statusFilter: 'All', page: 1 }),

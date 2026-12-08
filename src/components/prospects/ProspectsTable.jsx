@@ -1,39 +1,29 @@
 // ─── ProspectsTable ───────────────────────────────────────────────────────────
-// step089 (was step087's table with inline "See more"). The rows are ONE server
-// page. The whole row opens the prospect page; the company name is a real link
-// (keyboard focus, Enter, middle-click / open in new tab). Convert, Edit, Link
-// and Delete live in the row menu. Columns: Company (contact muted beneath, only
-// if present) · Category · Status · Comments (count, only above zero) · Last
-// activity. Sorting is the toolbar's Sort select — one way to sort, not two.
+// step095. Columns come from lib/prospectColumns.jsx and the user's choice (the
+// "Columns" panel in the toolbar, kept in the prospects store). Header, cells and
+// skeleton all read the same visible list. The rows are ONE server page. The whole
+// row opens the prospect page; the company name is a real link, the phone cell
+// copies. Convert, Edit, Link and Delete live in the row menu.
 import React from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { MessageSquare, ExternalLink, Pencil, Trash2, UserPlus, Link2, Unlink } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { ExternalLink, Pencil, Trash2, UserPlus, Link2, Unlink } from 'lucide-react'
 import { Skeleton } from '../ui/Skeleton.jsx'
 import { EmptyState } from '../ui/EmptyState.jsx'
 import { RowActionsMenu } from '../ui/DataTable.jsx'
-import { StatusChip } from './StatusChip.jsx'
-import { convertBlockReason, lastActivityOf } from '../../lib/prospectsData.js'
-import { relativeTime, exactDateTime } from '../../lib/relativeTime.js'
+import { useProspectsStore } from '../../stores/prospectsStore.js'
+import { PROSPECT_COLUMNS, visibleColumns, tableMinWidth } from '../../lib/prospectColumns.jsx'
+import { convertBlockReason } from '../../lib/prospectsData.js'
 
-const TH = 'sticky top-0 bg-gray-50 px-3 py-1.5 text-left font-medium text-gray-500 whitespace-nowrap'
-
-function LastActivity({ p }) {
-  // step090: ONLY a real comment / follow-up time. Never the import or creation time.
-  const at = lastActivityOf(p)
-  if (at) return <span className="text-gray-600 tnum" title={`Last activity ${exactDateTime(at)}`}>{relativeTime(at)}</span>
-  return <span className="text-gray-300" title="No comments or follow-ups yet">—</span>
-}
-
-/** Contact name and phone on ONE muted line, only the parts that exist. */
-function contactLine(p) {
-  return [p.contactName, p.contactPhone].filter(Boolean).join(' · ')
-}
+const TH = 'sticky top-0 bg-gray-50 px-3 py-1.5 font-medium text-gray-500 whitespace-nowrap'
+const alignCls = (c) => (c.align === 'right' ? 'text-right' : 'text-left')
 
 export function ProspectsTable({
   rows, isLoading, onEdit, onConvert, onLink, onUnlink, onDelete, canDelete,
   selected, onSelectedChange, highlightId, empty, rowsPerSkeleton = 8,
 }) {
   const navigate = useNavigate()
+  const columnMap = useProspectsStore((st) => st.columns)
+  const cols = visibleColumns(columnMap, PROSPECT_COLUMNS)
 
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id))
   const toggleAll = () => onSelectedChange(allSelected ? new Set() : new Set(rows.map((r) => r.id)))
@@ -48,7 +38,7 @@ export function ProspectsTable({
         {Array.from({ length: rowsPerSkeleton }).map((_, r) => (
           <div key={r} className="flex items-center gap-3 px-3 h-[34px] border-b border-gray-100">
             <Skeleton className="w-3.5 h-3.5 flex-shrink-0" />
-            <Skeleton className="h-3 w-48" /><Skeleton className="h-3 w-20" /><Skeleton className="h-3 w-16" />
+            {cols.map((c) => <Skeleton key={c.key} className={`h-3 ${c.skel}`} />)}
           </div>
         ))}
       </div>
@@ -73,19 +63,22 @@ export function ProspectsTable({
   return (
     <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full text-sm border-collapse">
+        <table className="w-full table-fixed text-sm border-collapse" style={{ minWidth: tableMinWidth(cols) }}>
+          <colgroup>
+            <col style={{ width: '2.25rem' }} />
+            {cols.map((c) => <col key={c.key} style={{ width: c.width }} />)}
+            <col />
+            <col style={{ width: '2.5rem' }} />
+          </colgroup>
           <thead>
             <tr className="bg-gray-50 border-b border-gray-200">
-              <th className="w-[36px] sticky top-0 bg-gray-50 border-r border-gray-100 px-2">
+              <th className="sticky top-0 bg-gray-50 border-r border-gray-100 px-2">
                 <input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Select all rows on this page"
                        className="w-3.5 h-3.5 rounded-sm border-gray-300 cursor-pointer align-middle accent-teal-600" />
               </th>
-              <th className={TH}>Company</th>
-              <th className={TH}>Category</th>
-              <th className={`${TH} w-[7rem]`}>Status</th>
-              <th className={`${TH} w-[6rem]`}>Comments</th>
-              <th className={`${TH} w-[8rem]`}>Last activity</th>
-              <th className="w-[40px] sticky top-0 bg-gray-50"><span className="sr-only">Actions</span></th>
+              {cols.map((c) => <th key={c.key} className={`${TH} ${alignCls(c)}`}>{c.label}</th>)}
+              <th className="sticky top-0 bg-gray-50" aria-hidden="true" />
+              <th className="sticky top-0 bg-gray-50"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -110,28 +103,12 @@ export function ProspectsTable({
                     <input type="checkbox" checked={isSel} onChange={() => toggleOne(p.id)} aria-label={`Select ${p.company}`}
                            className="w-3.5 h-3.5 rounded-sm border-gray-300 cursor-pointer align-middle accent-teal-600" />
                   </td>
-                  <td className="px-3 py-1.5 border-r border-gray-100 max-w-[24rem]">
-                    <Link to={`/prospects/${p.id}`} className="block font-medium text-gray-900 truncate hover:text-teal-700 hover:underline">
-                      {p.company}
-                    </Link>
-                    {contactLine(p) && <p className="text-xs text-gray-500 truncate tnum" title={contactLine(p)}>{contactLine(p)}</p>}
-                  </td>
-                  <td className="px-3 py-1.5 border-r border-gray-100">
-                    <span className="badge bg-gray-100 text-gray-600" title={p.categoryStatus === 'archived' ? 'Archived category' : undefined}>
-                      {p.categoryName}
-                    </span>
-                  </td>
-                  <td className="px-3 py-1.5 border-r border-gray-100"><StatusChip p={p} /></td>
-                  <td className="px-3 py-1.5 border-r border-gray-100">
-                    {p.commentCount > 0 && (
-                      <span className="inline-flex items-center gap-1 text-gray-600 tnum" title={`${p.commentCount} comment${p.commentCount === 1 ? '' : 's'}`}>
-                        <MessageSquare size={12} className="text-gray-400" aria-hidden="true" />
-                        {p.commentCount}
-                        <span className="sr-only"> comments</span>
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-1.5 border-r border-gray-100 whitespace-nowrap"><LastActivity p={p} /></td>
+                  {cols.map((c) => (
+                    <td key={c.key} className={`px-3 py-1.5 border-r border-gray-100 align-top ${alignCls(c)} ${c.nowrap ? 'whitespace-nowrap' : ''}`}>
+                      {c.render(p)}
+                    </td>
+                  ))}
+                  <td />
                   <td><RowActionsMenu actions={actions} label={`Actions for ${p.company}`} /></td>
                 </tr>
               )

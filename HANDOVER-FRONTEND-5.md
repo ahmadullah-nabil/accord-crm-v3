@@ -1070,3 +1070,44 @@ Real Supabase/PostgREST; any browser behaviour (focus order, arrow keys, picker,
 4. Contact row line shows only the parts that exist.
 5. Rows per page 25 → footer shows 1–25; open a prospect, press back: same page size, page, scroll.
 6. On a prospect: Next untouched goes to the next one; on the last untouched it wraps or says there is none.
+
+## 30. step094 — Prospects list: Category, Status, Last activity hidden
+
+Hidden, not deleted. `PROSPECT_LIST_COLUMNS` at the top of `src/components/prospects/ProspectsTable.jsx`:
+
+```js
+export const PROSPECT_LIST_COLUMNS = { category: false, status: false, lastActivity: false }
+```
+
+Set a flag to `true` to bring that column back (header, cells and loading skeleton all follow the flag). Company is now `w-full max-w-0`, so it takes the freed width and still truncates. Checkbox, Company + contact line, Comments and the row menu are unchanged. No database, list function, sort, filter, paging or prospect page change. The Sort select still offers Last activity and Needs attention; the Status filter and category tabs are untouched.
+
+Manual tests: columns gone and no gap; Company wide and truncating on a narrow window; skeleton lines up; empty state unchanged; row click, new-row highlight, back-keeps-filters/scroll and export work; flip a flag to true and the column returns.
+
+### step095 update (column widths, Contact and Phone)
+
+`PROSPECT_LIST_COLUMNS` is now `{ category:false, status:false, lastActivity:false, contact:true, phone:true }`. Set `contact`/`phone` to false to drop them; with both false the muted "name · phone" line under the company name returns and Company widens to 70%.
+
+Table is `table-fixed` with a `colgroup`: checkbox `w-9`, Company 40% (long names wrap to two lines, no stretching), Contact 20% (designation muted beneath, only if present), Phone 16%, Comments takes the remainder and is left-aligned, row menu `w-10`. Minimum table width `44rem`, so a narrow window scrolls sideways. Empty cells stay empty (no dash). Phone is one line and click-to-copy (`CopyText` gained an `oneLine` option); it does not open the prospect, any other click on the row does, and the company name is still a real link. Skeleton follows the flags.
+
+Manual tests: Compact/Default/Large, sidebar expanded and collapsed, both companies: no gap before Comments; narrow window scrolls sideways with checkbox and Company readable; phone copy shows "Copied" and stays on the list; flip flags to check the fallback.
+
+## 31. step095 — Prospects list: user-controlled columns (replaces the step094/095 flag notes)
+
+**SQL: none.** `prospects_with_status()` (045) already returns contact name, phone, designation and headcount, and `toProspect` already maps them. No migration, no 069 change. Nothing in 042-045 edited (043 and 044 must still never be re-run after 045).
+
+**What changed**
+- `PROSPECT_LIST_COLUMNS` is gone. `src/lib/prospectColumns.jsx` lists every column once (key, label, defaultOn, alwaysOn, width, align, skel, render) plus the choice logic.
+- Toolbar: the sliders icon is now a button (`ColumnsMenu.jsx`) opening a Columns panel: one checkbox per column, Company disabled ("always shown"), "Reset to default". Ticks apply immediately.
+- Columns: Contact (name only), Designation, Phone, Headcount, Category, Status, Comments, Last activity. Default: Company, Contact, Phone, Comments. Category/Status/Comments/Last activity look as before.
+- Choice is saved in localStorage per user AND company (`accord.prospects.columns.<user>.<company>`), safe parse: corrupt text, unknown keys, non-boolean values and missing keys fall back to defaults, so a future column never breaks an old choice.
+- The muted "name · phone" line under the company is removed; nothing extra appears under the company name.
+- Layout: fixed table layout; Company 38% (long names wrap to two lines), other columns fixed rem widths from the config, narrow checkbox and actions columns, and a spare column absorbs leftover width so no gap opens between columns. Table minimum width keeps Company readable; narrower windows scroll sideways. Header, cells and skeleton all read the visible list; the empty state and sticky footer are outside the table and unaffected.
+- Phone: one line, click on the number copies it (step 091 helper) and does not open the prospect. Clicking any other part of the row (including the empty part of the phone cell) opens it; the company name is a real link. Empty cells are empty, no dash.
+- Sort control and Status filter are unchanged and work with their columns hidden.
+- **CSV export is NOT affected by the column choice**: it still exports everything.
+
+**Add a column later:** add one entry to `PROSPECT_COLUMNS` (key, label, defaultOn, width, align, skel, render). The panel, header, cells and skeleton pick it up; old saved choices get its default.
+
+**Tested:** Node test of the config (defaults, parse with unknown/bad keys, toggle, reset, Company always on, per-user/company storage, safe failures, empty cells), build, undefined-identifier lint. **Not tested:** any browser behaviour (panel focus/Escape, copy, sticky footer, widths at Compact/Default/Large, sidebar expanded/collapsed, both companies).
+
+**Manual tests:** tick and untick each column and see it appear/disappear; Company can't be unticked; Reset restores Company, Contact, Phone, Comments; reload keeps the choice; switch company and back: each keeps its own; Tab to the button, Enter, Tab through boxes, Space toggles, Escape closes and focus returns; phone click copies and stays on the list; row click opens; export still has every column; Compact/Default/Large and sidebar collapsed show no overlap or gap.

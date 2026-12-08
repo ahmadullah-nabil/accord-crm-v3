@@ -42,6 +42,7 @@ export function ViewHeader({
   onClearFilters,        // shown only when hasFilters is true
   hasFilters = false,
   actions,               // ReactNode — Import / Export / primary button
+  optionsSlot,           // ReactNode — replaces the plain sliders icon (step095: Prospects' Columns panel)
 }) {
   return (
     <div className="flex items-center gap-2 flex-wrap py-1">
@@ -86,9 +87,10 @@ export function ViewHeader({
           </div>
         )}
 
+        {optionsSlot}
         {filters.length > 0 && (
           <>
-            <SlidersHorizontal size={13} className="text-gray-400 flex-shrink-0 ml-0.5" />
+            {!optionsSlot && <SlidersHorizontal size={13} className="text-gray-400 flex-shrink-0 ml-0.5" />}
             {filters.map((f) => (
               <FilterSelect key={f.label} {...f} />
             ))}

@@ -16,10 +16,12 @@ import { useAuthStore } from '../../stores/authStore.js'
 import { isAdmin, isManager } from '../../lib/permissions.js'
 import { ViewHeader } from '../ui/ViewHeader.jsx'
 import { CategoryTabs } from './CategoryTabs.jsx'
+import { ColumnsMenu } from './ColumnsMenu.jsx'
 
 export function ProspectsToolbar({ total, onImport, onManage }) {
   const { searchQuery, setSearchQuery, categoryFilter, setCategoryFilter, statusFilter, setStatusFilter,
-          sortField, sortDir, setSort, clearFilters, openAddModal } = useProspectsStore()
+          sortField, sortDir, setSort, clearFilters, openAddModal,
+          columns, toggleColumn, resetColumns } = useProspectsStore()
   const { active } = useProspectCategories()
   const { data: usage } = useCategoryUsage()
   const filters = useProspectFilters()
@@ -60,6 +62,7 @@ export function ProspectsToolbar({ total, onImport, onManage }) {
         search={{ value: text, onChange: setText, placeholder: 'Search prospects' }}
         filters={[{ label: 'Status', value: statusFilter, onChange: setStatusFilter, options: PROSPECT_STATUSES }]}
         hasFilters={hasFilters}
+        optionsSlot={<ColumnsMenu columns={columns} onToggle={toggleColumn} onReset={resetColumns} />}
         onClearFilters={() => { setText(''); clearFilters() }}
         actions={
           <>
