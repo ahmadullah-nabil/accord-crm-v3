@@ -82,47 +82,19 @@ export const PROSPECT_COLUMNS = [
   },
 ]
 
-// ── choice logic (pure) ──────────────────────────────────────────────────────
-export const columnsKey = (userId, orgId) => `accord.prospects.columns.${userId ?? 'anon'}.${orgId ?? 'none'}`
-
-/** { key: boolean } for every column; Company is always true. */
-export function defaultColumns(defs = PROSPECT_COLUMNS) {
-  return Object.fromEntries(defs.map((c) => [c.key, c.alwaysOn ? true : c.defaultOn]))
-}
-
-/** Saved text → full { key: boolean }. Corrupt text, unknown keys, non-boolean
- *  values and missing keys all fall back to the defaults. */
-export function parseColumns(raw, defs = PROSPECT_COLUMNS) {
-  const out = defaultColumns(defs)
-  let o = null
-  try { o = JSON.parse(raw) } catch { /* corrupt → defaults */ }
-  if (!o || typeof o !== 'object' || Array.isArray(o)) return out
-  for (const c of defs) {
-    if (c.alwaysOn) continue
-    if (typeof o[c.key] === 'boolean') out[c.key] = o[c.key]
-  }
-  return out
-}
-
-export const serializeColumns = (map, defs = PROSPECT_COLUMNS) =>
-  JSON.stringify(Object.fromEntries(defs.map((c) => [c.key, c.alwaysOn ? true : Boolean(map?.[c.key])])))
-
-export function toggleColumn(map, key, defs = PROSPECT_COLUMNS) {
-  const c = defs.find((d) => d.key === key)
-  if (!c || c.alwaysOn) return map
-  return { ...map, [key]: !map[key] }
-}
-
-/** The columns to draw, in config order. Company is always included. */
-export const visibleColumns = (map, defs = PROSPECT_COLUMNS) =>
-  defs.filter((c) => c.alwaysOn || map?.[c.key])
-
-export function loadColumns(storage, userId, orgId, defs = PROSPECT_COLUMNS) {
-  try { return parseColumns(storage.getItem(columnsKey(userId, orgId)), defs) } catch { return defaultColumns(defs) }
-}
-export function saveColumns(storage, userId, orgId, map, defs = PROSPECT_COLUMNS) {
-  try { storage.setItem(columnsKey(userId, orgId), serializeColumns(map, defs)) } catch { /* private mode */ }
-}
+// ── choice logic: the generic part lives in lib/tableColumns.js (step096). These
+// wrappers keep the step095 signatures, defaults and the saved-choice key
+// ('accord.prospects.columns.<user>.<company>') exactly as they were.
+import * as T from './tableColumns.js'
+const PREFIX = 'accord.prospects.columns'
+export const columnsKey = (userId, orgId) => T.columnsStorageKey(PREFIX, userId, orgId)
+export const defaultColumns = (defs = PROSPECT_COLUMNS) => T.defaultColumns(defs)
+export const parseColumns = (raw, defs = PROSPECT_COLUMNS) => T.parseColumns(raw, defs)
+export const serializeColumns = (map, defs = PROSPECT_COLUMNS) => T.serializeColumns(map, defs)
+export const toggleColumn = (map, key, defs = PROSPECT_COLUMNS) => T.toggleColumn(map, key, defs)
+export const visibleColumns = (map, defs = PROSPECT_COLUMNS) => T.visibleColumns(map, defs)
+export const loadColumns = (storage, userId, orgId, defs = PROSPECT_COLUMNS) => T.loadColumns(storage, PREFIX, userId, orgId, defs)
+export const saveColumns = (storage, userId, orgId, map, defs = PROSPECT_COLUMNS) => T.saveColumns(storage, PREFIX, userId, orgId, map, defs)
 
 // Layout: Company has a % share, the other columns a fixed rem width; a spare
 // column absorbs the rest so the table never opens a gap between columns. The

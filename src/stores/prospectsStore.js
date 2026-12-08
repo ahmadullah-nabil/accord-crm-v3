@@ -27,6 +27,7 @@ export const useProspectsStore = create((set) => ({
   setStatusFilter:   (v) => set({ statusFilter: v, page: 1 }),
   setSort: (field, dir) => set({ sortField: field, sortDir: dir, page: 1 }),
   toggleColumn: (key) => set((s) => ({ columns: toggleColumn(s.columns, key) })),
+  setColumns: (map) => set({ columns: map }),
   resetColumns: () => set({ columns: defaultColumns() }),
   setPage: (n) => set({ page: Math.max(1, n) }),
   setPageSize: (n) => set({ pageSize: n, page: 1 }),

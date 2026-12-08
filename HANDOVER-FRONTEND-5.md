@@ -1111,3 +1111,28 @@ Manual tests: Compact/Default/Large, sidebar expanded and collapsed, both compan
 **Tested:** Node test of the config (defaults, parse with unknown/bad keys, toggle, reset, Company always on, per-user/company storage, safe failures, empty cells), build, undefined-identifier lint. **Not tested:** any browser behaviour (panel focus/Escape, copy, sticky footer, widths at Compact/Default/Large, sidebar expanded/collapsed, both companies).
 
 **Manual tests:** tick and untick each column and see it appear/disappear; Company can't be unticked; Reset restores Company, Contact, Phone, Comments; reload keeps the choice; switch company and back: each keeps its own; Tab to the button, Enter, Tab through boxes, Space toggles, Escape closes and focus returns; phone click copies and stays on the list; row click opens; export still has every column; Compact/Default/Large and sidebar collapsed show no overlap or gap.
+
+## 32. step096 — Leads list: user-controlled columns (shared with Prospects)
+
+**SQL: none.** All fields are already on the lead object. Nothing run on any database.
+
+**Shared now:** `src/lib/tableColumns.js` (defaults, saved-choice parsing, toggle, always-on, per-user/per-company storage; pure, Node-tested), `src/hooks/useColumnPrefs.js` (loads the choice for the active user + company, saves only after that choice has loaded), `src/components/ui/ColumnsMenu.jsx` (the panel, takes `defs`). Prospects now uses all three through thin wrappers in `prospectColumns.jsx`; its saved-choice key (`accord.prospects.columns.<user>.<company>`) and defaults are unchanged, nothing migrated.
+
+**Leads:** `src/lib/leadColumns.jsx` lists every column once; `src/stores/leadColumnsStore.js` holds the choice (a separate store because leadColumns imports leadsStore, which would make a cycle). Key `accord.leads.columns.<user>.<company>`. The Columns button sits in the Leads toolbar (table view only).
+- **Default = exactly today's table:** Company (contact · designation under it), Priority, Source, One-time cost, MMC / AMC, Assignee, Last activity. (Assignee is not in the list you gave, but it is on the table today, so it stays on by default.) Stage is not offered (disabled flag).
+- **Optional:** Contact, Designation, Phone, Email, Headcount, Modules, Scope of Customization (one line, tooltip), Created. When Contact or Designation has its own column it leaves the Company sub-line, so nothing shows twice. New empty cells are empty; the existing columns keep their dashes.
+- **Skipped:** Next follow-up. A lead has no follow-up field; tasks link to it only through the tasks table, which would need an extra query per list.
+- **Totals** (footer strip): Total OTC shows only while One-time cost is visible; Total MMC / Total AMC only while MMC / AMC is visible; the Leads count always. Same numbers and formatting. Hiding a column leaves no gap.
+- **Sorting:** unchanged. Sortable columns: Company, Contact, Designation, Email, One-time cost, MMC / AMC, Created, Last activity. If the active sort column is hidden the sort stays and a small note above the table says "Sorted by X — that column is hidden". Filters and search are unaffected.
+- **Phone:** one line; clicking the number copies it and does not open the lead. `DataTable` got an opt-in column flag `interactive` for this (other tables unaffected). Any other click on the row opens the lead; the row's actions menu and checkbox are as before.
+- **Widths** are now rem (same values as the old px at the default size).
+- Company keeps today's single-line truncation with a title (not wrapped to two lines) so the default view does not change.
+- **CSV export is NOT affected** by the column choice; it still exports everything. The lead page and the lead rail do not use this table or helper and are unaffected.
+
+**Add a column:** one entry in `LEAD_COLUMNS` (key, label, defaultOn, width in rem, align, sortable, render). The panel, header, cells, skeleton and totals pick it up; old saved choices get its default. (A column that should be sortable needs a key the store's sort understands.)
+
+**Third page (Clients) later:** write `clientColumns.jsx` with its defs and a prefix, keep `columns/setColumns/toggleColumn/resetColumns` in its store, call `useColumnPrefs` in the page, render `<ColumnsMenu defs=…>` in the toolbar, and map the visible defs in its table. Not touched now.
+
+**Tested:** Node tests for the shared logic (defaults, parse with unknown/bad keys, toggle, reset, Company always on, per-user and per-company storage, storage failure), the Leads default set, empty cells, Company sub-line, totals-follow-columns, and that Prospects' key and defaults are unchanged; the step095 Prospects test still passes; build; undefined-identifier lint. **Not tested:** any browser behaviour.
+
+**Manual tests:** default Leads view looks the same as before; tick and untick each column; reload keeps the choice; switch company, each keeps its own; Reset; phone click copies and stays on the list, other click opens; hide One-time cost → Total OTC disappears, hide MMC / AMC → totals disappear; sort by Last activity, hide it → note appears, order stays; Prospects columns panel still works with its saved choice; keyboard: Tab to the button, Space toggles, Escape closes and focus returns; Compact/Default/Large, sidebar expanded/collapsed, both companies.

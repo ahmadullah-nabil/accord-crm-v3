@@ -1,13 +1,12 @@
 // ─── ColumnsMenu ──────────────────────────────────────────────────────────────
-// step095. The sliders button in the Prospects toolbar. Opens a small panel with
-// one checkbox per column (from lib/prospectColumns.jsx). Company is always on
+// step095 (Prospects), shared in step096 (Leads). The sliders button in a list toolbar.
+// Opens a small panel with one checkbox per column (the page's `defs`). Company is always on
 // (disabled, with a note). Tab / Space work natively; Escape closes and puts the
 // focus back on the button; a click outside closes.
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
-import { PROSPECT_COLUMNS } from '../../lib/prospectColumns.jsx'
 
-export function ColumnsMenu({ columns, onToggle, onReset }) {
+export function ColumnsMenu({ defs, columns, onToggle, onReset }) {
   const [open, setOpen] = useState(false)
   const btnRef = useRef(null)
   const boxRef = useRef(null)
@@ -39,7 +38,7 @@ export function ColumnsMenu({ columns, onToggle, onReset }) {
             <button type="button" onClick={onReset} className="text-xs text-teal-700 hover:underline">Reset to default</button>
           </div>
           <ul className="space-y-0.5">
-            {PROSPECT_COLUMNS.map((c) => (
+            {defs.map((c) => (
               <li key={c.key}>
                 <label className={`flex items-center gap-2 px-1 py-1 rounded text-sm ${c.alwaysOn ? 'text-gray-400' : 'text-gray-700 hover:bg-gray-50 cursor-pointer'}`}>
                   <input type="checkbox" checked={c.alwaysOn ? true : Boolean(columns[c.key])} disabled={Boolean(c.alwaysOn)}

@@ -33,6 +33,8 @@
 //     align:    'left' | 'right',       // 'right' for numerics
 //     width:    '220px',                // optional fixed width
 //     render:   (row) => <>…</>,        // optional; defaults to row[key]
+//     interactive: true,                // step096: the cell holds a button/link; a click on
+//                                       // it must not also fire onRowClick (e.g. copy phone)
 //   }
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -209,6 +211,7 @@ export function DataTable({
                   {columns.map((col) => (
                     <td
                       key={col.key}
+                      onClick={col.interactive ? (e) => { if (e.target.closest('button, a')) e.stopPropagation() } : undefined}
                       className={`
                         px-3 py-1.5 text-gray-700
                         border-r border-gray-100 last:border-r-0
