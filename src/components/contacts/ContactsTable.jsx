@@ -21,6 +21,7 @@ import { useDeleteContact }              from '../../hooks/useContacts.js'
 import { TYPE_COLORS, STATUS_COLORS }    from '../../lib/contactsData.js'
 import { Avatar }                        from '../ui/Avatar.jsx'
 import { DataTable }                     from '../ui/DataTable.jsx'
+import { BulkDeleteBar }                 from '../ui/BulkDeleteBar.jsx'
 import { ListEmpty } from '../ui/ListEmpty.jsx'
 
 export function ContactsTable({ contacts, isLoading }) {
@@ -111,6 +112,7 @@ export function ContactsTable({ contacts, isLoading }) {
       rows={contacts}
       isLoading={isLoading}
       selectable
+      selectionBar={({ rows, clear }) => <BulkDeleteBar module="contacts" rows={rows} clear={clear} />}
       sort={{ field: sortField, dir: sortDir }}
       onSort={setSort}
       onRowClick={(c) => openDetail(c.id)}

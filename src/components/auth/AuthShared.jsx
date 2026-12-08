@@ -47,7 +47,7 @@ export function AuthField({ label, id, error, hint, children }) {
 }
 
 // ── Password input with show/hide toggle ──────────────────────────────────────
-export function PasswordField({ label, id, value, onChange, error, placeholder, disabled, autoComplete, hint }) {
+export function PasswordField({ label, id, value, onChange, error, placeholder, disabled, autoComplete, hint, inputClassName = '', toggleTabbable = false }) {
   const [show, setShow] = useState(false)
 
   return (
@@ -67,13 +67,14 @@ export function PasswordField({ label, id, value, onChange, error, placeholder, 
           className={[
             'input-base pr-11',
             error ? 'border-red-300 focus:border-red-400 focus:ring-red-400/20' : '',
+            inputClassName,
           ].filter(Boolean).join(' ')}
         />
         <button
           type="button"
-          tabIndex={-1}
+          tabIndex={toggleTabbable ? 0 : -1}
           onClick={() => setShow((v) => !v)}
-          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 transition-colors"
           aria-label={show ? 'Hide password' : 'Show password'}
         >
           {show ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -126,9 +127,11 @@ export function RememberMe({ checked, onChange }) {
           type="checkbox"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
-          className="sr-only"
+          className="sr-only peer"
         />
         <div className={`w-4 h-4 rounded border-2 transition-all duration-150 flex items-center justify-center
+          peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2
+          peer-focus-visible:outline-[var(--focus-ring)]
           ${checked ? 'bg-teal-500 border-teal-500' : 'bg-white border-gray-300 group-hover:border-teal-400'}`}>
           {checked && (
             <svg viewBox="0 0 10 8" className="w-2.5 h-2" fill="none" stroke="white" strokeWidth="2">
@@ -199,12 +202,12 @@ export function PasswordStrengthMeter({ password }) {
 }
 
 // ── Submit button with spinner ─────────────────────────────────────────────────
-export function AuthSubmitButton({ isLoading, label, loadingLabel, icon: Icon, disabled }) {
+export function AuthSubmitButton({ isLoading, label, loadingLabel, icon: Icon, disabled, className = '' }) {
   return (
     <button
       type="submit"
       disabled={isLoading || disabled}
-      className="btn-primary w-full"
+      className={`btn-primary w-full ${className}`}
     >
       {isLoading ? (
         <>

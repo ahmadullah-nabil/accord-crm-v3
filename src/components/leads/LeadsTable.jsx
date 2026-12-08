@@ -36,6 +36,7 @@ import { LEADS_STAGE_ENABLED } from '../../lib/leadsConfig.js'
 import { LEAD_COLUMNS, leadAggregates } from '../../lib/leadColumns.jsx'
 import { visibleColumns } from '../../lib/tableColumns.js'
 import { DataTable } from '../ui/DataTable.jsx'
+import { BulkDeleteBar } from '../ui/BulkDeleteBar.jsx'
 import { ListEmpty } from '../ui/ListEmpty.jsx'
 
 export function LeadsTable() {
@@ -88,6 +89,9 @@ export function LeadsTable() {
       rows={leads}
       isLoading={false}
       selectable
+      selectionBar={({ rows, clear }) => (
+        <BulkDeleteBar module="leads" rows={rows} clear={clear} canDeleteRow={(l) => getPermissions(l).canDelete} />
+      )}
       sort={{ field: sortField, dir: sortDir }}
       onSort={setSort}
       onRowClick={(l) => navigate(`/leads/${l.id}`)}

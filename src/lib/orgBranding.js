@@ -65,3 +65,10 @@ export { initials }
 export function accentFor(slug) {
   return ACCENT[safeSlug(slug)] ?? null
 }
+
+/** step098. The companies shown (in this order) at the top of the sign-in card.
+ *  Config only: add or reorder here, the page needs no change. */
+export const AUTH_BRANDS = [
+  { slug: 'accord',       name: 'Accord Technologies Limited' },
+  { slug: 'ace-advisory', name: 'ACE Advisory' },
+]

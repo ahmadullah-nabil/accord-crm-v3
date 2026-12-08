@@ -13,7 +13,8 @@
 // remembered per company in localStorage (lib/prospectView.js). The list's scroll
 // position is saved on the way out and restored once the rows are back.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Building2, RefreshCw, UserPlus, Upload, Plus } from 'lucide-react'
+import { Building2, RefreshCw, UserPlus, Upload, Plus, Trash2 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useProspectsList, useProspectCategories, useDeleteProspect, useLinkProspect } from '../hooks/useProspects.js'
 import { useProspectsStore } from '../stores/prospectsStore.js'
 import { useAuthStore } from '../stores/authStore.js'
@@ -32,6 +33,12 @@ import { LinkPickerDialog }     from '../components/prospects/LinkPickerDialog.j
 import { CategoriesModal }      from '../components/prospects/CategoriesModal.jsx'
 import { ImportProspectsModal } from '../components/prospects/ImportProspectsModal.jsx'
 import { UnauthorizedState }    from '../components/ui/UnauthorizedState.jsx'
+import { BulkDeleteDialog }     from '../components/ui/BulkDeleteDialog.jsx'
+import { idsSource, filterSource, runBulkDelete, describeFilter } from '../lib/bulkDelete.js'
+import { deleteProspectsChunk } from '../services/bulkDeleteService.js'
+import { fetchAllProspects, fetchProspectIdsPage } from '../services/prospectsService.js'
+import { prospectsToCsv } from '../lib/prospectImport.js'
+import { downloadCsv } from '../lib/downloadCsv.js'
 import { FormError }            from '../components/ui/FormKit.jsx'
 
 const mainEl = () => document.querySelector('main')
@@ -113,11 +120,55 @@ export function ProspectsPage() {
     return () => clearTimeout(t)
   }, [highlightId, setHighlight])
 
-  useEffect(() => { setSelected(new Set()) }, [rows])
+  // step097: keep the selected rows that are still on the page (a refetch after a partial
+  // bulk delete leaves the rows that failed selected); other rows drop out.
+  useEffect(() => {
+    setSelected((prev) => (prev.size === 0 ? prev : new Set(rows.filter((r) => prev.has(r.id)).map((r) => r.id))))
+  }, [rows])
   // A page that no longer exists (rows deleted / filter narrowed) → last page.
   useEffect(() => {
     if (!isLoading && data && rows.length === 0 && total > 0 && page > 1) setPage(Math.ceil(total / pageSize))
   }, [isLoading, data, rows.length, total, page, pageSize, setPage])
+
+  // ── step097: bulk delete (Admin only, same as the single delete) ───────────
+  const qc = useQueryClient()
+  const [delOpen, setDelOpen] = useState(false)
+  const [allMatching, setAllMatching] = useState(false)
+  const [bulkNote, setBulkNote] = useState('')
+  useEffect(() => { setAllMatching(false) }, [searchQuery, categoryFilter, statusFilter, orgId])   // a new filter = a new question
+  const canBulkDelete = isAdmin(user)
+  const pageAllSelected = rows.length > 0 && selected.size === rows.length
+  const bulkCount = allMatching ? total : selected.size
+  const bulkFilters = { search: searchQuery.trim(), categoryIds: categoryFilter, status: statusFilter, sort: sortField, dir: sortDir }
+  const bulkItems = rows.filter((r) => selected.has(r.id)).map((r) => ({ id: r.id, name: r.company }))
+  const bulkPreview = (allMatching ? rows.map((r) => r.company) : bulkItems.map((i) => i.name))
+  const runBulk = ({ onProgress }) => runBulkDelete({
+    source: allMatching
+      ? filterSource((limit, offset) => fetchProspectIdsPage(bulkFilters, limit, offset))
+      : idsSource(bulkItems),
+    deleteChunk: (ids) => deleteProspectsChunk(orgId, ids),
+    total: bulkCount, onProgress,
+  })
+  const bulkFinished = (res) => {
+    if (res.deleted.length) {
+      qc.invalidateQueries({ queryKey: ['prospects', orgId] })
+      qc.invalidateQueries({ queryKey: ['prospect-categories', orgId] })       // tab counts
+      qc.invalidateQueries({ queryKey: ['dashboard'] }); qc.invalidateQueries({ queryKey: ['analytics'] })
+    }
+    if (res.failed.length === 0 && !res.stopped) {
+      setSelected(new Set()); setAllMatching(false)
+      setBulkNote(`Deleted ${res.deleted.length} ${res.deleted.length === 1 ? 'prospect' : 'prospects'}.`)
+      setTimeout(() => setBulkNote(''), 4000)
+    } else setAllMatching(false)                      // failed rows stay selected only on this page
+  }
+  const bulkExport = async () => {
+    const list = allMatching ? await fetchAllProspects(bulkFilters) : rows.filter((r) => selected.has(r.id))
+    downloadCsv(prospectsToCsv(list), `prospects-selected-${new Date().toISOString().slice(0, 10)}.csv`)
+  }
+  const filterWords = describeFilter({
+    categoryNames: allCats.filter((c) => categoryFilter.includes(c.id)).map((c) => c.name),
+    status: statusFilter, search: searchQuery,
+  })
 
   const hasFilters = Boolean(searchQuery) || categoryFilter.length > 0 || statusFilter !== 'All'
   const selectedRows = rows.filter((r) => selected.has(r.id))
@@ -168,13 +219,30 @@ export function ProspectsPage() {
 
         {actionError && <FormError>{actionError}</FormError>}
 
-        {selected.size > 0 && (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-teal-50 border border-teal-100 text-sm text-teal-700">
-            <span className="font-medium">{selected.size} selected</span>
-            <button type="button" className="btn-secondary ml-auto" onClick={() => setConvertRows(selectedRows)}>
-              <UserPlus size={14} /> Convert {selected.size} to leads
-            </button>
-            <button type="button" className="text-xs text-gray-500 hover:text-gray-900" onClick={() => setSelected(new Set())}>Clear</button>
+        {bulkNote && <p role="status" className="text-xs text-teal-700">{bulkNote}</p>}
+        {(selected.size > 0 || allMatching) && (
+          <div className="rounded-lg bg-teal-50 border border-teal-100 text-sm text-teal-700">
+            <div className="flex items-center gap-2 px-3 py-1.5">
+              <span className="font-medium tnum">{allMatching ? `All ${total.toLocaleString('en-US')} matching selected` : `${selected.size} selected`}</span>
+              {!allMatching && (
+                <button type="button" className="btn-secondary ml-auto" onClick={() => setConvertRows(selectedRows)}>
+                  <UserPlus size={14} /> Convert {selected.size} to leads
+                </button>
+              )}
+              {canBulkDelete && (
+                <button type="button" onClick={() => setDelOpen(true)} aria-label={`Delete ${bulkCount} selected prospects`}
+                        className={`${allMatching ? 'ml-auto ' : ''}inline-flex items-center gap-1.5 px-2 min-h-8 rounded-lg text-sm font-medium text-red-700 hover:bg-red-100`}>
+                  <Trash2 size={14} aria-hidden="true" /> Delete
+                </button>
+              )}
+              <button type="button" className="text-xs text-gray-500 hover:text-gray-900" onClick={() => { setSelected(new Set()); setAllMatching(false) }}>Clear selection</button>
+            </div>
+            {pageAllSelected && !allMatching && total > rows.length && (
+              <p className="px-3 pb-1.5 text-xs" role="status">
+                {selected.size} selected on this page.{' '}
+                {canBulkDelete && <button type="button" className="font-medium underline" onClick={() => setAllMatching(true)}>Select all {total.toLocaleString('en-US')} matching this filter?</button>}
+              </p>
+            )}
           </div>
         )}
 
@@ -200,6 +268,12 @@ export function ProspectsPage() {
         )}
       </div>
 
+      <BulkDeleteDialog
+        open={delOpen} plural="prospects" count={bulkCount} names={bulkPreview} allMatching={allMatching}
+        filterText={filterWords}
+        alsoRemoved="Their comments are deleted too. Leads or clients created from these prospects are kept."
+        exportFn={bulkExport} onRun={runBulk} onFinished={bulkFinished} onClose={() => setDelOpen(false)}
+      />
       <ProspectFormModal />
       <ConvertDialog rows={convertRows} onClose={() => setConvertRows(null)} onDone={() => setSelected(new Set())} />
       <LinkPickerDialog target={linkTarget} onClose={() => setLinkTarget(null)} />

@@ -58,6 +58,7 @@ import { useDeleteOpportunity }         from '../../hooks/useOpportunities.js'
 import { useBatchOpportunityPermissions } from '../../hooks/usePermissions.js'
 import { Avatar }    from '../ui/Avatar.jsx'
 import { DataTable } from '../ui/DataTable.jsx'
+import { BulkDeleteBar } from '../ui/BulkDeleteBar.jsx'
 import { ListEmpty } from '../ui/ListEmpty.jsx'
 
 const fmt = (n) =>
@@ -194,6 +195,9 @@ export function OpportunitiesTable({ opportunities = [], isLoading }) {
       rows={opportunities}
       isLoading={isLoading}
       selectable
+      selectionBar={({ rows, clear }) => (
+        <BulkDeleteBar module="opportunities" rows={rows} clear={clear} canDeleteRow={(o) => getPermissions(o).canDelete} />
+      )}
       sort={{ field: sortField, dir: sortDir }}
       onSort={setSort}
       onRowClick={(o) => openDetail(o.id)}

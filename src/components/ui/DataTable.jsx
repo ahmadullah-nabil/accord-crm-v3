@@ -58,6 +58,7 @@ export function DataTable({
 
   selectable = false,
   onSelectionChange,    // (ids: string[]) => void
+  selectionBar,         // step097: ({ ids, rows, clear }) => node, shown above the table while rows are selected
 
   onAddNew,             // renders the "Add new" row when provided
   onAddColumn,          // renders the trailing "+" when provided
@@ -121,6 +122,9 @@ export function DataTable({
 
   return (
     <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+      {selectionBar && selected.size > 0 && selectionBar({
+        ids: [...selected], rows: rows.filter((r) => selected.has(getRowId(r))), clear: () => setSelected(new Set()),
+      })}
       <div className="overflow-x-auto">
         <table className="w-full text-sm border-collapse">
           <thead>

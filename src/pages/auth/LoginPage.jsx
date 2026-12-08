@@ -1,22 +1,8 @@
 // ─── LoginPage ────────────────────────────────────────────────────────────────
 //
-// step068. Revamped onto the two-pane AuthLayout, and the signup route is open.
-//
-// SIGNUP WAS UNREACHABLE. `/signup` has existed as a route the whole time, with
-// a complete page behind it, and nothing anywhere linked to it — the only thing
-// at the bottom of this form was "Access restricted to authorised workspace
-// members", which is a statement, not a route. Anyone who needed to sign up had
-// to be sent the URL by hand.
-//
-// That notice was not wrong when it was written: before 024's invitation flow
-// existed, self-signup produced a user with no membership, who logged in to an
-// empty CRM that every policy denied. It is wrong NOW. Since 024 a signup
-// matching a pending invitation becomes a membership before the first token is
-// minted, and since 030 an invitation arriving later can be accepted from the
-// banner. The route is safe to surface, so it is surfaced.
-//
-// The heading no longer says "Welcome back" above a form that is now also the
-// door for people who have never been here.
+// step098. Visual redesign only: centered card (AuthLayout), no subtitle, no
+// sign-up link ("Need access? Ask your workspace admin."). Sign-in, error
+// handling, redirects and Remember me are unchanged; /signup still exists.
 
 import React, { useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
@@ -58,33 +44,25 @@ export function LoginPage() {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="font-display font-semibold text-gray-900 text-2xl leading-tight tracking-tight">
-          Sign in
-        </h1>
-        <p className="text-sm text-gray-500 mt-1.5">
-          Use the email address your workspace was set up with.
-        </p>
-      </div>
+      <h1 className="font-display font-semibold text-gray-900 text-h1 text-center mb-6">
+        Sign in
+      </h1>
 
-      {displayError && (
-        <AuthAlert type="error" message={displayError} className="mb-4" />
-      )}
-
-      <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <AuthField label="Email address" id="email">
           <input
             type="email"
-            autoComplete="email"
+            autoComplete="username"
             value={email}
             onChange={(e) => { setEmail(e.target.value); setFormError(''); clearError() }}
             placeholder="you@company.com"
             disabled={isLoading}
+            className="min-h-11"
           />
         </AuthField>
 
         <div>
-          <div className="flex items-center justify-between mb-1.5">
+          <div className="flex items-center justify-between mb-1">
             <label htmlFor="password" className="label-base mb-0">Password</label>
             <Link
               to="/forgot-password"
@@ -99,25 +77,30 @@ export function LoginPage() {
             onChange={(e) => { setPassword(e.target.value); setFormError(''); clearError() }}
             disabled={isLoading}
             autoComplete="current-password"
+            inputClassName="min-h-11"
+            toggleTabbable
           />
         </div>
 
         <RememberMe checked={rememberMe} onChange={setRememberMe} />
+
+        {/* Always rendered so the message is announced when it appears. */}
+        <div aria-live="polite">
+          {displayError && <AuthAlert type="error" message={displayError} />}
+        </div>
 
         <AuthSubmitButton
           isLoading={isLoading}
           label="Sign in"
           loadingLabel="Signing in…"
           icon={ArrowRight}
+          className="min-h-12"
         />
       </form>
 
-      {/* See the header: the route was always there, nothing linked to it. */}
-      <p className="text-sm text-gray-500 mt-6">
-        Don&apos;t have an account?{' '}
-        <Link to="/signup" className="text-gray-900 font-medium hover:underline">
-          Create one
-        </Link>
+      {/* step098: the sign-up link is gone from here (route and page untouched). */}
+      <p className="text-sm text-gray-500 mt-6 text-center">
+        Need access? Ask your workspace admin.
       </p>
     </div>
   )

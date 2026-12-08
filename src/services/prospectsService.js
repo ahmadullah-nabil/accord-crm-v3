@@ -84,6 +84,14 @@ export async function fetchAllProspects(filters, { onProgress, max = Infinity } 
   return out
 }
 
+/** step097: one page of {id, name} for a filter (the "delete all matching" run). Ids and
+ *  names only, a chunk at a time — never the whole result. */
+export async function fetchProspectIdsPage(filters, limit, offset) {
+  const { data, error } = await supabase.rpc('prospects_with_status', rpcArgs({ ...filters, limit, offset }))
+  if (error) throwClassified(error)
+  return (data ?? []).map((r) => ({ id: r.id, name: r.company_name ?? '' }))
+}
+
 /** `${categoryId}|${name_key}` for every prospect in these categories (import dedupe). */
 export async function fetchExistingKeys(categoryIds) {
   const keys = new Set()
