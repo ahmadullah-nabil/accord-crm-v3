@@ -7,8 +7,9 @@
 // alwaysOn · width (rem) · align · sortable · interactive (cell holds a button or
 // link, so a click on it must not open the lead) · render(lead, ctx).
 // `ctx` = { has: (key) => boolean } so the Company sub-line can drop what has its
-// own column. DEFAULT set (step101): Company, Headcount, Priority, One-time cost, MMC / AMC.
-// Source, Assignee, Last activity and the rest are in the Columns panel, off by default.
+// own column. DEFAULT set (step105): Company, One-time cost, MMC / AMC, Source, Priority.
+// Everything else is in the Columns panel, off by default. Bump LEAD_COLUMNS_VERSION when
+// the default set changes on purpose: a saved choice of an older version is dropped once.
 // Stage is not here on purpose (it is behind the disabled LEADS_STAGE_ENABLED flag).
 //
 // NOT here: "Next follow-up". A lead holds no follow-up date; tasks link to it only
@@ -30,6 +31,7 @@ const clip = (text, width) => text
   ? <span className="block truncate" style={{ maxWidth: width }} title={text}>{text}</span> : null
 
 export const LEAD_COLUMNS_PREFIX = 'accord.leads.columns'
+export const LEAD_COLUMNS_VERSION = 2   // step105: 1 = choices saved before the new default
 
 export const LEAD_COLUMNS = [
   {
@@ -60,7 +62,7 @@ export const LEAD_COLUMNS = [
   },
   { key: 'email', label: 'Email', defaultOn: false, sortable: true, width: '13rem', render: (l) => clip(l.email, '13rem') },
   {
-    key: 'headcount', label: 'Headcount', defaultOn: true, sortable: true, align: 'right', width: '6.5rem',
+    key: 'headcount', label: 'Headcount', defaultOn: false, sortable: true, align: 'right', width: '6.5rem',
     // plain number, empty when blank (step101)
     render: (l) => l.headcount === null || l.headcount === undefined || l.headcount === ''
       ? null : <span className="tnum whitespace-nowrap">{Number(l.headcount).toLocaleString('en-US')}</span>,
@@ -73,7 +75,7 @@ export const LEAD_COLUMNS = [
   { key: 'status', label: 'Status', defaultOn: false, sortable: true, width: '8.5rem',
     render: (l) => <LeadStatusChip status={statusOf(l)} /> },
   {
-    key: 'source', label: 'Source', icon: Radio, defaultOn: false, width: '7.5rem',
+    key: 'source', label: 'Source', icon: Radio, defaultOn: true, width: '7.5rem',
     // One line with an ellipsis; the full text (with "Other: …") is the tooltip.
     render: (l) => {
       const s = sourceText(l)

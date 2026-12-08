@@ -23,7 +23,7 @@ const on = (v) => v !== undefined && v !== null && v !== 'All' && v !== ''
 
 const MODULES = {
   leads:         { noun: 'leads',         add: 'Add lead',        icon: Target,      useStore: useLeadsStore,         import: true,
-                   active: (s) => on(s.searchQuery) || on(s.stageFilter) || on(s.priorityFilter) || on(s.sourceFilter) || on(s.assigneeFilter) },
+                   active: (s) => on(s.searchQuery) || on(s.stageFilter) || on(s.priorityFilter) || on(s.sourceFilter) || on(s.assigneeFilter) || on(s.statusFilter) },
   clients:       { noun: 'clients',       add: 'Add client',      icon: BadgeCheck,  useStore: useClientsStore,       import: true,
                    active: (s) => on(s.searchQuery) || on(s.statusFilter) || on(s.groupFilter) || on(s.pricingFilter) || on(s.moduleFilter) || on(s.paymentFilter) || on(s.assigneeFilter) },
   contacts:      { noun: 'contacts',      add: 'Add contact',     icon: Users,       useStore: useContactsStore,      import: true,

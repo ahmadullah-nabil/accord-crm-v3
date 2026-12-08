@@ -21,11 +21,14 @@ export function defaultColumns(defs) {
 /** Saved text → full { key: boolean }. Corrupt text, unknown keys, non-boolean values and
  *  missing keys all fall back to the defaults (so a later new column never breaks an old
  *  choice). Always-on columns cannot be turned off by a saved value. */
-export function parseColumns(raw, defs) {
+export function parseColumns(raw, defs, version) {
   const out = defaultColumns(defs)
   let o = null
   try { o = JSON.parse(raw) } catch { /* corrupt → defaults */ }
   if (!o || typeof o !== 'object' || Array.isArray(o)) return out
+  // step105: a list that passes a `version` drops any saved choice of another version (no
+  // version stored = version 1). Lists that pass none (Prospects) are untouched.
+  if (version !== undefined && (o._v ?? 1) !== version) return out
   for (const c of defs) {
     if (c.alwaysOn) continue
     if (typeof o[c.key] === 'boolean') out[c.key] = o[c.key]
@@ -33,8 +36,11 @@ export function parseColumns(raw, defs) {
   return out
 }
 
-export const serializeColumns = (map, defs) =>
-  JSON.stringify(Object.fromEntries(defs.map((c) => [c.key, c.alwaysOn ? true : Boolean(map?.[c.key])])))
+export const serializeColumns = (map, defs, version) =>
+  JSON.stringify({
+    ...(version !== undefined ? { _v: version } : {}),
+    ...Object.fromEntries(defs.map((c) => [c.key, c.alwaysOn ? true : Boolean(map?.[c.key])])),
+  })
 
 export function toggleColumn(map, key, defs) {
   const c = defs.find((d) => d.key === key)
@@ -48,9 +54,9 @@ export const visibleColumns = (map, defs) => defs.filter((c) => c.alwaysOn || ma
 /** `${prefix}.${user}.${company}` — one choice per person per company. */
 export const columnsStorageKey = (prefix, userId, orgId) => `${prefix}.${userId ?? 'anon'}.${orgId ?? 'none'}`
 
-export function loadColumns(storage, prefix, userId, orgId, defs) {
-  try { return parseColumns(storage.getItem(columnsStorageKey(prefix, userId, orgId)), defs) } catch { return defaultColumns(defs) }
+export function loadColumns(storage, prefix, userId, orgId, defs, version) {
+  try { return parseColumns(storage.getItem(columnsStorageKey(prefix, userId, orgId)), defs, version) } catch { return defaultColumns(defs) }
 }
-export function saveColumns(storage, prefix, userId, orgId, map, defs) {
-  try { storage.setItem(columnsStorageKey(prefix, userId, orgId), serializeColumns(map, defs)) } catch { /* private mode */ }
+export function saveColumns(storage, prefix, userId, orgId, map, defs, version) {
+  try { storage.setItem(columnsStorageKey(prefix, userId, orgId), serializeColumns(map, defs, version)) } catch { /* private mode */ }
 }

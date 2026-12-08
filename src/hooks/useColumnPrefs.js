@@ -7,7 +7,7 @@ import { useAuthStore } from '../stores/authStore.js'
 import { useActiveOrg } from './useOrganizations.js'
 import { loadColumns, saveColumns } from '../lib/tableColumns.js'
 
-export function useColumnPrefs({ prefix, defs, columns, setColumns }) {
+export function useColumnPrefs({ prefix, defs, columns, setColumns, version }) {
   const userId = useAuthStore((s) => s.user?.id)
   const { orgId } = useActiveOrg()
   const stamp = `${userId}:${orgId}`
@@ -15,14 +15,14 @@ export function useColumnPrefs({ prefix, defs, columns, setColumns }) {
 
   useLayoutEffect(() => {
     if (!orgId) return
-    setColumns(loadColumns(window.localStorage, prefix, userId, orgId, defs))
+    setColumns(loadColumns(window.localStorage, prefix, userId, orgId, defs, version))
     setLoadedFor(stamp)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orgId, userId])
 
   useEffect(() => {
     if (!orgId || loadedFor !== stamp) return
-    saveColumns(window.localStorage, prefix, userId, orgId, columns, defs)
+    saveColumns(window.localStorage, prefix, userId, orgId, columns, defs, version)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columns, orgId, userId, loadedFor])
 }

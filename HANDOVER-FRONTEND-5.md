@@ -1337,3 +1337,33 @@ Default is now **Company, Headcount, Priority, One-time cost, MMC / AMC**. Sourc
 **Tested (Node, mock database):** header matching with and without the new columns, dates (dd/mm/yyyy, yyyy-mm-dd, invalid, blank, leap day), recurring-type inference, company key, note + task per status (Active, Paused, Onboarded, Unlikely, Cancelled / Lost), next action without date, default task text, overdue, long text, unknown assignee, a file without the new columns, duplicate skipping (existing and in-file), failure isolation (history fails, a lead fails); build; undefined-identifier lint; earlier step tests still pass. **Not tested:** real Supabase (RLS on activities/tasks, the real insert response), a real CSV through PapaParse and the dialog, any browser behaviour, the lead page showing the imported note, both companies.
 
 **Manual tests:** 1) Download the template, fill 3 leads (one Active with a future follow-up, one Paused with a past follow-up, one Cancelled / Lost with notes and a Next Action), import: result shows 3 leads, 3 History notes, 2 tasks (1 overdue). 2) Open each lead: the History note is dated the Last Update Date (no time-of-day), text intact; Active/Paused show "Next follow-up" (the past one in red as Overdue); the Lost lead has "Next action: …" in the note and no follow-up. 3) Tasks page and Dashboard overdue list show the two tasks. 4) Import the same file again: 0 created, all 3 listed as skipped duplicates, no new History or tasks. 5) Rows with `31/02/2026`, `abc` as OTC, an unknown status, a 5000-character note: all import with warnings naming the company. 6) A file with only Name/Company/Email still imports like before. 7) Switch company and import: leads land in the company shown; with a mismatched session the write is blocked with the step 102 message. 8) Export, then import the export into an empty company: fields round-trip (status, source detail, recurring type, AMC, scope).
+
+## 40. step105 — Leads open on Status: Active · five default columns
+
+**Why everything showed.** The Status filter started as `'All'` and a hook saved that to localStorage per user and company, so every visit loaded "All" (and an old saved "All" would keep forcing it). The hook (`useLeadStatusFilter`) is deleted; nothing reads or writes a saved status any more.
+
+**Status filter**
+- `leadsStore`: `statusFilter` starts `'active'`, plus `statusChosen` (false until the person picks a status or All). `setStatusFilter` marks it chosen. `resetStatusFilter()` goes back to the untouched default. `clearFilters()` ("Clear" / empty-state "Clear filters") sets an explicit All.
+- One selector (`getFilteredLeads`) feeds the table, the "x of y" count, Kanban, the lead page's next/previous and now the Export (the toolbar passes the filtered rows; it used to export every lead). There is no "select all matching" on Leads, so nothing to change there.
+- The dropdown reads "Status: Active" (teal, as any set filter) and has "All statuses" to remove it.
+- Search while the default is untouched looks at all statuses and shows "Showing all statuses for this search". Choose a status yourself and it is respected.
+- Kept only in memory: lives while you navigate (lead page and back), resets on reload, sign-out (store subscribes to auth) and company switch (workspace reset). The All / Mine tabs go back to Active. The empty state now counts the status filter (before, an empty Active list said "no leads yet").
+- Not changed: `OPEN_LEAD_STATUSES`, dashboard, tasks, Stage (still hidden). The Dashboard click-through still sets Active explicitly.
+
+**Columns:** default = Company, One-time cost, MMC / AMC, Source, Priority. Headcount is now off (still in the menu). `LEAD_COLUMNS_VERSION = 2`; saved choices now store `_v`, and one with no `_v` or another version is dropped once, then saving works as before (per user and company). The version is optional in `tableColumns.js`, so Prospects is untouched. Reset uses the new default.
+
+**Tests (Node):** default with nothing stored, a stored old "All" ignored, explicit All, each status, search with untouched vs chosen status, Clear filters, sign-out reset, column default set, v1 choice discarded, save after reset, per company/user, Prospects unaffected. `npm run build` and the undefined-identifier lint pass.
+
+**Manual tests**
+1. Sign in fresh: only Active leads, the dropdown reads "Status: Active", the count says "x of y".
+2. Choose "All statuses": everything shows. Open a lead and go back: still All.
+3. Reload the page: back to Active. Sign out and in: Active.
+4. Leave Active untouched, type a Paused lead's name: it appears with "Showing all statuses for this search". Pick Active first, then search: it does not.
+5. Pick Paused / Onboarded / Unlikely / Cancelled / Lost in turn: only those show.
+6. Columns show exactly Company, One-time cost, MMC / AMC, Source, Priority (once; your old saved choice is dropped one time).
+7. Add Email from Columns, reload: still there. Reset: back to the five.
+8. Row click opens the lead, checkboxes select, Company is not stretched.
+9. Export with Active chosen: only Active leads in the file.
+10. Company with zero Active leads but some Paused: empty state offers "Clear filters", which shows them.
+
+**Could not test:** the browser (look, widths with five columns, the dropdown text), a real sign-in/out cycle and company switch, and the Prospects columns in the app (only in Node).

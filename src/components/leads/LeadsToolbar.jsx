@@ -43,7 +43,7 @@ import { LEAD_COLUMNS } from '../../lib/leadColumns.jsx'
 import { useImportRequest } from '../ui/ListEmpty.jsx'
 import { Segmented, SegButton } from '../ui/Segmented.jsx'
 import { LEADS_STAGE_ENABLED } from '../../lib/leadsConfig.js'
-import { LEAD_STATUSES } from '../../lib/leadStatus.js'
+import { LEAD_STATUSES, searchWidensStatus } from '../../lib/leadStatus.js'
 
 export function LeadsToolbar({ total, filtered }) {
   const {
@@ -52,9 +52,9 @@ export function LeadsToolbar({ total, filtered }) {
     priorityFilter, setPriorityFilter,
     sourceFilter, setSourceFilter,
     assigneeFilter, setAssigneeFilter,
-    statusFilter, setStatusFilter,
+    statusFilter, statusChosen, setStatusFilter, resetStatusFilter,
     viewMode, setViewMode,
-    openAddModal, clearFilters,
+    openAddModal, clearFilters, getFilteredLeads,
   } = useLeadsStore()
 
   const { columns, toggleColumn, resetColumns } = useLeadColumnsStore()
@@ -69,11 +69,17 @@ export function LeadsToolbar({ total, filtered }) {
   const isMineActive =
     assigneeFilter === (user?.name ?? '') &&
     stageFilter === 'All' && priorityFilter === 'All' &&
-    sourceFilter === 'All' && statusFilter === 'All' && searchQuery === ''
+    sourceFilter === 'All' && !statusChosen && searchQuery === ''
 
   const hasFilters =
     Boolean(searchQuery) || stageFilter !== 'All' || priorityFilter !== 'All' ||
-    sourceFilter !== 'All' || assigneeFilter !== 'All' || statusFilter !== 'All'
+    sourceFilter !== 'All' || assigneeFilter !== 'All' || (statusChosen && statusFilter !== 'All')
+  // step105: the untouched Active default is shown by its own control, so it does not light "Clear";
+  // but it does hide leads, so the import notice and the empty state still count it.
+  const hidesByStatus = statusFilter !== 'All'
+  const widened = searchWidensStatus(statusFilter, statusChosen, searchQuery)
+  // All / Mine go back to the default view: every filter off, status back on Active.
+  const resetView = () => { clearFilters(); resetStatusFilter() }
 
   return (
     <>
@@ -84,12 +90,12 @@ export function LeadsToolbar({ total, filtered }) {
         leading={
           <>
             <Segmented>
-              <SegButton active={!isMineActive} onClick={clearFilters}>
+              <SegButton active={!isMineActive} onClick={resetView}>
                 All
               </SegButton>
               <SegButton
                 active={isMineActive}
-                onClick={() => { clearFilters(); setAssigneeFilter(user?.name ?? 'All') }}
+                onClick={() => { resetView(); setAssigneeFilter(user?.name ?? 'All') }}
               >
                 <User size={11} /> Mine
               </SegButton>
@@ -118,9 +124,10 @@ export function LeadsToolbar({ total, filtered }) {
             ? [{ label: 'Stage', value: stageFilter, onChange: setStageFilter, options: STAGES }]
             : []),
           { label: 'Priority', value: priorityFilter, onChange: setPriorityFilter, options: PRIORITIES },
-          // step099: Lead Status. The idle option reads "All statuses"; the value is the stored key.
+          // step099/105: Lead Status. Reads "Status: Active" so it is plain why some leads are hidden;
+          // the idle option is "All statuses" (an explicit choice, kept while you stay in the app).
           { label: 'Status', allLabel: 'All statuses', value: statusFilter, onChange: setStatusFilter,
-            options: LEAD_STATUSES.map((s) => ({ value: s.key, label: s.label })) },
+            options: LEAD_STATUSES.map((s) => ({ value: s.key, label: `Status: ${s.label}` })) },
           { label: 'Source',   value: sourceFilter,   onChange: setSourceFilter,   options: SOURCES },
           { label: 'Assignee', value: assigneeFilter, onChange: setAssigneeFilter, options: assigneeNames },
         ]}
@@ -138,7 +145,7 @@ export function LeadsToolbar({ total, filtered }) {
                 <Upload size={14} /> Import
               </button>
             )}
-            <ExportButton entityType="lead" />
+            <ExportButton entityType="lead" records={getFilteredLeads()} />
             <button onClick={openAddModal} className="btn-primary">
               <Plus size={14} /> New lead
             </button>
@@ -148,7 +155,10 @@ export function LeadsToolbar({ total, filtered }) {
 
       {/* step101: the list and every dependent number reload as soon as the import succeeds; the
           result dialog stays open until the person closes it, and closing it goes to the top. */}
-      <ImportNotice module="leads" visible={filtered} hasFilters={hasFilters} onClear={clearFilters} />
+      {widened && (
+        <p className="text-xs text-gray-500 px-1" role="status">Showing all statuses for this search</p>
+      )}
+      <ImportNotice module="leads" visible={filtered} hasFilters={hasFilters || hidesByStatus} onClear={clearFilters} />
 
       {showImport && (
         <ImportModal

@@ -80,15 +80,23 @@ export function countByStatus(rows) {
 export const statusChangeText = (from, to) =>
   `Status changed from ${leadStatusLabel(from)} to ${leadStatusLabel(to)}`
 
-// ── Remembered filter (per user and company, like the column choice) ─────────
-export const STATUS_FILTER_PREFIX = 'accord.leads.statusFilter'
-export const statusFilterKey = (userId, orgId) => `${STATUS_FILTER_PREFIX}.${userId || 'anon'}.${orgId || 'none'}`
-export function parseStatusFilter(raw) {
-  return BY_KEY.has(raw) ? raw : 'All'
+// ── Default filter (step105) ─────────────────────────────────────────────────
+// The Leads list opens on Active. Two things are kept in the store: the filter value
+// ('All' or a status key) and whether the person CHOSE it. An untouched default is
+// "Active", but a search ignores it so a Paused or Lost lead can still be found.
+// Held in memory only: a reload or a new sign-in starts on Active again.
+export const DEFAULT_STATUS_FILTER = 'active'
+
+/** Anything that is not 'All' or a known key (null, '', an old stored value) → the default. */
+export const normalizeStatusFilter = (raw) =>
+  raw === 'All' ? 'All' : (BY_KEY.has(raw) ? raw : DEFAULT_STATUS_FILTER)
+
+/** The filter the list actually applies. */
+export function effectiveStatusFilter(filter, chosen, search) {
+  const f = normalizeStatusFilter(filter)
+  return !chosen && String(search ?? '').trim() ? 'All' : f
 }
-export function loadStatusFilter(userId, orgId) {
-  try { return parseStatusFilter(localStorage.getItem(statusFilterKey(userId, orgId))) } catch { return 'All' }
-}
-export function saveStatusFilter(userId, orgId, value) {
-  try { localStorage.setItem(statusFilterKey(userId, orgId), parseStatusFilter(value)) } catch { /* private mode */ }
-}
+
+/** True while an untouched default is being set aside for a search. */
+export const searchWidensStatus = (filter, chosen, search) =>
+  effectiveStatusFilter(filter, chosen, search) !== normalizeStatusFilter(filter)

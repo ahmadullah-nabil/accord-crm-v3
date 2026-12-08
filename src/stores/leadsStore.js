@@ -37,7 +37,7 @@ function invalidateLeadQueries() {
   queryClient.invalidateQueries({ queryKey: ['leads'] })
 }
 import { todayLocal } from '../lib/dates.js'
-import { matchesStatusFilter, statusOf, LEAD_STATUS_KEYS, statusChangeText } from '../lib/leadStatus.js'
+import { matchesStatusFilter, statusOf, LEAD_STATUS_KEYS, statusChangeText, DEFAULT_STATUS_FILTER, effectiveStatusFilter } from '../lib/leadStatus.js'
 
 // ─── Store ────────────────────────────────────────────────────────────────────
 //
@@ -73,7 +73,8 @@ export const useLeadsStore = create((set, get) => ({
   priorityFilter: 'All',
   sourceFilter:   'All',
   assigneeFilter: 'All',
-  statusFilter:   'All',   // step099: 'All' or a lead status key
+  statusFilter:   DEFAULT_STATUS_FILTER,   // step105: starts on Active; 'All' is an explicit choice
+  statusChosen:   false,                   // true once the person picks a status (or All)
   sortField:      'lastActivity',
   sortDir:        'desc',
 
@@ -122,7 +123,9 @@ export const useLeadsStore = create((set, get) => ({
   setPriorityFilter: (p) => set({ priorityFilter: p }),
   setSourceFilter:   (s) => set({ sourceFilter: s }),
   setAssigneeFilter: (a) => set({ assigneeFilter: a }),
-  setStatusFilter:   (s) => set({ statusFilter: s }),
+  setStatusFilter:   (s) => set({ statusFilter: s, statusChosen: true }),
+  // step105: back to the untouched default (Active), e.g. the All / Mine tabs
+  resetStatusFilter: () => set({ statusFilter: DEFAULT_STATUS_FILTER, statusChosen: false }),
   setViewMode:       (m) => set({ viewMode: m }),
 
   setSort: (field) =>
@@ -146,7 +149,8 @@ export const useLeadsStore = create((set, get) => ({
       priorityFilter: 'All',
       sourceFilter:   'All',
       assigneeFilter: 'All',
-      statusFilter:   'All',
+      statusFilter:   'All',   // "Clear filters" really clears: every status, chosen on purpose
+      statusChosen:   true,
     }),
 
   // ── addLead ────────────────────────────────────────────────────────────────
@@ -369,8 +373,9 @@ export const useLeadsStore = create((set, get) => ({
   getFilteredLeads: () => {
     const {
       leads, searchQuery, stageFilter, priorityFilter,
-      sourceFilter, assigneeFilter, statusFilter, sortField, sortDir,
+      sourceFilter, assigneeFilter, statusFilter, statusChosen, sortField, sortDir,
     } = get()
+    const statusNow = effectiveStatusFilter(statusFilter, statusChosen, searchQuery)
 
     let result = leads.filter((l) => {
       const q = searchQuery.toLowerCase()
@@ -381,7 +386,7 @@ export const useLeadsStore = create((set, get) => ({
       if (priorityFilter !== 'All' && l.priority !== priorityFilter) return false
       if (sourceFilter   !== 'All' && l.source   !== sourceFilter)   return false
       if (assigneeFilter !== 'All' && l.assignee !== assigneeFilter) return false
-      if (!matchesStatusFilter(l, statusFilter)) return false
+      if (!matchesStatusFilter(l, statusNow)) return false
       return true
     })
 
@@ -435,3 +440,8 @@ export const PRIORITY_COLORS = {
   Medium: 'bg-amber-50 text-amber-700',
   Low:    'bg-gray-100 text-gray-600',
 }
+
+// step105: a sign-out forgets the status choice, so the next sign-in starts on Active again.
+useAuthStore.subscribe((s, prev) => {
+  if (prev.isAuthenticated && !s.isAuthenticated) useLeadsStore.getState().resetStatusFilter()
+})
