@@ -244,3 +244,7 @@ rpcs.create_client_with_terms = () => ({ client_id: 'client-9' })
 rpcs.convert_lead_to_client = () => ({ client_id: 'client-9' })
 rpcs.save_client_terms = () => ({ ok: true })
 applyMembers(tables, rpcs, { USER_ID, ORG_ID })   // Batch 5: members, invitations, modules
+
+// step117a-fix: lead-2 (Skyro) has NO offer data and no stored version: the lead page shows "No offer recorded yet." + "Record offer".
+// (Its proposal_version is the old default 'V1' on purpose: it must NOT produce a "Proposal v1" chip or a v1 row.)
+Object.assign(leads.find((l) => l.id === 'lead-2'), { proposal_version: 'V1', headcount: 30 })

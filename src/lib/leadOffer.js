@@ -32,10 +32,13 @@ export const isYearly = (v) => v?.recurringType === 'amc'
 export const recurringWord = (v) => (isYearly(v) ? 'yearly' : 'monthly')
 export const recurringShort = (v) => (isYearly(v) ? 'per year' : 'per month')
 
-/** True when the lead's own columns hold offer data / proposal data (same rule as the migration backfill). */
+/**
+ * step117a-fix. An offer exists only when there is a price (one-time, recurring, rate per employee) or a sent date.
+ * A pricing mode, a headcount or the proposal_version text alone is NOT an offer (that column used to default to 'V1').
+ */
 export const hasOfferData = (lead) => Boolean(lead) && (
-  toAmount(lead.otc) > 0 || toAmount(lead.mmc) > 0 || toAmount(lead.amc) > 0 || Boolean(lead.pricingMode) || (lead.ratePerEmployee != null && lead.ratePerEmployee !== ''))
-export const hasProposalData = (lead) => Boolean(lead) && (Boolean(lead.proposalSentDate) || String(lead.proposalVersion ?? '').trim() !== '')
+  toAmount(lead.otc) > 0 || toAmount(lead.mmc) > 0 || toAmount(lead.amc) > 0 || toAmount(lead.ratePerEmployee) > 0)
+export const hasProposalData = (lead) => Boolean(lead) && Boolean(lead.proposalSentDate)
 
 const optNum = (v) => (v === null || v === undefined || v === '' ? null : Number(v))
 
@@ -51,7 +54,7 @@ export function toAppVersion(r) {
   }
 }
 
-/** The version 1 the lead's own columns stand for (null when the lead has no offer and no proposal data). */
+/** The version 1 the lead's own columns stand for (null when the lead has no offer and no sent date). The label is never read from leads.proposal_version. */
 export function versionFromLead(lead) {
   if (!hasOfferData(lead) && !hasProposalData(lead)) return null
   const amc = lead.recurringType === 'amc'
@@ -60,7 +63,7 @@ export function versionFromLead(lead) {
     oneTime: toAmount(lead.otc), recurringAmount: toAmount(amc ? lead.amc : lead.mmc),
     pricingMode: lead.pricingMode || null, ratePerEmployee: optNum(lead.ratePerEmployee), coversUpTo: optNum(lead.headcount),
     billingStartOffsetMonths: optNum(lead.billingStartOffsetMonths), sentDate: lead.proposalSentDate || '',
-    proposalLabel: String(lead.proposalVersion ?? '').trim(), changeNote: '', createdBy: '', createdAt: lead.createdAt ?? null, virtual: true,
+    proposalLabel: '', changeNote: '', createdBy: '', createdAt: lead.createdAt ?? null, virtual: true,
   }
 }
 
@@ -128,7 +131,7 @@ export function proposalChips(v, fmt) {
   if (!v) return []
   const chips = []
   const label = v.proposalLabel && /^v\d+$/i.test(v.proposalLabel) ? v.proposalLabel.toUpperCase() : v.proposalLabel
-  if (hasOfferData({ otc: v.oneTime, mmc: v.recurringAmount, pricingMode: v.pricingMode }) || label || v.sentDate) {
+  if (v.oneTime > 0 || v.recurringAmount > 0 || v.sentDate) {
     chips.push({ key: 'ver', text: `Proposal ${label || versionName(v)}`.replace('Proposal V', 'Proposal v'), tone: 'teal' })
   }
   if (v.sentDate && fmt(v.sentDate)) chips.push({ key: 'sent', text: `Sent ${fmt(v.sentDate)}`, tone: 'green' })
@@ -176,13 +179,14 @@ export function compareText(draft, prev) {
 // ── The Revise offer dialog's form ────────────────────────────────────────────
 
 /** The form's starting values: the current version (so nothing is retyped), the sent date empty (set it when sent). */
-export function reviseFormFrom(v) {
+export function reviseFormFrom(v, lead) {
   return {
     oneTime: v ? String(v.oneTime || '') : '', recurringAmount: v ? String(v.recurringAmount || '') : '',
     recurringType: v?.recurringType === 'amc' ? 'amc' : 'mmc',
     pricingMode: v?.pricingMode === 'per_employee' ? 'per_employee' : 'flat_tier',
     ratePerEmployee: v?.ratePerEmployee == null ? '' : String(v.ratePerEmployee),
-    coversUpTo: v?.coversUpTo == null ? '' : String(v.coversUpTo), sentDate: '', changeNote: '',
+    // The first version starts from the lead's own headcount; later ones from the current version.
+    coversUpTo: v ? (v.coversUpTo == null ? '' : String(v.coversUpTo)) : (lead?.headcount > 0 ? String(lead.headcount) : ''), sentDate: '', changeNote: '',
   }
 }
 
@@ -195,7 +199,15 @@ export function perEmployeeAmount(form) {
   return Math.round(rate * hc * (form.recurringType === 'amc' ? 12 : 1) * 100) / 100
 }
 
-/** { field: message } */
+/** True when the form holds nothing an offer needs: no price, no rate and no sent date. */
+export function isEmptyReviseForm(form) {
+  const d = draftFromForm(form)
+  return !(d.oneTime > 0) && !(d.recurringAmount > 0) && !(Number(d.ratePerEmployee) > 0) && !form.sentDate
+}
+
+export const EMPTY_OFFER_TEXT = 'Enter a one-time cost, a recurring amount, a rate per employee or the date the proposal was sent.'
+
+/** { field: message } — "_empty" when there is nothing to record. */
 export function validateReviseForm(form) {
   const e = {}
   const per = form.pricingMode === 'per_employee'
@@ -207,6 +219,7 @@ export function validateReviseForm(form) {
     if (form.recurringAmount !== '' && money(form.recurringAmount) === null) e.recurringAmount = 'Enter an amount of 0 or more'
     if (form.coversUpTo !== '' && (!Number.isInteger(Number(form.coversUpTo)) || Number(form.coversUpTo) < 0)) e.coversUpTo = 'Whole numbers only'
   }
+  if (!Object.keys(e).length && isEmptyReviseForm(form)) e._empty = EMPTY_OFFER_TEXT
   return e
 }
 
@@ -257,6 +270,15 @@ export function offerDiffers(a, b) {
     && same(a.billingStartOffsetMonths, b.billingStartOffsetMonths) && same(a.sentDate || null, b.sentDate || null)
     && same(a.proposalLabel || null, b.proposalLabel || null))
 }
+
+/** Like offerDiffers but ignoring the sent date and the label: only what PRICES the offer (a new version is made for these only). */
+export function offerPriceDiffers(a, b) {
+  if (!a || !b) return Boolean(a) !== Boolean(b)
+  return offerDiffers({ ...a, sentDate: '', proposalLabel: '' }, { ...b, sentDate: '', proposalLabel: '' })
+}
+
+/** True when the offer part of a lead-form payload holds a price or a sent date (else the lead has no offer). */
+export const payloadHasOffer = (after) => Boolean(after) && (after.oneTime > 0 || after.recurringAmount > 0 || Number(after.ratePerEmployee) > 0 || Boolean(after.sentDate))
 
 /** The jsonb for revise_lead_offer when the lead FORM saved a changed offer (here the form does hold the offset). */
 export function payloadFromOffer(o) {

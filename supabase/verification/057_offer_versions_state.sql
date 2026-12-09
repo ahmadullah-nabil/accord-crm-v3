@@ -12,9 +12,9 @@ SELECT * FROM (
          CASE WHEN (SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND permissive = 'RESTRICTIVE'
                       AND policyname IN ('lead_offer_versions_tenant_isolation','client_headcount_months_tenant_isolation')) = 2
               THEN 'PASS' ELSE 'FAIL' END, ''
-  UNION ALL SELECT 12, 'lead_offer_versions has NO update / delete policy',
+  UNION ALL SELECT 12, 'lead_offer_versions has NO delete policy (057b adds an update policy for sent date / label / note only)',
          CASE WHEN NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'lead_offer_versions'
-                                 AND permissive = 'PERMISSIVE' AND cmd IN ('UPDATE','DELETE','ALL'))
+                                 AND permissive = 'PERMISSIVE' AND cmd IN ('DELETE','ALL'))
               THEN 'PASS' ELSE 'FAIL' END, ''
   UNION ALL SELECT 13, 'lead_offer_versions: authenticated can only SELECT and INSERT; anon nothing',
          CASE WHEN has_table_privilege('authenticated','public.lead_offer_versions','SELECT')
@@ -52,17 +52,15 @@ SELECT * FROM (
          CASE WHEN (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname IN
                       ('lead_offer_versions_no_update','clients_headcount_to_month','clients_sync_per_employee','lead_offer_versions_fill_org')) = 4
               THEN 'PASS' ELSE 'FAIL' END, ''
-  UNION ALL SELECT 20, 'every lead with offer / proposal data has a version (missing count)',
+  UNION ALL SELECT 20, 'every lead with offer data (a price, a rate or a sent date; rule of 057b) that existed at migration time has a version (missing count; leads created later may show it from their columns)',
          CASE WHEN (SELECT count(*) FROM public.leads l
                      WHERE (COALESCE(l.otc,0) > 0 OR COALESCE(l.mmc,0) > 0 OR COALESCE(l.amc,0) > 0
-                            OR l.pricing_mode IS NOT NULL OR l.rate_per_employee IS NOT NULL
-                            OR l.proposal_sent_date IS NOT NULL OR NULLIF(btrim(l.proposal_version),'') IS NOT NULL)
+                            OR COALESCE(l.rate_per_employee,0) > 0 OR l.proposal_sent_date IS NOT NULL)
                        AND NOT EXISTS (SELECT 1 FROM public.lead_offer_versions v WHERE v.lead_id = l.id)) = 0
               THEN 'PASS' ELSE 'FAIL' END,
          (SELECT count(*) FROM public.leads l
            WHERE (COALESCE(l.otc,0) > 0 OR COALESCE(l.mmc,0) > 0 OR COALESCE(l.amc,0) > 0
-                  OR l.pricing_mode IS NOT NULL OR l.rate_per_employee IS NOT NULL
-                  OR l.proposal_sent_date IS NOT NULL OR NULLIF(btrim(l.proposal_version),'') IS NOT NULL)
+                  OR COALESCE(l.rate_per_employee,0) > 0 OR l.proposal_sent_date IS NOT NULL)
              AND NOT EXISTS (SELECT 1 FROM public.lead_offer_versions v WHERE v.lead_id = l.id))::text || ' missing'
   UNION ALL SELECT 21, 'leads with exactly one version: that version equals the lead''s old columns (mismatch count)',
          CASE WHEN (SELECT count(*) FROM public.leads l JOIN public.lead_offer_versions v ON v.lead_id = l.id

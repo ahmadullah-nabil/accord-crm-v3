@@ -15,7 +15,7 @@ export async function getOfferVersions(leadId) {
   return (data ?? []).map(toAppVersion)
 }
 
-const CODES = /^((?:LEAD_NOT_FOUND|LEAD_NOT_UPDATABLE|NO_CHANGE|NOT_ALLOWED|BAD_[A-Z_]+)):\s*(.*)$/s
+const CODES = /^((?:LEAD_NOT_FOUND|LEAD_NOT_UPDATABLE|NO_CHANGE|EMPTY_OFFER|NOT_ALLOWED|BAD_[A-Z_]+)):\s*(.*)$/s
 
 /** Rejects with an Error whose .code is NO_CHANGE / LEAD_NOT_UPDATABLE / ... / MIGRATION_057_MISSING. */
 export async function reviseLeadOffer(leadId, offer) {

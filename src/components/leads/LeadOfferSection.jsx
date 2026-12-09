@@ -32,7 +32,7 @@ export function LeadOfferSection({ lead, canEdit }) {
         </div>
         {canEdit && (
           <button type="button" className="btn-primary px-[18px] whitespace-nowrap" onClick={() => setOpen(true)}>
-            {current ? 'Revise offer' : 'Add offer'}
+            {current ? 'Revise offer' : 'Record offer'}
           </button>
         )}
       </div>
@@ -44,7 +44,7 @@ export function LeadOfferSection({ lead, canEdit }) {
         </p>
       )}
 
-      {!current && <p className="text-ds-13.5 text-gray-500">No offer or proposal recorded yet.</p>}
+      {!current && <p className="text-ds-13.5 text-gray-500" data-testid="offer-empty">No offer recorded yet.</p>}
 
       {chips.length > 0 && (
         <div className="flex gap-2 flex-wrap">
@@ -82,9 +82,9 @@ export function LeadOfferSection({ lead, canEdit }) {
           </div>
         </>
       )}
-      <div className="text-ds-12.5 text-gray-500">
+      {current && <div className="text-ds-12.5 text-gray-500">
         An offer belongs to one proposal. Each revision adds a new version and keeps the old prices next to it, so you can see how the price moved.
-      </div>
+      </div>}
 
       {open && <ReviseOfferDialog open lead={lead} versions={data} onClose={() => setOpen(false)} />}
     </div>

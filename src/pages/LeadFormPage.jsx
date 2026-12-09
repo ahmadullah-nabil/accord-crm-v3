@@ -3,7 +3,7 @@
 // (it replaces the old lead form modal, now deleted; the fields, rules and save payload are the same, see lib/leadForm.js).
 //
 //   breadcrumb · title + Cancel / Save lead · cards: Company, Contact person, Source and owner, Interest, Offer,
-//   Proposal (optional), Pipeline status · Cancel / Save lead again at the bottom.
+//   Pipeline status · Cancel / Save lead again at the bottom.
 //
 // Required-field errors sit under the field (red text, red border) once the field was left or Save was pressed.
 // The Save button is no longer greyed out while something is missing: pressing it shows what is missing.
@@ -30,13 +30,12 @@ import {
 } from '../lib/leadForm.js'
 import { FormField, SelectControl } from '../components/ui/FormKit.jsx'
 import { AssignedManagerField } from '../components/ui/AssignedManagerField.jsx'
-import { DateField } from '../components/ui/DateField.jsx'
 import { ErrorCard, LoadingCard, NotFoundCard } from '../components/ui/StateCards.jsx'
 import { useConfirm } from '../hooks/useConfirm.js'
 import { UNSAVED_CHANGES } from '../lib/confirmCore.js'
 import { toast } from '../stores/toastStore.js'
 import { getOfferVersions, reviseLeadOffer } from '../services/leadOffersService.js'
-import { currentVersion, offerOfPayload, offerDiffers, payloadFromOffer } from '../lib/leadOffer.js'
+import { currentVersion, offerOfPayload, offerPriceDiffers, payloadHasOffer, payloadFromOffer } from '../lib/leadOffer.js'
 
 const FIELD_ORDER = ['company', 'headcount', 'name', 'email', 'assignee', 'ratePerEmployee']
 const CARD = 'bg-white border border-gray-200 rounded-3xl p-[22px] flex flex-col gap-4'
@@ -195,7 +194,9 @@ export function LeadFormPage() {
       try {
         const before = currentVersion(await getOfferVersions(lead.id), lead)
         const after = offerOfPayload(payload)
-        if (before && offerDiffers(before, after)) await reviseLeadOffer(lead.id, payloadFromOffer(after))
+        // Only a change that PRICES the offer makes a new version. The form has no sent date / version text any more (they live in
+        // Record offer / Revise offer), and an offer left empty creates nothing.
+        if (before && payloadHasOffer(after) && offerPriceDiffers(before, after)) await reviseLeadOffer(lead.id, payloadFromOffer(after))
       } catch (err) {
         toast.error(err?.message ?? 'Could not record the new offer version.')
         setSaving(false); setSaveFailed(true)
@@ -381,18 +382,6 @@ export function LeadFormPage() {
           <div className="bg-gray-50 rounded-xl px-3.5 py-3 text-ds-13.5" aria-live="polite">
             Total value, derived: <b>BDT {annualised.toLocaleString('en-US')}</b> ({isAmc ? 'one-time + annual' : 'one-time + 12 x monthly'})
           </div>
-        </Card>
-
-        <Card title="Proposal" aside="(optional)">
-          <div className={GRID2}>
-            <FormField label="Date sent">
-              <DateField className="input-base" value={form.proposalSentDate} onChange={set('proposalSentDate')} />
-            </FormField>
-            <FormField label="Version">
-              <input className="input-base" placeholder="e.g. V2" value={form.proposalVersion} onChange={set('proposalVersion')} />
-            </FormField>
-          </div>
-          <p className={NOTE}>No expiry date. Record a new version when you send a revised proposal.</p>
         </Card>
 
         <Card title="Pipeline status">

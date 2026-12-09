@@ -34,7 +34,7 @@ export function termsFormFromLead(lead) {
     ...f, pricingMode: perEmployee ? 'per_employee' : 'flat_tier', recurringType: type, headcount: s(hc),
     tiers: perEmployee ? [] : [{ up_to: s(hc || ''), price: s(price || '') }],
     ratePerEmployee: perEmployee ? s(lead?.ratePerEmployee) : '',
-    otcAmount: s(Math.round(Number(lead?.otc) || 0)),
+    otcAmount: Number(lead?.otc) > 0 ? s(Math.round(Number(lead.otc))) : '',
     billingStartOffsetMonths: s(lead?.billingStartOffsetMonths ?? 0),
   }
 }

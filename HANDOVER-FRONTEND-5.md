@@ -2032,3 +2032,36 @@ Designs: `lead-offer.html`, `client-headcount.html` (plus `lead-detail`, `lead-f
 
 ### Not verified by me
 Migration 057 and the three RPCs against the real Supabase (tested only in an in-memory Postgres with stand-in functions; RLS policies were checked from the catalogs, not exercised); the previews on your data (you ran them); real emails (none are sent by this step); phone layout of the new dialogs; the "Revise offer" and headcount screens next to the real database (only the fake Supabase of the design harness). design:diff for lead-detail and the other changed screens is measured against designs that still draw the OLD Offer / Proposal cards or the old terms fields. Several older scratch tests are stale and fail for reasons unrelated to this step (t109s nav and px, t116 meeting types) or because this step removed the behaviour they assert (t114c "3b" employee cap warning).
+
+### 50b. Step 117a-fix — no empty offer versions (migration 057b)
+
+**What was wrong (seen live after 057).** `leads.proposal_version` had a default of `'V1'` on the live database, so every lead counted as having "proposal data": the 057 backfill stored an all-dash version 1 for leads with no offer, and the app showed "Proposal v1" / "First offer" on new leads.
+
+**Rule now.** An offer exists only when there is a one-time cost > 0, a recurring amount > 0, a rate per employee > 0 or a sent date. A pricing mode, a headcount or the proposal label alone is not an offer. The "Proposal vN" chip comes from the current stored version, never from `leads.proposal_version`.
+
+**Database — `supabase/clean-install/057b_remove_empty_offer_versions.sql`** (after 057, one transaction, safe to run twice):
+1. `leads.proposal_version` default dropped (column stays).
+2. Empty version rows deleted, only when the lead has no other version with data (an empty v1 in front of a v2 with data is kept).
+3. `proposal_version` set to NULL on leads left with no version and no offer data.
+4. `revise_lead_offer` redefined: refuses an empty offer (`EMPTY_OFFER`); no lazy v1 from a label / pricing mode alone; a change to ONLY the sent date, the label or the note updates the current version in place and makes no new version (a null or empty value in the call never clears what is stored); any amount, pricing mode, fee type, headcount or billing start change makes a new version.
+5. **Needed for point 4, and different from what you asked:** `lead_offer_versions` now allows UPDATE of exactly three columns (`sent_date`, `proposal_label`, `change_note`): a column grant, an update policy, and the "versions are final" trigger relaxed to refuse any change to the other columns. The prices of a version stay final. Users still have no DELETE.
+6. **The trigger is never disabled.** The "versions are final" trigger fires on UPDATE only (057 left DELETE to the missing grant/policy), so the delete in 057b needs no trigger switched off; the script runs as the SQL Editor owner.
+
+`057_offer_versions_state.sql` was adjusted for this (check 12: no DELETE policy instead of no UPDATE/DELETE policy; check 20 uses the new offer rule). New: `supabase/verification/057b_preview.sql` (read-only: SUMMARY row, then each row that would be deleted with the lead name, the version and why; empty rows that are kept are listed as KEEP-EMPTY) and `supabase/verification/057b_state.sql` (7 PASS/FAIL rows + 3 INFO).
+
+**App.**
+- Lead page, Offer and proposal card with no version: "No offer recorded yet." and a primary **Record offer** button (same dialog, titled "Record offer", saving makes v1, headcount prefilled from the lead). No chip, no versions table, no pricing line, no footnote.
+- Revise / Record dialog: refuses an offer with nothing in it (message); when only the sent date or the note changed it says "updates version N, no new version is made" and the button reads "Update version N".
+- Lead form: the Proposal card (Date sent, Version) is removed; the values the lead already has are carried through unchanged. Saving with the Offer at 0 creates nothing; a new version is made only when something that prices the offer changed (and the offer is not empty).
+- Convert to client with no offer opens with an empty terms dialog (one-time cost empty, no price); nothing reads a missing version.
+
+**Tests (scratchpad, not in the repo):** `pgl/t133.mjs` (in-memory Postgres: 057 then 057b over leads shaped like the live data, twice, preview and both state files, revise rules, grants from the catalogs), `t132/t132a` (11 logic checks), `t132/t132b` + `t132c` (browser, fake Supabase), `t131a` (32) and `t131b` (11) re-run.
+
+**Manual checklist (add to section 50):**
+12. After 057b: open a new lead and an old lead with no offer: "No offer recorded yet." and **Record offer**; no "Proposal v1" chip, no table.
+13. Record offer with only a headcount: refused. With a one-time cost: v1 appears, no History line. Revise the amount: v2 and a History line.
+14. On a lead with a version, set only the sent date in Revise offer: button says "Update version N"; afterwards the version count is unchanged and the sent date shows.
+15. Create a lead with the Offer left at 0: no version. Edit a lead and change only the monthly amount: a new version.
+16. Convert a lead with no offer to a client: the terms dialog opens empty.
+
+**Not verified by me:** 057b on the real Supabase (tested only in an in-memory Postgres with stand-in functions, as superuser: row level security and the column grant are checked from the catalogs, not exercised as a real user); the preview and state files on real data; a lead form edit that zeroes the offer completely leaves the current version in place (the lead's own columns become 0, the version history stays; convert reads the version); the removed Proposal card against the design (lead-form diff went 5.30% to 4.00%, which looks like the design never had that card, but I did not open the design to confirm); re-running 057 after 057b would recreate empty versions from its backfill, so always run 057b after 057.
