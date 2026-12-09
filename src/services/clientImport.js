@@ -25,11 +25,11 @@
 // "Mar 5, 2025", and Excel serial numbers.
 
 import { insertClient } from './clientsService.js'
+import { managerColumns, OTHER } from '../lib/managers.js'
+import { contractEndDate } from '../lib/commercialTerms.js'
 import { ownershipStamp } from '../lib/users.js'
 import { HRM_MODULES } from '../lib/modules.js'
-import {
-  CLIENT_STATUSES, CLIENT_GROUPS, PAYMENT_STATUSES, DEFAULT_CURRENCY,
-} from '../lib/clientsData.js'
+import { CLIENT_STATUSES, DEFAULT_CURRENCY } from '../lib/clientsData.js'
 
 // ── Field definitions ─────────────────────────────────────────────────────────
 // `label` is what the mapping screen and the template show; `aliases` are the
@@ -37,14 +37,17 @@ import {
 export const CLIENT_IMPORT_FIELDS = [
   { key: 'name',             label: 'Company',            required: false,
     aliases: ['company', 'clientname', 'client', 'name', 'companyname', 'organisation', 'organization'] },
-  { key: 'clientGroup',      label: 'Client Group',       aliases: ['clientgroup', 'group'] },
-  { key: 'assignee',         label: 'Team Lead',          aliases: ['teamlead', 'accountowner', 'owner', 'assignee'] },
+  // step114: Client Group, Team Lead and Payment Status are no longer imported (a file that still has those
+  // columns is fine: they are simply ignored). Assigned manager replaces Team Lead.
+  { key: 'assignedManager',  label: 'Assigned Manager',   aliases: ['assignedmanager', 'manager', 'accountmanager'] },
   { key: 'headcount',        label: 'Headcount',          aliases: ['headcount', 'employees', 'employeecount', 'noofemployees', 'numberofemployees'] },
   { key: 'status',           label: 'Client Status',      aliases: ['clientstatus', 'status'] },
   { key: 'visit',            label: 'Visit',              aliases: ['visit'] },
   { key: 'signingCeremony',  label: 'Signing Ceremony',   aliases: ['signingceremony'] },
   { key: 'signingDate',      label: 'Signing Date',       aliases: ['signingdate', 'dateofsigning'] },
-  { key: 'paymentStatus',    label: 'Payment Status',     aliases: ['paymentstatus', 'payment'] },
+  { key: 'contractStart',    label: 'Contract Start',     aliases: ['contractstart', 'contractstartdate', 'startdate'] },
+  { key: 'termMonths',       label: 'Term Months',        aliases: ['termmonths', 'term', 'contractterm', 'termmonth'] },
+  { key: 'contractEnd',      label: 'Contract End',       aliases: ['contractend', 'contractenddate', 'enddate'] },
   { key: 'modules',          label: 'Modules Used',       aliases: ['modulesused', 'modules', 'module'] },
   { key: 'registeredPf',     label: 'Registered PF',      aliases: ['registeredpf', 'pfregistered'] },
   { key: 'registeredGf',     label: 'Registered GF',      aliases: ['registeredgf', 'gfregistered'] },
@@ -185,9 +188,11 @@ const suggest = (list, raw) => {
  *   invalid rows skipped: only entirely blank rows (the DB may still reject later)
  *   notes   [{ row, field, message }] every value that could not be parsed
  */
-export function validateClientRows(rawRows, columnMap, memberNames = [], moduleNames = HRM_MODULES) {
+export function validateClientRows(rawRows, columnMap, memberList = [], moduleNames = HRM_MODULES) {
   const valid = [], invalid = [], notes = []
-  const members = new Map(memberNames.map((n) => [n.toLowerCase(), n]))
+  // Accepts member objects ({id, name}) or plain names (no id: matched by name only).
+  const people = memberList.map((m) => (typeof m === 'string' ? { id: null, name: m } : m)).filter((m) => m.name)
+  const members = new Map(people.map((m) => [m.name.trim().toLowerCase(), m]))
 
   rawRows.forEach((raw, i) => {
     const rowNo = i + 1
@@ -206,25 +211,34 @@ export function validateClientRows(rawRows, columnMap, memberNames = [], moduleN
 
     const row = { _idx: rowNo }
     row.name            = text(cells.name)
-    row.clientGroup     = suggest(CLIENT_GROUPS, cells.clientGroup)
     row.status          = suggest(CLIENT_STATUSES, cells.status)
-    row.paymentStatus   = suggest(PAYMENT_STATUSES, cells.paymentStatus)
     row.visit           = text(cells.visit)
     row.signingCeremony = text(cells.signingCeremony)
     row.notes           = text(cells.notes)
 
-    // Team Lead must be a real member; an unknown name is dropped and reported,
-    // the row is kept.
-    const lead = text(cells.assignee)
-    if (lead === null) row.assignee = null
-    else if (members.has(lead.toLowerCase())) row.assignee = members.get(lead.toLowerCase())
-    else {
-      row.assignee = null
-      notes.push({ row: rowNo, label, field: 'Team Lead', message: `"${lead}" is not a workspace member — left blank` })
+    // Assigned manager (name): a workspace member sets the user id AND the legacy assignee text through the ONE
+    // helper; any other name is kept as typed text ("Other", visibility then falls back to the owner) and reported.
+    const mgr = text(cells.assignedManager)
+    if (mgr !== null) {
+      const m = members.get(mgr.toLowerCase())
+      if (m && m.id) Object.assign(row, managerColumns({ value: m.id }, people))
+      else if (m) { row.assignee = m.name; row.assignedManagerUserId = null; row.assignedManagerName = null }
+      else {
+        Object.assign(row, managerColumns({ value: OTHER, other: mgr }, people))
+        notes.push({ row: rowNo, label, field: 'Assigned Manager', message: `"${mgr}" is not a workspace member — saved as a name only` })
+      }
     }
 
     row.headcount        = note('Headcount',          parseCount(cells.headcount))
     row.signingDate      = note('Signing Date',       parseDate(cells.signingDate))
+    row.contractStartDate = note('Contract Start',    parseDate(cells.contractStart))
+    {
+      const t = note('Term Months', parseCount(cells.termMonths))
+      row.termMonths = t !== null && t >= 1 && t <= 120 ? t : null
+      if (t !== null && row.termMonths === null) notes.push({ row: rowNo, label, field: 'Term Months', message: `"${t}" is outside 1 to 120 — left blank` })
+    }
+    row.contractEndDate  = note('Contract End',         parseDate(cells.contractEnd))
+    if (!row.contractEndDate && row.contractStartDate && row.termMonths) row.contractEndDate = contractEndDate(row.contractStartDate, row.termMonths)
     row.modules          = note('Modules Used',       parseModules(cells.modules, moduleNames))
     row.registeredPf     = note('Registered PF',      parseBool(cells.registeredPf))
     row.registeredGf     = note('Registered GF',      parseBool(cells.registeredGf))
@@ -285,8 +299,8 @@ export async function importClients(rows, user) {
 export function downloadClientTemplate() {
   const headers = CLIENT_IMPORT_FIELDS.map((f) => f.label)
   const example = [
-    'GreenTech BD', 'Accord Direct', '', '120', 'Active', 'Done', 'Done', '2025-03-01',
-    'Regular', 'Payroll, Attendance, Leave', 'Yes', 'No', 'No', 'Per employee', '300', '',
+    'GreenTech BD', 'Rezwan Ahmed', '120', 'Active', 'Done', 'Done', '2025-03-01',
+    '2025-03-01', '24', '2027-02-28', 'Payroll, Attendance, Leave', 'Yes', 'No', 'No', 'Per employee', '300', '',
     '', '', 'BDT', '', '',
   ]
   const csv = [headers.join(','), example.map((c) => (c.includes(',') ? `"${c}"` : c)).join(',')].join('\n')

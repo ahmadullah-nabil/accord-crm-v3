@@ -1567,3 +1567,68 @@ Removed from: sidebar, command palette (go-to and "New opportunity"), global sea
 
 ### Could not test
 Migration 051 and the trigger (no database access): the text checks only; the backfill count is for you to read in the NOTICE. A browser run of the lead banner, Kanban and dashboard; the Analytics layout with the chart hidden.
+
+## 46. Step 114: leads and clients data model, forms, commercial terms, reminders
+
+### Run order
+1. Run `supabase/clean-install/052_lead_client_extensions.sql` once (after 051). It is idempotent and transactional, with a pre-check. Read the NOTICE lines of the manager backfill (matched by assignee name / by owner_id / ambiguous left empty / still without a manager, for leads and for clients) and keep them.
+2. Run `supabase/verification/069_migration_state.sql`. Expected: 368 previous rows + 108 new = **476 PASS, 0 FAIL** (count taken from the rows added, not from a run).
+
+### What changed
+- **Leads:** industry, address, pricing_mode, rate_per_employee, billing_start_offset_months, proposal_sent_date/version, assigned manager (id or name, never both), lost_reason/note. Form sections: Company / Contact / Source and owner / Interest / Offer / Proposal / Pipeline. Onboarded is not selectable (conversion only). Per employee: the form takes the rate, the app stores MMC = rate x headcount **at save time. MMC does not follow later headcount changes.**
+- **Clients:** industry, address, assigned manager, subdomain, contract start/end, term (1 to 120). Removed from every client form and the convert dialog: client group, visit, registered PF/GF, fund management, signing ceremony, payment status, opportunity link (old columns stay in the database, the UI no longer uses them). Required in the form (nullable in the database): company, assigned manager, signing date, contract start, term, end date, modules, headcount, pricing. Term dropdown 12/24/36/Custom with no default; the end date follows start + term (clamped to month end, minus one day) until edited by hand.
+- **Manual "Add client":** same form + terms through `create_client_with_terms` (one transaction), nothing prefilled, no lead touched. Conversion prefills from the lead.
+- **Commercial terms:** per-employee pricing (cap, overage warning), one-time plan (must total 100) or waived, billing timing and start offset, price step (repeat / every N months / to be agreed), renewal mode (default mutual), VAT on software (5) and managed support (15), managed support fee, ITES exempt (informational only), notice periods, extras (informational only). Contract term/start/end are read from the client (single source), read-only in the terms dialog with a link to edit them. The tier table applies only to flat tier, a single tier is valid.
+- **Calculator** (`src/lib/commercialTerms.js`): Without VAT / VAT / With VAT, half-up 2 decimals per line before summing, invoice schedule flagged invoiced/scheduled. Shown live in the terms dialog and on the client page.
+- **Client page:** Contacts, Commitments, Documents (attachments bucket from 026; PDF, Word, images), Extras, Notes, each add/edit/delete, empty state when none.
+- **Import:** template now has assigned manager, signing date, contract start, term months, contract end. Group, team lead and payment columns in an old file are ignored without error.
+
+### Decisions to know about
+- **"Other" manager (visibility limit, deliberate).** The existing client/lead RLS reads `owner_id` and the legacy `assignee` (profile name). Choosing a workspace member writes both `assigned_manager_user_id` and `assignee`, so visibility works. Choosing "Other" (free text) stores only `assigned_manager_name`: that person is not a user, so visibility falls back to the record's owner.
+- **Advance % reconciliation.** The existing "advance %" column is kept. `billing_timing` ('advance'/'arrears') alone decides whether an advance-invoice reminder exists.
+- **Reminders.** The 90/60/30 set is replaced by: price review (lock end minus 60 days; "Negotiate price increase with X" when to-be-agreed, else "Notify X of N% increase"), renewal (contract end minus 90 days), advance invoice (ONE task for the next invoice date, advance only, created by the scanner in `useIntelligence`), commitment (one per open commitment, by DB trigger; done/waived completes it). Idempotent per kind + client + due date. Existing open/completed tasks were not touched by the migration; open price_review/renewal tasks of a client are replaced the next time its terms are saved. I could not query which clients have terms or open price_review tasks, so run the read-only query below in the Supabase SQL Editor and keep the result (SELECT only, one row per client + open price_review/renewal reminder; clients with terms but no open reminder show empty reminder columns):
+
+```sql
+SELECT c.name                                                    AS client_name,
+       EXISTS (SELECT 1 FROM public.client_commercial_terms t
+               WHERE t.client_id = c.id AND t.status = 'active') AS has_active_terms,
+       k.kind                                                    AS reminder_kind,
+       k.title                                                   AS reminder_title,
+       k.due_date                                                AS reminder_due_date,
+       k.status                                                  AS reminder_status
+FROM public.clients c
+LEFT JOIN LATERAL (
+  SELECT x.title, x.due_date, x.status, kind.kind
+  FROM public.tasks x
+  CROSS JOIN LATERAL unnest(ARRAY['price_review', 'renewal']) AS kind(kind)
+  WHERE x.related_type = 'Client'
+    AND x.related_id   = c.id::text
+    AND kind.kind      = ANY (x.tags)
+    AND x.status      <> 'Completed'
+) k ON true
+WHERE EXISTS (SELECT 1 FROM public.client_commercial_terms t WHERE t.client_id = c.id)
+ORDER BY has_active_terms DESC, c.name, k.due_date NULLS LAST, k.kind;
+```
+- **Deletes.** Contacts and commitments are deleted through `can_write_client`; documents through `can_delete_client`.
+- **Next follow-up** on the lead form is shown as a hint (no column was added).
+- `npm run lint` is not runnable (the project has no ESLint config); an undefined-identifier lint was run with a scratch config instead (0 errors).
+
+### Tests
+`t114` (18): end-date maths and manual flag, required fields, manager helper (both columns / Other), RPC payloads, per-employee and waived payloads, advance-invoice planning, importer manager mapping and ignored old columns, text checks of 052 and 069. `t114c` (17): calculator tests 1 to 6 (Northwind figures, six-monthly +40%, to-be-agreed, per employee, managed support, end dates, plan not 100). `t113` (20) and `t109` (46, the module-count expectation updated for step 113) still pass. `npm run build` passes.
+
+### Manual tests
+1. New lead, pricing "Per employee", rate 100, headcount 250: saves with MMC 25,000; change headcount later: MMC unchanged.
+2. Lead with Unlikely/Lost: reason and note appear; Onboarded is not in the status picker.
+3. Convert a lead with Northwind figures (30,000 monthly tier, 250 heads, one-time 200,000, quarterly in advance, 24 months from 9 Dec 2026): per invoice 90,000 / 4,500 / 94,500; one-time 200,000 / 10,000 / 210,000; term 920,000 / 46,000 / 966,000; 8 invoices.
+4. Clients > Add client: empty form, nothing prefilled, no lead changed; saving lands on the new client with terms.
+5. Term dropdown has no default; pick 24 with start 9 Dec 2026: end 8 Dec 2028. Start 31 Jan 2027 + Custom 1: 27 Feb 2027. Edit the end by hand, change the term: end stays.
+6. Managed support 10,000 at 15%: VAT 1,500, with VAT 11,500 per invoice line.
+7. One-time plan not totalling 100: rejected in the form and by the RPC.
+8. Reminders: saving terms creates price review and renewal tasks; advance billing creates ONE advance-invoice task; a commitment due date creates a task, marking it done completes it.
+9. Client forms and the convert dialog no longer show client group, visit, PF/GF, fund management, signing ceremony, payment status, opportunity link.
+10. Older clients still open and edit (missing dates show empty).
+11. Import a file with the old Team Lead / Client Group columns: no error, those columns ignored.
+12. Run 069: all 052 rows PASS.
+
+### Could not test
+Migration 052 and all RPCs (no database access; text checks and a read-through only); the backfill counts; the browser rendering of the new forms; the file upload in Documents. Step 115 (full redesign) is not started.

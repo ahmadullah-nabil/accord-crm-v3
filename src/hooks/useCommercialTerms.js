@@ -5,7 +5,7 @@ import { useAuthStore } from '../stores/authStore.js'
 import { useLeadsStore } from '../stores/leadsStore.js'
 import {
   getActiveTerms, getAllActiveTerms, getTermsHistory,
-  saveClientTerms, applyPriceIncrease, convertLeadWithTerms,
+  saveClientTerms, applyPriceIncrease, convertLeadWithTerms, createClientWithTerms,
 } from '../services/commercialTermsService.js'
 import { TERMS_REFRESH_KEYS } from '../lib/commercialTerms.js'
 
@@ -52,4 +52,10 @@ export function useApplyPriceIncrease() {
 export function useConvertWithTerms() {
   const refresh = useTermsRefresh()
   return useMutation({ mutationFn: convertLeadWithTerms, onSuccess: refresh })
+}
+
+// step114: manual "Add client" — client + terms + contacts + commitments + reminders in one transaction.
+export function useCreateClientWithTerms() {
+  const refresh = useTermsRefresh()
+  return useMutation({ mutationFn: createClientWithTerms, onSuccess: refresh })
 }

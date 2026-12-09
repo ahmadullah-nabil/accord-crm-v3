@@ -1577,6 +1577,102 @@ checks(mig, what, ok, detail) AS (
                   WHERE n.nspname = 'public' AND p.proname IN ('clients_return_lead','convert_lead_to_client')), false),
          'FAIL = trigger missing, or a function is SECURITY DEFINER / runnable by anon or PUBLIC: re-run 051'
 
+
+  -- ═══════════════════════ 052 · step114 ═══════════════════
+
+  UNION ALL
+  SELECT '052', format('leads.%s exists', c),
+         EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='leads' AND column_name=c),
+         'absent = run 052_lead_client_extensions.sql'
+  FROM (VALUES ('industry'),('address'),('pricing_mode'),('rate_per_employee'),('billing_start_offset_months'),('proposal_sent_date'),('proposal_version'),('assigned_manager_user_id'),('assigned_manager_name'),('lost_reason'),('lost_reason_note')) v(c)
+
+  UNION ALL
+  SELECT '052', format('clients.%s exists', c),
+         EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='clients' AND column_name=c),
+         'absent = run 052_lead_client_extensions.sql'
+  FROM (VALUES ('industry'),('address'),('assigned_manager_user_id'),('assigned_manager_name'),('subdomain'),('contract_start_date'),('contract_end_date'),('term_months')) v(c)
+
+  UNION ALL
+  SELECT '052', format('client_commercial_terms.%s exists', c),
+         EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='client_commercial_terms' AND column_name=c),
+         'absent = run 052_lead_client_extensions.sql'
+  FROM (VALUES ('pricing_mode'),('rate_per_employee'),('employee_cap'),('overage_revises_price'),('otc_waived'),('otc_plan'),('billing_timing'),('billing_start_offset_months'),('price_step_repeat'),('price_step_every_months'),('price_step_to_be_agreed'),('renewal_mode'),('vat_software_percent'),('managed_support_enabled'),('managed_support_fee'),('managed_support_basis'),('vat_managed_percent'),('ites_exempt'),('notice_termination_days'),('notice_breach_days'),('extras')) v(c)
+
+  UNION ALL
+  SELECT '052', format('%s exists with RLS on', t),
+         COALESCE((SELECT c.relrowsecurity FROM pg_class c WHERE c.oid = to_regclass('public.' || t)), false),
+         'absent = run 052_lead_client_extensions.sql'
+  FROM (VALUES ('client_contacts'),('client_commitments'),('client_documents')) v(t)
+
+  UNION ALL
+  SELECT '052', format('RESTRICTIVE policy %s_tenant_isolation on %s', t, t),
+         EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname='public' AND p.tablename=t
+                 AND p.policyname = t || '_tenant_isolation' AND p.permissive='RESTRICTIVE'
+                 AND p.qual LIKE '%current_org_id%' AND p.qual LIKE '%is_org_member%'),
+         'FAIL = tenant isolation missing: re-run 052'
+  FROM (VALUES ('client_contacts'),('client_commitments'),('client_documents')) v(t)
+
+  UNION ALL
+  SELECT '052', format('%s has PERMISSIVE select/insert/update/delete policies', t),
+         (SELECT count(DISTINCT p.cmd) FROM pg_policies p WHERE p.schemaname='public' AND p.tablename=t
+            AND p.permissive='PERMISSIVE' AND p.cmd IN ('SELECT','INSERT','UPDATE','DELETE')) = 4,
+         'FAIL = a CRUD policy is missing: re-run 052'
+  FROM (VALUES ('client_contacts'),('client_commitments'),('client_documents')) v(t)
+
+  UNION ALL
+  SELECT '052', format('%s is NOT listed in tenant_isolation_excluded()', t),
+         NOT (t = ANY (public.tenant_isolation_excluded())),
+         'FAIL = table wrongly excluded from the tenant isolation audit'
+  FROM (VALUES ('client_contacts'),('client_commitments'),('client_documents')) v(t)
+
+  UNION ALL
+  SELECT '052', format('constraint %s on %s', c, t),
+         EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conname=c AND k.conrelid = to_regclass('public.' || t)),
+         'absent = run 052_lead_client_extensions.sql'
+  FROM (VALUES ('leads','leads_pricing_mode_chk'),('leads','leads_rate_per_employee_chk'),('leads','leads_billing_offset_chk'),('leads','leads_lost_reason_chk'),('leads','leads_one_manager_chk'),('clients','clients_term_months_chk'),('clients','clients_one_manager_chk'),('clients','clients_contract_dates_chk'),('client_commercial_terms','client_terms_tiers_chk'),('client_commercial_terms','client_terms_pricing_mode_chk'),('client_commercial_terms','client_terms_rate_chk'),('client_commercial_terms','client_terms_cap_chk'),('client_commercial_terms','client_terms_otc_plan_chk'),('client_commercial_terms','client_terms_timing_chk'),('client_commercial_terms','client_terms_offset_chk'),('client_commercial_terms','client_terms_step_every_chk'),('client_commercial_terms','client_terms_renewal_chk'),('client_commercial_terms','client_terms_vat_chk'),('client_commercial_terms','client_terms_managed_chk'),('client_commercial_terms','client_terms_managed_fee_chk'),('client_commercial_terms','client_terms_notice_chk'),('client_commercial_terms','client_terms_extras_chk')) v(t, c)
+
+  UNION ALL
+  SELECT '052', format('%s() is SECURITY INVOKER', fn),
+         COALESCE((SELECT NOT p.prosecdef FROM pg_proc p WHERE p.oid=(SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1)), false),
+         'FAIL = function missing or SECURITY DEFINER: re-run 052'
+  FROM (VALUES ('create_client_with_terms'),('convert_lead_to_client'),('_insert_client'),('_insert_client_children'),('_write_client_terms'),('apply_price_increase'),('terms_otc_plan_valid'),('terms_resolve_price')) v(fn)
+
+  UNION ALL
+  SELECT '052', format('%s(): PUBLIC and anon cannot execute', fn),
+         (SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1) IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_proc p, aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE p.oid=(SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1) AND a.grantee=0 AND a.privilege_type='EXECUTE') AND NOT has_function_privilege('anon', (SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1), 'EXECUTE'),
+         'FAIL = anon/PUBLIC can execute: re-run the REVOKE lines in 052'
+  FROM (VALUES ('create_client_with_terms'),('convert_lead_to_client'),('_insert_client'),('_insert_client_children'),('_write_client_terms'),('apply_price_increase'),('terms_otc_plan_valid'),('terms_resolve_price')) v(fn)
+
+  UNION ALL
+  SELECT '052', format('%s(): authenticated can execute', fn),
+         (SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1) IS NOT NULL AND has_function_privilege('authenticated', (SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1), 'EXECUTE'),
+         'FAIL = authenticated cannot execute: re-run the GRANT lines in 052'
+  FROM (VALUES ('create_client_with_terms'),('convert_lead_to_client'),('_insert_client'),('_insert_client_children'),('_write_client_terms'),('apply_price_increase'),('terms_otc_plan_valid'),('terms_resolve_price')) v(fn)
+
+  UNION ALL
+  SELECT '052', format('trigger function %s(): PUBLIC, anon, authenticated cannot execute', fn),
+         (SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1) IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_proc p, aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE p.oid=(SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1) AND a.grantee=0 AND a.privilege_type='EXECUTE') AND NOT has_function_privilege('anon', (SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1), 'EXECUTE') AND NOT has_function_privilege('authenticated', (SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1), 'EXECUTE'),
+         'FAIL = trigger function is callable: re-run the REVOKE lines in 052'
+  FROM (VALUES ('clients_set_updated_at'),('org_invitations_client_guard'),('client_children_set_updated_at'),('client_commitments_sync_task')) v(fn)
+
+  UNION ALL
+  SELECT '052', 'client_commitments_sync_task_trg trigger exists on client_commitments',
+         EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgname='client_commitments_sync_task_trg'
+                 AND t.tgrelid = to_regclass('public.client_commitments') AND NOT t.tgisinternal),
+         'absent = run 052_lead_client_extensions.sql'
+
+  UNION ALL
+  SELECT '050', format('%s(uuid): anon and PUBLIC cannot execute', fn),
+         (SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1) IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_proc p, aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE p.oid=(SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1) AND a.grantee=0 AND a.privilege_type='EXECUTE') AND NOT has_function_privilege('anon', (SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1), 'EXECUTE'),
+         'FAIL = re-run the REVOKE lines in 050 section 7c'
+  FROM (VALUES ('can_write_client'),('can_delete_client')) v(fn)
+
+  UNION ALL
+  SELECT '050', format('%s(uuid): authenticated can execute', fn),
+         (SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1) IS NOT NULL AND has_function_privilege('authenticated', (SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=fn ORDER BY p.oid DESC LIMIT 1), 'EXECUTE'),
+         'FAIL = re-run the GRANT lines in 050 section 7c'
+  FROM (VALUES ('can_write_client'),('can_delete_client')) v(fn)
+
   UNION ALL
   SELECT 'ALL', 'every auth user has an active membership',
          d.users_no_membership = 0,

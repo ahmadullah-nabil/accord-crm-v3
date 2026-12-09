@@ -52,6 +52,7 @@ import { ClientRail }            from '../components/clients/ClientRail.jsx'
 import { ClientInfoBlock }       from '../components/clients/ClientInfoBlock.jsx'
 import { ErrorBoundary } from '../components/ui/ErrorBoundary.jsx'
 import { ClientTermsSection }    from '../components/clients/ClientTermsSection.jsx'
+import { ClientExtraSections }   from '../components/clients/ClientExtraSections.jsx'
 import { NextFollowUpLine }      from '../components/leads/NextFollowUpLine.jsx'
 import { LeadHistory }           from '../components/leads/LeadHistory.jsx'
 import { AddActivityDialog }     from '../components/leads/AddActivityDialog.jsx'
@@ -116,7 +117,7 @@ export function ClientRecordPage() {
     relatedType: 'Client',
     label:       client?.name || '',
     shortName:   client?.name || 'client',
-    assignee:    client?.assignee || '',
+    assignee:    client?.managerName || client?.assignee || '',
   })
 
   const today = todayLocal()
@@ -225,6 +226,9 @@ export function ClientRecordPage() {
                 <ClientInfoBlock client={client} />
                 <ErrorBoundary name="client-terms" compact title="The commercial terms could not be shown.">
                   <ClientTermsSection client={client} canEdit={Boolean(perms.canEdit)} />
+                </ErrorBoundary>
+                <ErrorBoundary name="client-extras" compact title="Contacts, commitments and documents could not be shown.">
+                  <ClientExtraSections client={client} canEdit={Boolean(perms.canEdit)} canDelete={Boolean(perms.canDelete)} />
                 </ErrorBoundary>
                 <LeadHistory
                   lead={client} recordId={client.id} relatedType="client" noun="client" canAdd={canLog}

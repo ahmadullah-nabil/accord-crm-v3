@@ -34,6 +34,7 @@ import { todayLocal, localISODate } from '../lib/dates.js'
 import { OPEN_LEAD_STATUSES } from '../lib/leadStatus.js'
 import { isModuleEnabled } from '../config/modules.js'
 import { withNotConverted } from '../lib/leadScope.js'
+import { ensureAdvanceInvoiceTasks } from '../services/reminderScan.js'
 
 // ── Thresholds ────────────────────────────────────────────────────────────────
 const STALE_OPP_DAYS     = 14    // opportunity with no activity for 14 days
@@ -131,6 +132,14 @@ async function runIntelligenceScan(userId, qc) {
     }
   } catch (err) {
     console.warn('[intelligence] price review scan failed:', err.message)
+  }
+
+  // ── Advance-invoice reminder (step114): one task for the NEXT invoice per client ───────────
+  try {
+    const made = await ensureAdvanceInvoiceTasks(todayStr, useAuthStore.getState().user?.name || '')
+    if (made > 0) { qc.invalidateQueries({ queryKey: ['tasks'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }) }
+  } catch (err) {
+    console.warn('[intelligence] advance invoice scan failed:', err.message)
   }
 
   // ── Stale opportunities ────────────────────────────────────────────────────

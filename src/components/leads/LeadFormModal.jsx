@@ -29,7 +29,12 @@ import { ChevronDown } from 'lucide-react'
 import { useLeadsStore, STAGES, PRIORITIES, SOURCES } from '../../stores/leadsStore.js'
 import { useAuthStore } from '../../stores/authStore.js'
 import { LEADS_STAGE_ENABLED } from '../../lib/leadsConfig.js'
-import { LEAD_STATUSES, DEFAULT_LEAD_STATUS } from '../../lib/leadStatus.js'
+import { LEAD_STATUSES, DEFAULT_LEAD_STATUS, LOST_REASONS } from '../../lib/leadStatus.js'
+import { SegmentedField } from '../ui/Segmented.jsx'
+import { DateField } from '../ui/DateField.jsx'
+import { AssignedManagerField } from '../ui/AssignedManagerField.jsx'
+import { managerColumns, selectionFromRow, hasManager } from '../../lib/managers.js'
+import { mmcFromRate, r2 } from '../../lib/commercialTerms.js'
 import { SOURCE_DETAIL_LABELS, sourceHasDetail } from '../../lib/leadSources.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { Modal, ModalBody }     from '../ui/Modal.jsx'
@@ -55,12 +60,15 @@ const EMPTY = {
   // step074: recurring fee is monthly (mmc) or annual (amc); one box edits the chosen one.
   recurringType: 'mmc', amc: '',
   scopeOfCustomization: '',
+  // step114
+  industry: '', address: '', pricingMode: 'flat_tier', ratePerEmployee: '', billingStartOffsetMonths: '',
+  proposalSentDate: '', proposalVersion: '', lostReason: '', lostReasonNote: '',
   // Not rendered. Kept so a create sends the same shape it always did.
   notes: '', tags: [],
 }
 
 // Order focus moves in when validation fails.
-const FIELD_ORDER = ['name', 'company', 'email', 'headcount', 'assignee']
+const FIELD_ORDER = ['company', 'headcount', 'name', 'email', 'assignee']
 
 /** Multi-select of the module list, as a dropdown (16 checkboxes inline would
  *  make the form three screens tall). A free-text box at the bottom keeps the
@@ -118,24 +126,27 @@ export function LeadFormModal() {
     addLead, updateLead, getSelectedLead,
   } = useLeadsStore()
 
-  const { names: assigneeNames } = useAssignableMembers()
+  const { members } = useAssignableMembers()
   const { getSelectableModules, splitModules, isError: modulesError } = useOrgModules()
-  const meName = useAuthStore((s) => s.user?.name) ?? ''
+  const me = useAuthStore((s) => s.user)
 
   const isOpen = addModalOpen || editModalOpen
   const isEdit = editModalOpen
   const existingLead = isEdit ? getSelectedLead() : null
 
   const [form, setForm]     = useState(EMPTY)
+  const [manager, setManager] = useState({ value: '', other: '' })
   const [, setErrors] = useState({})
-  const initial = useRef(JSON.stringify(EMPTY))   // for "has anything changed?"
+  const initial = useRef(JSON.stringify({ f: EMPTY, m: { value: '', other: '' } }))   // for "has anything changed?"
 
   useEffect(() => {
     if (isOpen) {
       let next = EMPTY
+      let nextManager = { value: '', other: '' }
       if (isEdit && existingLead) {
         const { known, custom } = splitModules(existingLead.modules || [])
         next = {
+          ...EMPTY,
           ...existingLead,
           modules: known,
           customModules: custom.join(', '),
@@ -149,25 +160,41 @@ export function LeadFormModal() {
           sourceOther: existingLead.sourceOther ?? '',
           scopeOfCustomization: existingLead.scopeOfCustomization ?? '',
           recurringType: existingLead.recurringType === 'amc' ? 'amc' : 'mmc',
+          industry: existingLead.industry ?? '',
+          address: existingLead.address ?? '',
+          pricingMode: existingLead.pricingMode || 'flat_tier',
+          ratePerEmployee: existingLead.ratePerEmployee == null ? '' : String(existingLead.ratePerEmployee),
+          billingStartOffsetMonths: existingLead.billingStartOffsetMonths == null ? '' : String(existingLead.billingStartOffsetMonths),
+          proposalSentDate: existingLead.proposalSentDate ?? '',
+          proposalVersion: existingLead.proposalVersion ?? '',
+          lostReason: existingLead.lostReason ?? '',
+          lostReasonNote: existingLead.lostReasonNote ?? '',
+        }
+        nextManager = selectionFromRow(existingLead)
+        // An older lead has only the legacy assignee name: pick the matching member.
+        if (!nextManager.value && existingLead.assignee) {
+          const m = members.find((x) => (x.name || '').trim().toLowerCase() === String(existingLead.assignee).trim().toLowerCase())
+          if (m) nextManager = { value: m.id, other: '' }
         }
       }
       setForm(next)
-      initial.current = JSON.stringify(next)
+      setManager(nextManager)
+      initial.current = JSON.stringify({ f: next, m: nextManager })
       setErrors({})
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, isEdit, existingLead?.id])
+  }, [isOpen, isEdit, existingLead?.id, members.length])
 
-  // Default assignee = me, once the assignable list is known (it can load after
-  // the modal opens). Only on create, and only while the field is still blank.
+  // Default manager = me, once the member list is known. Only on create, while still blank.
   useEffect(() => {
-    if (!isOpen || isEdit || form.assignee || !meName || !assigneeNames.includes(meName)) return
-    setForm((f) => (f.assignee ? f : { ...f, assignee: meName }))
-    initial.current = JSON.stringify({ ...JSON.parse(initial.current), assignee: meName })
+    if (!isOpen || isEdit || manager.value || !me?.id || !members.some((m) => m.id === me.id)) return
+    const sel = { value: me.id, other: '' }
+    setManager(sel)
+    initial.current = JSON.stringify({ ...JSON.parse(initial.current), m: sel })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, isEdit, meName, assigneeNames.length])
+  }, [isOpen, isEdit, me?.id, members.length])
 
-  const dirty = JSON.stringify(form) !== initial.current
+  const dirty = JSON.stringify({ f: form, m: manager }) !== initial.current
 
   const close = () => { isEdit ? closeEditModal() : closeAddModal() }
   // Esc, the X and a backdrop click all land here.
@@ -176,13 +203,21 @@ export function LeadFormModal() {
     close()
   }
 
+  const perEmployee = form.pricingMode === 'per_employee'
+  const isAmc = form.recurringType === 'amc'
+  const hc = form.headcount.trim() && WHOLE_RE.test(form.headcount.trim()) ? parseInt(form.headcount.trim(), 10) : null
+
   const validate = () => {
     const e = {}
     if (!form.name.trim())    e.name     = 'Name is required'
     if (!form.company.trim()) e.company  = 'Company is required'
     if (form.email.trim() && !EMAIL_RE.test(form.email.trim())) e.email = 'Enter a valid email address'
     if (form.headcount.trim() && !WHOLE_RE.test(form.headcount.trim())) e.headcount = 'Whole numbers only'
-    if (!form.assignee)       e.assignee = 'Assignee is required'
+    if (!hasManager(manager)) e.assignee = 'Assigned manager is required'
+    if (perEmployee) {
+      if (form.ratePerEmployee === '' || !(Number(form.ratePerEmployee) >= 0)) e.ratePerEmployee = 'Enter the rate per employee'
+      if (!hc) e.headcount = 'Headcount is needed for per-employee pricing'
+    }
     return e
   }
 
@@ -200,10 +235,15 @@ export function LeadFormModal() {
       return
     }
 
+    // MMC follows the rate at SAVE time only (rate x headcount); it does not follow later headcount changes.
+    const monthly = perEmployee ? mmcFromRate(form.ratePerEmployee, hc) : Number(form.mmc) || 0
+    const annual  = perEmployee ? r2(monthly * 12) : Number(form.amc) || 0
+    const lostStatus = form.status === 'unlikely' || form.status === 'lost'
+
     const payload = {
       ...form,
       // step072: derived from OTC/MMC; no value input exists.
-      value: valueForSave(form, existingLead),
+      value: valueForSave({ ...form, mmc: monthly, amc: annual }, existingLead),
       email: form.email.trim() || null,
       // Checked boxes first, then anything typed. Deduped.
       modules: Array.from(new Set([
@@ -212,14 +252,27 @@ export function LeadFormModal() {
       ])),
       otc: Number(form.otc) || 0,
       // Only the chosen recurring fee is kept; the other is zeroed.
-      mmc: form.recurringType === 'amc' ? 0 : Number(form.mmc) || 0,
-      amc: form.recurringType === 'amc' ? Number(form.amc) || 0 : 0,
+      mmc: isAmc ? 0 : monthly,
+      amc: isAmc ? annual : 0,
       scopeOfCustomization: form.scopeOfCustomization.trim() || null,
       sourceOther: sourceHasDetail(form.source) ? form.sourceOther.trim() || null : null,
       designation: form.designation.trim() || null,
-      headcount: form.headcount.trim() ? parseInt(form.headcount.trim(), 10) : null,
+      headcount: hc,
+      industry: form.industry.trim() || null,
+      address: form.address.trim() || null,
+      pricingMode: form.pricingMode,
+      ratePerEmployee: perEmployee ? Number(form.ratePerEmployee) : null,
+      billingStartOffsetMonths: form.billingStartOffsetMonths === '' ? null : Number(form.billingStartOffsetMonths),
+      proposalSentDate: form.proposalSentDate || null,
+      proposalVersion: form.proposalVersion.trim() || null,
+      lostReason: lostStatus ? form.lostReason || null : null,
+      lostReasonNote: lostStatus ? form.lostReasonNote.trim() || null : null,
+      // The two manager columns and the legacy assignee come from ONE helper.
+      ...managerColumns(manager, members),
     }
     delete payload.customModules   // form-only field; there is no such column
+    // Onboarded is set only by conversion; the form never writes it.
+    if (payload.status === 'onboarded' && !(existingLead && existingLead.status === 'onboarded')) payload.status = DEFAULT_LEAD_STATUS
 
     if (isEdit) {
       updateLead(existingLead.id, payload)
@@ -240,9 +293,11 @@ export function LeadFormModal() {
     if (e.target.tagName === 'INPUT') e.preventDefault()
   }
 
-  // The live Est. value hint. Same helper the save uses.
-  const annualised = computeLeadValue(form)
-  const isAmc = form.recurringType === 'amc'
+  // The live derived value. Same helper the save uses.
+  const liveMonthly = perEmployee ? mmcFromRate(form.ratePerEmployee, hc) : Number(form.mmc) || 0
+  const annualised = computeLeadValue({ ...form, mmc: liveMonthly, amc: perEmployee ? r2(liveMonthly * 12) : form.amc })
+  const statuses = LEAD_STATUSES.filter((s) => s.key !== 'onboarded' || form.status === 'onboarded')
+  const showLost = form.status === 'unlikely' || form.status === 'lost'
 
   return (
     <Modal
@@ -263,10 +318,32 @@ export function LeadFormModal() {
       <form id="lead-form" noValidate onSubmit={handleSubmit} onKeyDown={onKeyDown}
             className="flex-1 min-h-0 flex flex-col">
         <ModalBody>
-          <FormSection label="Contact" first>
+          <FormSection label="Company" first>
+            <FormRow>
+              <FormField label="Company" error={liveErrors.company} required>
+                <input id="lead-company" className="input-base" placeholder="Company name"
+                       value={form.company} onChange={set('company')} />
+              </FormField>
+              <FormField label="Industry">
+                <input className="input-base" placeholder="e.g. Garments" value={form.industry} onChange={set('industry')} />
+              </FormField>
+            </FormRow>
+            <FormRow>
+              <FormField label="Address">
+                <input className="input-base" placeholder="Office address" value={form.address} onChange={set('address')} />
+              </FormField>
+              <FormField label="Headcount" error={liveErrors.headcount}>
+                <input id="lead-headcount" type="number" min="0" step="1" inputMode="numeric"
+                       className="input-base tabular-nums" placeholder="Employees"
+                       value={form.headcount} onChange={set('headcount')} />
+              </FormField>
+            </FormRow>
+          </FormSection>
+
+          <FormSection label="Contact">
             <FormRow>
               <FormField label="Full name" error={liveErrors.name} required>
-                <input id="lead-name" className="input-base" placeholder="Full name"
+                <input id="lead-name" className="input-base" placeholder="Contact person"
                        value={form.name} onChange={set('name')} />
               </FormField>
               <FormField label="Designation">
@@ -275,29 +352,18 @@ export function LeadFormModal() {
               </FormField>
             </FormRow>
             <FormRow>
-              <FormField label="Company" error={liveErrors.company} required>
-                <input id="lead-company" className="input-base" placeholder="Company name"
-                       value={form.company} onChange={set('company')} />
-              </FormField>
-              <FormField label="Headcount" error={liveErrors.headcount}>
-                <input id="lead-headcount" type="number" min="0" step="1" inputMode="numeric"
-                       className="input-base tabular-nums" placeholder="Employees"
-                       value={form.headcount} onChange={set('headcount')} />
-              </FormField>
-            </FormRow>
-            <FormRow>
-              <FormField label="Email" error={liveErrors.email}>
-                <input id="lead-email" type="email" className="input-base" placeholder="name@example.com"
-                       value={form.email} onChange={set('email')} />
-              </FormField>
               <FormField label="Phone">
                 <input type="tel" className="input-base" placeholder="Phone number"
                        value={form.phone} onChange={set('phone')} />
               </FormField>
+              <FormField label="Email" error={liveErrors.email}>
+                <input id="lead-email" type="email" className="input-base" placeholder="name@example.com"
+                       value={form.email} onChange={set('email')} />
+              </FormField>
             </FormRow>
           </FormSection>
 
-          <FormSection label="Deal">
+          <FormSection label="Source and owner">
             <FormRow>
               <FormField label="Source">
                 <select className="input-base" value={form.source} onChange={set('source')}>
@@ -313,22 +379,110 @@ export function LeadFormModal() {
                 </select>
               </FormField>
             </FormRow>
-
             {sourceHasDetail(form.source) && (
               <FormField label={SOURCE_DETAIL_LABELS[form.source]} hint="Optional">
                 <input className="input-base" value={form.sourceOther} onChange={set('sourceOther')} />
               </FormField>
             )}
+            <AssignedManagerField id="lead-assignee" value={manager} onChange={setManager} error={liveErrors.assignee} />
+          </FormSection>
 
-            {/* step099: Lead Status. New leads start Active; the edit form shows the current value. */}
+          <FormSection label="Interest">
+            <FormField label="Modules">
+              {/* className is explicit: FormField would otherwise give this wrapper `input-base`. */}
+              <div className="w-full">
+                <ModulePicker
+                  options={getSelectableModules(form.modules)}
+                  listError={modulesError}
+                  selected={form.modules}
+                  custom={form.customModules}
+                  onCustom={set('customModules')}
+                  onToggle={(m) => setForm((f) => ({
+                    ...f,
+                    modules: f.modules.includes(m) ? f.modules.filter((x) => x !== m) : [...f.modules, m],
+                  }))}
+                />
+              </div>
+            </FormField>
+            <FormField label="Scope of customization">
+              <textarea className="input-base resize-none" rows={2}
+                        placeholder="Custom work the client has asked for…"
+                        value={form.scopeOfCustomization} onChange={set('scopeOfCustomization')} />
+            </FormField>
+          </FormSection>
+
+          <FormSection label="Offer">
+            <SegmentedField label="Pricing mode" value={form.pricingMode}
+              onChange={(v) => setForm((f) => ({ ...f, pricingMode: v || f.pricingMode }))}
+              options={[['flat_tier', 'Flat price (tier)'], ['per_employee', 'Per employee']]} />
             <FormRow>
-              <FormField label="Status">
-                <select className="input-base" value={form.status} onChange={set('status')}>
-                  {LEAD_STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-                </select>
+              <FormField label="One-time cost — OTC (BDT)">
+                <input type="number" min="0" className="input-base tabular-nums"
+                       placeholder="0" value={form.otc} onChange={set('otc')} />
+              </FormField>
+              <FormField label="Recurring type">
+                <div className="w-full">
+                  <SegmentedField label="Recurring type" value={form.recurringType}
+                    onChange={(v) => setForm((f) => ({ ...f, recurringType: v || f.recurringType }))}
+                    options={[['mmc', 'Monthly'], ['amc', 'Annual']]} />
+                </div>
               </FormField>
             </FormRow>
+            {perEmployee ? (
+              <FormField label="Rate per employee per month (BDT)" error={liveErrors.ratePerEmployee}
+                         hint="MMC = rate × headcount, worked out when you save. It does not follow later headcount changes.">
+                <input type="number" min="0" className="input-base tabular-nums" placeholder="0"
+                       value={form.ratePerEmployee} onChange={set('ratePerEmployee')} />
+              </FormField>
+            ) : (
+              <FormField label={isAmc ? 'AMC — annual (BDT/yr)' : 'MMC — monthly (BDT/mo)'}>
+                <input type="number" min="0" className="input-base tabular-nums" placeholder="0"
+                       value={isAmc ? form.amc : form.mmc} onChange={set(isAmc ? 'amc' : 'mmc')} />
+              </FormField>
+            )}
+            <FormRow>
+              <FormField label="Billing starts after (months)" hint="0 = from the contract start.">
+                <input type="number" min="0" step="1" className="input-base tabular-nums" placeholder="0"
+                       value={form.billingStartOffsetMonths} onChange={set('billingStartOffsetMonths')} />
+              </FormField>
+              <FormField label={LEAD_VALUE_LABEL} hint={LEAD_VALUE_FORMULA}>
+                <input readOnly tabIndex={-1} className="input-base tabular-nums bg-gray-50 text-gray-700"
+                       value={annualised > 0 ? `৳${annualised.toLocaleString('en-BD')}` : '—'} aria-label={LEAD_VALUE_LABEL} />
+              </FormField>
+            </FormRow>
+          </FormSection>
 
+          <FormSection label="Proposal">
+            <FormRow>
+              <FormField label="Proposal sent on">
+                <DateField className="input-base" value={form.proposalSentDate} onChange={set('proposalSentDate')} />
+              </FormField>
+              <FormField label="Proposal version">
+                <input className="input-base" placeholder="e.g. v2" value={form.proposalVersion} onChange={set('proposalVersion')} />
+              </FormField>
+            </FormRow>
+          </FormSection>
+
+          <FormSection label="Pipeline">
+            {/* step099: Lead Status. New leads start Active. Onboarded is set only by converting the lead. */}
+            <FormField label="Status" hint="Onboarded is set automatically when the lead is converted to a client.">
+              <select className="input-base" value={form.status} onChange={set('status')}>
+                {statuses.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+              </select>
+            </FormField>
+            {showLost && (
+              <FormRow>
+                <FormField label="Reason (optional)">
+                  <select className="input-base" value={form.lostReason} onChange={set('lostReason')}>
+                    <option value="">—</option>
+                    {LOST_REASONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </FormField>
+                <FormField label="Note (optional)">
+                  <input className="input-base" value={form.lostReasonNote} onChange={set('lostReasonNote')} />
+                </FormField>
+              </FormRow>
+            )}
             {/* Stage: hidden while LEADS_STAGE_ENABLED is false. */}
             {LEADS_STAGE_ENABLED && (
               <FormField label="Stage">
@@ -337,74 +491,7 @@ export function LeadFormModal() {
                 </select>
               </FormField>
             )}
-
-            <FormRow>
-              <FormField label="Assignee" error={liveErrors.assignee} required>
-                <select id="lead-assignee" className="input-base" value={form.assignee} onChange={set('assignee')}>
-                  <option value="">Select assignee…</option>
-                  {assigneeNames.map((a) => <option key={a}>{a}</option>)}
-                </select>
-              </FormField>
-              <FormField label="Modules">
-                {/* className is explicit: FormField would otherwise give this wrapper `input-base`. */}
-                <div className="w-full">
-                  <ModulePicker
-                    options={getSelectableModules(form.modules)}
-                    listError={modulesError}
-                    selected={form.modules}
-                    custom={form.customModules}
-                    onCustom={set('customModules')}
-                    onToggle={(m) => setForm((f) => ({
-                      ...f,
-                      modules: f.modules.includes(m) ? f.modules.filter((x) => x !== m) : [...f.modules, m],
-                    }))}
-                  />
-                </div>
-              </FormField>
-            </FormRow>
-
-            {/* Pricing. No deal-value input (step072): the value is OTC + 12 × MMC
-                (or OTC + AMC) and is shown live below. */}
-            <FormRow>
-              <FormField label="One-time cost — OTC (BDT)">
-                <input type="number" min="0" className="input-base tabular-nums"
-                       placeholder="0" value={form.otc} onChange={set('otc')} />
-              </FormField>
-              <FormField label={isAmc ? 'AMC — annual (BDT/yr)' : 'MMC — monthly (BDT/mo)'}>
-                <div className="flex items-stretch gap-1.5">
-                  <div className="flex rounded-lg border border-gray-200 overflow-hidden flex-shrink-0">
-                    {[['mmc', 'MMC'], ['amc', 'AMC']].map(([v, l]) => (
-                      <button key={v} type="button" aria-pressed={form.recurringType === v}
-                        onClick={() => setForm((f) => ({ ...f, recurringType: v }))}
-                        className={`px-2 text-xs font-medium transition-colors duration-120 ${
-                          form.recurringType === v
-                            ? 'bg-teal-50 text-teal-700'
-                            : 'bg-white text-gray-500 hover:bg-gray-50'}`}>
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                  <input type="number" min="0" className="input-base tabular-nums min-w-0 flex-1"
-                         placeholder="0"
-                         value={isAmc ? form.amc : form.mmc}
-                         onChange={set(isAmc ? 'amc' : 'mmc')} />
-                </div>
-              </FormField>
-            </FormRow>
-            {annualised > 0 && (
-              <p className="text-xs text-gray-500 -mt-1">
-                {LEAD_VALUE_LABEL} ({LEAD_VALUE_FORMULA}):{' '}
-                <span className="tnum font-medium text-gray-700">৳{annualised.toLocaleString('en-BD')}</span>
-              </p>
-            )}
-          </FormSection>
-
-          <FormSection label="Details">
-            <FormField label="Scope of customization">
-              <textarea className="input-base resize-none" rows={2}
-                        placeholder="Custom work the client has asked for…"
-                        value={form.scopeOfCustomization} onChange={set('scopeOfCustomization')} />
-            </FormField>
+            <p className="text-xs text-gray-500">Next follow-up: set it from “Add activity” on the lead page, as before.</p>
           </FormSection>
         </ModalBody>
       </form>

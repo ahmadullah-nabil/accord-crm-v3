@@ -1,53 +1,64 @@
-// ─── ConvertToClientDialog (step109) ─────────────────────────────────────────
+// ─── ConvertToClientDialog (step109, reworked step114) ───────────────────────
 // Lead → Client with commercial terms. Confirm runs ONE database function
-// (convert_lead_to_client): client + terms + lead Onboarded + History entry +
-// price-review reminders, all or nothing. Then the shared refresh and open the client.
+// (convert_lead_to_client): client + terms + contacts + commitments + lead Onboarded +
+// History entry + reminders, all or nothing. Prefilled from the lead; required fields
+// are enforced here (company, assigned manager, signing date, contract start, term, end,
+// modules, headcount, pricing). Then the shared refresh and open the client.
 import React, { useMemo, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
-import { FormSection, FormRow, FormField, FormError, BlockedHint } from '../ui/FormKit.jsx'
-import { DateField } from '../ui/DateField.jsx'
+import { FormError, BlockedHint } from '../ui/FormKit.jsx'
 import { TermsFormFields } from './TermsFormFields.jsx'
-import { useAssignableMembers } from '../../hooks/useTeam.js'
+import { ClientCoreFields } from './ClientCoreFields.jsx'
+import { ClientDraftLists } from './ClientDraftLists.jsx'
 import { useConvertWithTerms } from '../../hooks/useCommercialTerms.js'
-import { useAuthStore } from '../../stores/authStore.js'
+import { useOrgModules } from '../../hooks/useOrgModules.js'
 import { todayLocal } from '../../lib/dates.js'
-import {
-  calculate, termsFromLead, clientFromLead, buildReminders, historySummary, conversionGuard,
-} from '../../lib/commercialTerms.js'
+import { computeTerms, buildTermsReminders, conversionGuard, taka } from '../../lib/commercialTerms.js'
+import { termsFormFromLead, termsCalcInput, termsFormProblems } from '../../lib/termsForm.js'
+import { coreFromLead, coreProblems, coreRpc, termMonthsOf } from '../../lib/clientCore.js'
 
 export function ConvertToClientDialog({ open, lead, existingClient, onClose }) {
   const navigate = useNavigate()
   const convert = useConvertWithTerms()
-  const { names } = useAssignableMembers()
-  const user = useAuthStore((s) => s.user)
+  const { splitModules } = useOrgModules()
   const today = todayLocal()
 
-  const [form, setForm] = useState(() => termsFromLead(lead, today))
-  const [owner, setOwner] = useState(lead?.assignee || user?.name || '')
-  const [name, setName] = useState(lead?.company || lead?.name || '')
+  const [core, setCore] = useState(() => coreFromLead(lead, splitModules))
+  const [form, setForm] = useState(() => termsFormFromLead(lead))
+  const [contacts, setContacts] = useState([])
+  const [commitments, setCommitments] = useState([])
   const [error, setError] = useState('')
   const [lostConfirmed, setLostConfirmed] = useState(false)
 
   const guard = conversionGuard(lead, existingClient)
-  const calc = useMemo(() => calculate(form), [form])
-  const owners = names.includes(owner) || !owner ? names : [owner, ...names]
+  const contract = { startDate: core.startDate, termMonths: termMonthsOf(core), endDate: core.endDate }
+  const calc = useMemo(() => computeTerms(termsCalcInput(form, contract, today)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [form, core.startDate, core.termChoice, core.termCustom, today])
+  const coreErrors = coreProblems(core)
   const blocked = !guard.allowed ? guard.reason
-    : !name.trim() ? 'Enter the client name.'
     : guard.needsConfirm && !lostConfirmed ? 'Confirm below to convert a Cancelled / Lost lead.'
-    : !calc.ok ? (calc.warning || calc.errors[0] || 'Check the terms.') : ''
+    : Object.values(coreErrors)[0]
+    || (calc.errors[0] || termsFormProblems(form)[0] || (!calc.ok ? calc.warnings[0] : '')) || ''
 
   const submit = (e) => {
     e?.preventDefault()
     if (blocked || convert.isPending) return
     setError('')
-    const reviewDate = calc.reviewDate
+    const name = core.name.trim()
     convert.mutate({
-      lead,
-      client: { ...clientFromLead(lead, owner), name: name.trim() },
-      form,
-      reminders: buildReminders({ clientName: name.trim(), increasePercent: form.increasePercent, reviewDate, today }),
-      historyText: historySummary({ ...form, tier: calc.tier }),
+      lead, form, contract,
+      client: coreRpc(core, {
+        contacts: contacts.filter((c) => c.name.trim()),
+        commitments: commitments.filter((c) => c.text.trim()).map((c) => ({ text: c.text, due_date: c.due_date || null })),
+      }),
+      reminders: buildTermsReminders({
+        clientName: name, startDate: core.startDate, lockMonths: form.lockMonths, increasePercent: form.increasePercent,
+        toBeAgreed: form.priceStepToBeAgreed, contractEnd: core.endDate, today,
+      }),
+      historyText: `Converted to client. Headcount ${form.headcount}; ${form.pricingMode === 'per_employee' ? `rate ${form.ratePerEmployee} per employee` : `recurring ${taka(calc.selectedPrice)}`} (${form.recurringType.toUpperCase()}); `
+        + `contract ${core.startDate} to ${core.endDate} (${termMonthsOf(core)} months); whole term ${calc.term.gross.toLocaleString('en-BD')} With VAT.`,
       force: lostConfirmed,
     }, {
       onSuccess: (res) => {
@@ -85,23 +96,9 @@ export function ConvertToClientDialog({ open, lead, existingClient, onClose }) {
               <span>{guard.reason}</span>
             </label>
           )}
-          <FormSection label="Client details" first>
-            <FormField label="Client name" required>
-              <input className="input-base" value={name} onChange={(e) => setName(e.target.value)} />
-            </FormField>
-            <FormRow>
-              <FormField label="Account owner">
-                <select className="input-base" value={owner} onChange={(e) => setOwner(e.target.value)}>
-                  <option value="">— Unassigned</option>
-                  {owners.map((n) => <option key={n}>{n}</option>)}
-                </select>
-              </FormField>
-              <FormField label="Start date" required>
-                <DateField value={form.startDate} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} />
-              </FormField>
-            </FormRow>
-          </FormSection>
-          <TermsFormFields form={form} setForm={setForm} calc={calc} hideStartDate />
+          <ClientCoreFields core={core} setCore={setCore} errors={coreErrors} />
+          <TermsFormFields form={form} setForm={setForm} calc={calc} contract={contract} />
+          <ClientDraftLists contacts={contacts} setContacts={setContacts} commitments={commitments} setCommitments={setCommitments} />
         </ModalBody>
       </form>
     </Modal>

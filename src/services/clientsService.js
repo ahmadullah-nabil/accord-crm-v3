@@ -96,6 +96,18 @@ export function toApp(row) {
     opportunityId:    row.opportunity_id ?? null,
     leadId:           row.lead_id ?? null,
 
+    // step114
+    industry:         row.industry ?? null,
+    address:          row.address ?? null,
+    assignedManagerUserId: row.assigned_manager_user_id ?? null,
+    assignedManagerName:   row.assigned_manager_name ?? null,
+    // The name to show: a typed ("Other") manager, else the legacy assignee text a member choice also writes.
+    managerName:      row.assigned_manager_name || row.assignee || null,
+    subdomain:        row.subdomain ?? null,
+    contractStartDate: row.contract_start_date ?? null,
+    contractEndDate:  row.contract_end_date ?? null,
+    termMonths:       row.term_months === null || row.term_months === undefined ? null : Number(row.term_months),
+
     notes:            row.notes ?? null,
     createdBy:        row.created_by ?? null,
     ownerId:          row.owner_id ?? null,
@@ -145,6 +157,19 @@ export function toDb(p) {
   if (has('leadId'))           row.lead_id           = toUuidOrNull(p.leadId)
 
   if (has('notes'))            row.notes             = toText(p.notes)
+
+  // step114
+  if (has('industry'))         row.industry          = toText(p.industry)
+  if (has('address'))          row.address           = toText(p.address)
+  if (has('assignedManagerUserId')) row.assigned_manager_user_id = toUuidOrNull(p.assignedManagerUserId)
+  if (has('assignedManagerName'))   row.assigned_manager_name   = toText(p.assignedManagerName)
+  if (has('subdomain'))        row.subdomain         = toText(p.subdomain)
+  if (has('contractStartDate')) row.contract_start_date = toDateOrNull(p.contractStartDate)
+  if (has('contractEndDate'))  row.contract_end_date  = toDateOrNull(p.contractEndDate)
+  if (has('termMonths')) {
+    const n = toIntOrNull(p.termMonths)
+    row.term_months = n !== null && n >= 1 && n <= 120 ? n : null
+  }
 
   // Ownership — written on insert only (patchClient strips these).
   if (has('createdBy'))        row.created_by        = toText(p.createdBy)

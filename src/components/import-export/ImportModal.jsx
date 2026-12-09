@@ -134,7 +134,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
     setIsWorking(true)
     // step071 — clients use the lenient validator: a bad VALUE never skips a row.
     const res = isClient
-      ? validateClientRows(csvData.rows, columnMap, memberNames, moduleNames)
+      ? validateClientRows(csvData.rows, columnMap, members, moduleNames)
       : entityType === 'lead'
       ? validateLeadRows(csvData.rows, columnMap, importFields, memberNames, moduleNames)   // step072: lenient, returns notes
       : validateRows(csvData.rows, columnMap, importFields, memberNames)

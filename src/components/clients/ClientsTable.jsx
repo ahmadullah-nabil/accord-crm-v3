@@ -101,9 +101,9 @@ export function ClientsTable({ clients = [], isLoading = false }) {
       render: (c) => (c.status ? <span className={`badge ${statusColor(c.status)}`}>{c.status}</span> : <Dash />) },
     { key: 'clientGroup', label: 'Group', icon: Layers, sortable: true, width: '130px',
       render: (c) => c.clientGroup || <Dash /> },
-    { key: 'assignee', label: 'Team lead', icon: User, sortable: true, width: '150px',
-      render: (c) => (c.assignee
-        ? <div className="flex items-center gap-1.5"><Avatar name={c.assignee} size="xs" /><span className="truncate">{c.assignee}</span></div>
+    { key: 'assignee', label: 'Assigned manager', icon: User, sortable: true, width: '150px',
+      render: (c) => (c.managerName
+        ? <div className="flex items-center gap-1.5"><Avatar name={c.managerName} size="xs" /><span className="truncate">{c.managerName}</span></div>
         : <Dash />) },
     { key: 'paymentStatus', label: 'Payment', icon: Wallet, sortable: true, width: '130px',
       render: (c) => (c.paymentStatus

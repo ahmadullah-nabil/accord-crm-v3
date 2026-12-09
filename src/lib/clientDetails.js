@@ -52,12 +52,20 @@ export function clientDetailGroups(client) {
     ['pricing', 'Pricing', pricing],
     ['account', 'Account', [
       ['group',    'Group',     text(client.clientGroup), false],
-      ['teamLead', 'Team lead', text(client.assignee), false],
+      ['teamLead', 'Assigned manager', text(client.managerName), false],
+      ['industry', 'Industry',  text(client.industry), false],
+      ['address',  'Address',   text(client.address), false],
+      ['subdomain','Subdomain', text(client.subdomain), false],
+    ]],
+    ['contract', 'Contract', [
+      ['signedOn', 'Signing date',  fmtDate(client.signingDate), true],
+      ['cstart',   'Start date',    fmtDate(client.contractStartDate), true],
+      ['cterm',    'Term',          client.termMonths ? `${client.termMonths} months` : null, true],
+      ['cend',     'End date',      fmtDate(client.contractEndDate), true],
     ]],
     ['onboarding', 'Onboarding', [
       ['visit',    'Visit',            text(client.visit), false],
       ['ceremony', 'Signing ceremony done', text(client.signingCeremony), false],
-      ['signed',   'Signing date',     fmtDate(client.signingDate), true],
       ['pf',       'Registered PF',    fmtBool(client.registeredPf), false],
       ['gf',       'Registered GF',    fmtBool(client.registeredGf), false],
       ['fund',     'Fund management', fmtBool(client.usesFundMgmt), false],
@@ -83,5 +91,5 @@ export function clientDetails(client) {
 
 /** The single line under the title: "Accord Direct · Rahim Uddin" (only parts that exist). */
 export function clientSubtitle(client) {
-  return [client?.clientGroup, client?.assignee].filter(hasValue).map((s) => String(s).trim()).join(' · ')
+  return [client?.clientGroup, client?.managerName].filter(hasValue).map((s) => String(s).trim()).join(' · ')
 }

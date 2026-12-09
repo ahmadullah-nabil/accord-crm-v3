@@ -1,58 +1,69 @@
-// ─── TermsModal (step109) ────────────────────────────────────────────────────
-// Add terms (client without any) or Edit terms. Same form + calculator as the
-// convert dialog. Saving calls save_client_terms: new active version, history row,
-// open price-review reminders replaced (completed ones stay).
+// ─── TermsModal (step109, reworked step114) ──────────────────────────────────
+// Add terms (client without any) or Edit terms. Same form + VAT calculator as the
+// convert dialog. The contract start, term and end come from the CLIENT (single source)
+// and are read-only here, with a link to edit them. Saving calls save_client_terms:
+// new active version, history row, open price-review / renewal reminders replaced
+// (completed ones stay).
 import React, { useMemo, useState } from 'react'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
-import { FormSection, FormField, FormError, BlockedHint } from '../ui/FormKit.jsx'
-import { DateField } from '../ui/DateField.jsx'
+import { FormError, BlockedHint } from '../ui/FormKit.jsx'
 import { TermsFormFields } from './TermsFormFields.jsx'
 import { useSaveClientTerms } from '../../hooks/useCommercialTerms.js'
+import { useClientsStore } from '../../stores/clientsStore.js'
 import { todayLocal } from '../../lib/dates.js'
-import { calculate, buildReminders } from '../../lib/commercialTerms.js'
+import { computeTerms, buildTermsReminders } from '../../lib/commercialTerms.js'
+import { emptyTermsForm, termsFormFromTerms, termsCalcInput, termsFormProblems } from '../../lib/termsForm.js'
 
 const s = (v) => (v === null || v === undefined ? '' : String(v))
 
 /** Form values from stored terms, or (no terms yet) from what the client row knows. */
-export function formFromTerms(terms, client, today) {
-  if (terms) {
-    return {
-      recurringType: terms.recurringType, headcount: s(terms.headcount),
-      tiers: terms.tiers.map((t) => ({ up_to: s(t.up_to), price: s(t.price) })),
-      otcAmount: s(terms.otcAmount), startDate: terms.startDate, lockMonths: s(terms.lockMonths),
-      increasePercent: s(terms.increasePercent), billingFrequencyMonths: terms.billingFrequencyMonths,
-      paymentDueDays: s(terms.paymentDueDays), advancePercent: s(terms.advancePercent), paymentNote: terms.paymentNote,
-    }
-  }
+export function formFromTerms(terms, client) {
+  if (terms) return termsFormFromTerms(terms)
   const fee = Number(client?.fixedFee) || 0
   const hc = Number(client?.headcount) || ''
-  return {
-    recurringType: 'mmc', headcount: s(hc), tiers: [{ up_to: s(hc || 50), price: s(fee) }],
-    otcAmount: s(Number(client?.otc) || 0), startDate: today, lockMonths: '24', increasePercent: '',
-    billingFrequencyMonths: 1, paymentDueDays: '7', advancePercent: '', paymentNote: '',
-  }
+  return { ...emptyTermsForm(), headcount: s(hc), tiers: [{ up_to: s(hc || ''), price: s(fee || '') }], otcAmount: s(Number(client?.otc) || 0) }
 }
 
 export function TermsModal({ open, client, terms, onClose }) {
   const save = useSaveClientTerms()
+  const openEdit = useClientsStore((x) => x.openEditModal)
   const today = todayLocal()
-  const [form, setForm] = useState(() => formFromTerms(terms, client, today))
+  const [form, setForm] = useState(() => formFromTerms(terms, client))
   const [error, setError] = useState('')
-  const calc = useMemo(() => calculate(form), [form])
-  const blocked = !calc.ok ? (calc.warning || calc.errors[0] || 'Check the terms.') : ''
+  // Single source: the client's dates. An older client without them falls back to the terms' own start.
+  const contract = {
+    startDate: client?.contractStartDate || terms?.startDate || '',
+    termMonths: client?.termMonths ?? null,
+    endDate: client?.contractEndDate || '',
+  }
+  const calc = useMemo(() => computeTerms(termsCalcInput(form, contract, today)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [form, contract.startDate, contract.termMonths, today])
+  const missingContract = !contract.startDate || !contract.termMonths
+  const blocked = missingContract ? 'Set the contract start date and term on the client first (Edit client).'
+    : calc.errors[0] || termsFormProblems(form)[0] || (!calc.ok ? calc.warnings[0] : '') || ''
 
   const submit = (e) => {
     e?.preventDefault()
     if (blocked || save.isPending) return
     setError('')
     save.mutate({
-      clientId: client.id, form,
-      reminders: buildReminders({ clientName: client.name || 'Client', increasePercent: form.increasePercent, reviewDate: calc.reviewDate, today }),
+      clientId: client.id, form, contract,
+      reminders: buildTermsReminders({
+        clientName: client.name || 'Client', startDate: contract.startDate, lockMonths: form.lockMonths,
+        increasePercent: form.increasePercent, toBeAgreed: form.priceStepToBeAgreed, contractEnd: contract.endDate, today,
+      }),
     }, {
       onSuccess: () => onClose?.(),
       onError: (err) => setError(err?.message ?? 'Could not save the terms.'),
     })
   }
+
+  const note = (
+    <button type="button" className="text-xs text-teal-700 hover:underline" onClick={() => { onClose?.(); openEdit(client.id) }}>
+      Edit the dates and term on the client
+    </button>
+  )
 
   return (
     <Modal open={open} onClose={save.isPending ? undefined : onClose} size="lg"
@@ -68,14 +79,9 @@ export function TermsModal({ open, client, terms, onClose }) {
         <ModalBody>
           {error && <div className="mb-3"><FormError>{error}</FormError></div>}
           {terms && (
-            <p className="mb-3 text-xs text-gray-500">Saving replaces the current terms (the old version is kept in the history) and recreates the open price-review reminders.</p>
+            <p className="mb-3 text-xs text-gray-500">Saving replaces the current terms (the old version is kept in the history) and recreates the open price-review and renewal reminders.</p>
           )}
-          <FormSection label="Start" first>
-            <FormField label="Start date" required>
-              <DateField value={form.startDate} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} />
-            </FormField>
-          </FormSection>
-          <TermsFormFields form={form} setForm={setForm} calc={calc} hideStartDate />
+          <TermsFormFields form={form} setForm={setForm} calc={calc} contract={contract} contractNote={note} />
         </ModalBody>
       </form>
     </Modal>

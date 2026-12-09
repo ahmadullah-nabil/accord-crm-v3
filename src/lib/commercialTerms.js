@@ -305,3 +305,254 @@ export function reviewDueWithin(terms, today, days = 90) {
   const d = daysBetween(today, terms.priceReviewDate)
   return d !== null && d <= days
 }
+
+// ═════════════════════════════════════════════════════════════════════════════
+// step114 — the VAT-aware calculator, contract dates and the new reminder rules
+// ═════════════════════════════════════════════════════════════════════════════
+// Every figure is Without VAT / VAT / With VAT, each line rounded half-up to 2
+// decimals BEFORE summing. Dates are YYYY-MM-DD strings in UTC arithmetic.
+
+export const PRICING_MODES = ['flat_tier', 'per_employee']
+export const TERM_PRESETS = [12, 24, 36]
+export const DEFAULT_VAT_SOFTWARE = 5
+export const DEFAULT_VAT_MANAGED = 15
+export const PRICE_REVIEW_LEAD_DAYS = 60
+export const RENEWAL_LEAD_DAYS = 90
+
+/** Half-up to 2 decimals. */
+export const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100
+const num = (v) => (v === '' || v == null ? NaN : Number(v))
+
+/** One VAT line: {net, vat, gross}. */
+export function vatLine(net, pct) {
+  const n = r2(net)
+  const v = r2(n * (Number(pct) || 0) / 100)
+  return { net: n, vat: v, gross: r2(n + v) }
+}
+const addLines = (a, b) => ({ net: r2(a.net + b.net), vat: r2(a.vat + b.vat), gross: r2(a.gross + b.gross) })
+const ZERO = { net: 0, vat: 0, gross: 0 }
+
+/** MMC from a per-employee rate; stored on the lead at save (does NOT follow later headcount changes). */
+export const mmcFromRate = (rate, headcount) => r2((Number(rate) || 0) * (Number(headcount) || 0))
+
+/** Contract end = start + term months (day clamped to month end) minus one day. */
+export function contractEndDate(startDate, termMonths) {
+  const t = Number(termMonths)
+  if (!parse(startDate) || !Number.isInteger(t) || t <= 0) return null
+  return addDays(addMonths(startDate, t), -1)
+}
+
+/** [] when the instalments are positive and total exactly 100. */
+export function validateOtcPlan(plan) {
+  if (plan == null) return []
+  if (!Array.isArray(plan) || !plan.length) return ['Add at least one instalment, or choose a single payment.']
+  const errs = []
+  let total = 0
+  plan.forEach((p, i) => {
+    const pct = num(p?.percent)
+    if (!Number.isFinite(pct) || pct <= 0 || pct > 100) errs.push(`Instalment ${i + 1}: percent must be above 0 and at most 100.`)
+    else total += pct
+  })
+  if (!errs.length && Math.abs(total - 100) > 1e-9) errs.push(`Instalments total ${Math.round(total * 100) / 100}%, they must total 100%.`)
+  return errs
+}
+
+/** Recurring monthly price for contract month m (0-based): the increase steps in at the lock end. */
+function monthPriceAt(m, base, { lock, pct, repeat, every }) {
+  if (!(pct > 0) || !(lock > 0) || m < lock) return r2(base)
+  const steps = 1 + (repeat && every > 0 ? Math.floor((m - lock) / every) : 0)
+  return r2(base * Math.pow(1 + pct / 100, steps))
+}
+
+/**
+ * The whole calculation.
+ * @param {object} i  pricingMode, tiers, ratePerEmployee, headcount, recurringType,
+ *   otcAmount, otcWaived, otcPlan[{label,percent,due_date}], billingFrequencyMonths, billingTiming,
+ *   billingStartOffsetMonths, termMonths, startDate, lockMonths, increasePercent,
+ *   priceStepRepeat, priceStepEveryMonths, priceStepToBeAgreed, vatSoftwarePercent,
+ *   managedSupportEnabled, managedSupportFee, managedSupportBasis, vatManagedPercent,
+ *   employeeCap, overageRevisesPrice, today
+ */
+export function computeTerms(i) {
+  const errors = []
+  const warnings = []
+  const notes = []
+  const perEmployee = i.pricingMode === 'per_employee'
+  const type = isAmc(i.recurringType) ? 'amc' : 'mmc'
+  const headcount = num(i.headcount)
+  if (!Number.isInteger(headcount) || headcount <= 0) errors.push('Headcount is required (a whole number above 0).')
+  const term = num(i.termMonths)
+  if (!Number.isInteger(term) || term <= 0) errors.push('Choose the contract term.')
+  const freq = num(i.billingFrequencyMonths)
+  if (!Number.isInteger(freq) || freq <= 0) errors.push('Billing frequency must be a whole number of months above 0.')
+  const offset = i.billingStartOffsetMonths === '' || i.billingStartOffsetMonths == null ? 0 : Number(i.billingStartOffsetMonths)
+  if (!Number.isInteger(offset) || offset < 0) errors.push('Billing start offset must be 0 or more months.')
+  if (!parse(i.startDate)) errors.push('Contract start date is required.')
+  const vatS = i.vatSoftwarePercent === '' || i.vatSoftwarePercent == null ? DEFAULT_VAT_SOFTWARE : Number(i.vatSoftwarePercent)
+  const vatM = i.vatManagedPercent === '' || i.vatManagedPercent == null ? DEFAULT_VAT_MANAGED : Number(i.vatManagedPercent)
+  if (!(vatS >= 0 && vatS <= 100) || !(vatM >= 0 && vatM <= 100)) errors.push('VAT must be between 0 and 100.')
+
+  // Recurring price
+  let price = null
+  if (perEmployee) {
+    const rate = num(i.ratePerEmployee)
+    if (!Number.isFinite(rate) || rate < 0) errors.push('Rate per employee is required.')
+    else if (Number.isInteger(headcount) && headcount > 0) price = r2(rate * headcount * (type === 'amc' ? 12 : 1))
+    const cap = num(i.employeeCap)
+    if (Number.isFinite(cap) && cap > 0 && headcount > cap && i.overageRevisesPrice) {
+      warnings.push(`Headcount ${headcount} is above the cap of ${cap}: the price is to be revised.`)
+    }
+  } else {
+    const tierErrs = validateTiers(i.tiers)
+    errors.push(...tierErrs)
+    if (!tierErrs.length && Number.isInteger(headcount) && headcount > 0) {
+      const tier = pickTier(i.tiers, headcount)
+      if (!tier) warnings.push(`No price tier covers ${headcount} employees. Add a tier or change the headcount.`)
+      else price = tier.price
+    }
+  }
+
+  // Increase
+  const lock = num(i.lockMonths)
+  const pct = i.increasePercent === '' || i.increasePercent == null ? 0 : Number(i.increasePercent)
+  if (!(pct >= 0 && pct <= 100)) errors.push('Increase percent must be between 0 and 100.')
+  const repeat = !!i.priceStepRepeat
+  const every = num(i.priceStepEveryMonths)
+  if (repeat && !(Number.isInteger(every) && every > 0)) errors.push('Enter how often the price steps (months).')
+  const tba = !!i.priceStepToBeAgreed
+  const incInside = pct > 0 && Number.isInteger(lock) && lock > 0 && Number.isInteger(term) && lock < term
+  const applyInc = incInside && !tba
+  if (incInside && tba) notes.push('Price increase to be agreed, not included in these totals.')
+
+  // One-time fee
+  const otc = i.otcWaived ? 0 : (Number(i.otcAmount) || 0)
+  if (otc < 0) errors.push('One-time fee must be 0 or more.')
+  let plan = []
+  if (!i.otcWaived && Array.isArray(i.otcPlan) && i.otcPlan.length) {
+    errors.push(...validateOtcPlan(i.otcPlan))
+    let used = 0
+    plan = i.otcPlan.map((p, idx) => {
+      const last = idx === i.otcPlan.length - 1
+      const amount = last ? r2(otc - used) : r2(otc * (Number(p.percent) || 0) / 100)
+      used = r2(used + amount)
+      return { label: p.label || `Instalment ${idx + 1}`, percent: Number(p.percent) || 0, due_date: p.due_date || null, ...vatLine(amount, vatS) }
+    })
+  }
+  const oneTime = plan.length ? plan.reduce((a, p) => addLines(a, p), ZERO) : vatLine(otc, vatS)
+
+  const out = {
+    ok: false, errors, warnings, notes, pricingMode: perEmployee ? 'per_employee' : 'flat_tier',
+    recurringType: type, selectedPrice: price, oneTime, plan,
+    perInvoice: ZERO, invoices: [], managed: null, managedTerm: ZERO, subscriptionTerm: ZERO, term: oneTime,
+    incrementIncluded: applyInc,
+  }
+  if (errors.length || price === null || !Number.isInteger(term) || !Number.isInteger(freq)) return out
+
+  const baseMonthly = type === 'amc' ? price / 12 : price
+  const billable = Math.max(0, term - offset)
+  const today = i.today || null
+  const rules = { lock: applyInc ? lock : 0, pct: applyInc ? pct : 0, repeat, every }
+
+  // Managed support per month
+  const msOn = !!i.managedSupportEnabled
+  let msMonth = null
+  if (msOn) {
+    const fee = num(i.managedSupportFee)
+    if (!Number.isFinite(fee) || fee < 0 || !['monthly', 'annual'].includes(i.managedSupportBasis)) {
+      errors.push('Managed support needs a fee and a basis (monthly or annual).')
+      return out
+    }
+    msMonth = vatLine(i.managedSupportBasis === 'annual' ? fee / 12 : fee, vatM)
+    out.managed = { perMonth: msMonth, basis: i.managedSupportBasis, fee }
+  }
+
+  const count = Math.ceil(billable / freq)
+  let subTotal = ZERO
+  let msTotal = ZERO
+  for (let k = 0; k < count; k++) {
+    const startM = offset + k * freq
+    const months = Math.min(freq, billable - k * freq)
+    let net = 0
+    for (let j = 0; j < months; j++) net += monthPriceAt(startM + j, baseMonthly, rules)
+    const sub = vatLine(net, vatS)
+    const periodStart = addMonths(i.startDate, startM)
+    const periodEnd = addDays(addMonths(i.startDate, startM + months), -1)
+    const date = i.billingTiming === 'advance' ? periodStart : periodEnd
+    let ms = null
+    if (msOn) {
+      const fee = Number(i.managedSupportFee)
+      ms = vatLine(i.managedSupportBasis === 'annual' ? (fee * months) / 12 : fee * months, vatM)
+      msTotal = addLines(msTotal, ms)
+    }
+    subTotal = addLines(subTotal, sub)
+    out.invoices.push({
+      index: k + 1, date, periodStart, periodEnd, months, subscription: sub, managed: ms,
+      total: ms ? addLines(sub, ms) : sub,
+      state: today && date <= today ? 'invoiced' : 'scheduled',
+    })
+  }
+  out.perInvoice = out.invoices[0]?.subscription ?? ZERO
+  out.subscriptionTerm = subTotal
+  out.managedTerm = msTotal
+  out.term = addLines(addLines(oneTime, subTotal), msTotal)
+  out.ok = true
+  return out
+}
+
+// ── Reminders v2 (replaces the 90/60/30 set) ─────────────────────────────────
+function dueOrToday(target, hardEnd, today) {
+  if (!parse(target) || !parse(today)) return null
+  if (daysBetween(today, target) >= 0) return target
+  // The target day has passed: still remind once (today) while the date it refers to is ahead.
+  return hardEnd && daysBetween(today, hardEnd) >= 0 ? today : null
+}
+
+/**
+ * [{kind, title, due_date}] for the RPC. price_review = lock end − 60 days;
+ * renewal = contract end − 90 days. Idempotent per kind + client + due date in the database.
+ */
+export function buildTermsReminders({ clientName, startDate, lockMonths, increasePercent, toBeAgreed, contractEnd, today }) {
+  const out = []
+  const name = clientName || 'the client'
+  const lockEnd = parse(startDate) && Number(lockMonths) > 0 ? addMonths(startDate, Number(lockMonths)) : null
+  const pct = Number(increasePercent) || 0
+  if (lockEnd && (toBeAgreed || pct > 0)) {
+    const due = dueOrToday(addDays(lockEnd, -PRICE_REVIEW_LEAD_DAYS), lockEnd, today)
+    if (due) {
+      out.push({
+        kind: 'price_review', due_date: due,
+        title: toBeAgreed ? `Negotiate price increase with ${name}` : `Notify ${name} of ${pct}% increase`,
+      })
+    }
+  }
+  if (parse(contractEnd)) {
+    const due = dueOrToday(addDays(contractEnd, -RENEWAL_LEAD_DAYS), contractEnd, today)
+    if (due) out.push({ kind: 'renewal', due_date: due, title: `Renewal due: discuss and confirm with ${name}` })
+  }
+  return out
+}
+
+export const ADVANCE_INVOICE_TAG = 'advance_invoice'
+
+/** The NEXT advance invoice not yet in the past (null for arrears or when none is left). */
+export function nextAdvanceInvoice(terms, startDate, termMonths, today) {
+  if (!terms || terms.billingTiming !== 'advance') return null
+  const calc = computeTerms({ ...terms, startDate, termMonths, today })
+  if (!calc.invoices.length) return null
+  return calc.invoices.find((x) => x.date >= today) ?? null
+}
+
+/**
+ * One open advance-invoice reminder per client at a time. `existing` = that client's advance_invoice
+ * tasks [{due_date, status}]. Returns the upcoming invoice that needs a task, or null.
+ * An invoice date that has passed never blocks; a completed task moves on to the next invoice.
+ */
+export function advanceInvoiceDue(invoices, existing, today) {
+  for (const inv of invoices || []) {
+    if (inv.date < today) continue
+    const t = (existing || []).find((e) => e.due_date === inv.date)
+    if (!t) return inv
+    if (String(t.status || '').toLowerCase() !== 'completed') return null
+  }
+  return null
+}

@@ -80,7 +80,7 @@ export function ClientsToolbar({ clients = [], filtered = [], total }) {
             options: PRICING_FILTER },
           { label: 'Module',  value: moduleFilter,  onChange: setModuleFilter,  options: modules },
           { label: 'Payment', value: paymentFilter, onChange: setPaymentFilter, options: payments },
-          { label: 'Team lead', value: assigneeFilter, onChange: setAssigneeFilter, options: assigneeNames },
+          { label: 'Assigned manager', value: assigneeFilter, onChange: setAssigneeFilter, options: assigneeNames },
           { label: 'Price review', value: reviewFilter === 'due90' ? REVIEW_DUE : 'All',
             onChange: (v) => setReviewFilter(v === REVIEW_DUE ? 'due90' : 'All'), options: [REVIEW_DUE] },
         ]}

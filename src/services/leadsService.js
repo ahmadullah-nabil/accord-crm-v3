@@ -75,6 +75,18 @@ function toApp(row) {
     // step113: set once the lead is converted. null = still a lead.
     convertedClientId: row.converted_client_id ?? null,
     convertedAt:  row.converted_at  ?? null,
+    // step114
+    industry:     row.industry      ?? '',
+    address:      row.address       ?? '',
+    pricingMode:  row.pricing_mode  === 'per_employee' ? 'per_employee' : (row.pricing_mode === 'flat_tier' ? 'flat_tier' : ''),
+    ratePerEmployee: row.rate_per_employee == null ? null : Number(row.rate_per_employee),
+    billingStartOffsetMonths: row.billing_start_offset_months == null ? null : Number(row.billing_start_offset_months),
+    proposalSentDate: row.proposal_sent_date ?? '',
+    proposalVersion:  row.proposal_version ?? '',
+    assignedManagerUserId: row.assigned_manager_user_id ?? null,
+    assignedManagerName:   row.assigned_manager_name ?? '',
+    lostReason:      row.lost_reason ?? '',
+    lostReasonNote:  row.lost_reason_note ?? '',
   }
 }
 
@@ -138,6 +150,22 @@ function toDb(payload) {
   if (payload.createdBy  !== undefined) row.created_by  = payload.createdBy  ?? ''
   if (payload.ownerId    !== undefined) row.owner_id    = payload.ownerId    ?? null
   if (payload.contactId  !== undefined) row.contact_id  = payload.contactId  ?? null
+  // step114
+  const txt = (v) => String(v ?? '').trim() || null
+  if (payload.industry !== undefined) row.industry = txt(payload.industry)
+  if (payload.address  !== undefined) row.address  = txt(payload.address)
+  if (payload.pricingMode !== undefined) row.pricing_mode = payload.pricingMode === 'per_employee' || payload.pricingMode === 'flat_tier' ? payload.pricingMode : null
+  if (payload.ratePerEmployee !== undefined) row.rate_per_employee = payload.ratePerEmployee === null || payload.ratePerEmployee === '' ? null : toAmount(payload.ratePerEmployee)
+  if (payload.billingStartOffsetMonths !== undefined) {
+    const n = payload.billingStartOffsetMonths === '' || payload.billingStartOffsetMonths == null ? null : Math.round(Number(payload.billingStartOffsetMonths))
+    row.billing_start_offset_months = Number.isFinite(n) && n >= 0 ? n : null
+  }
+  if (payload.proposalSentDate !== undefined) row.proposal_sent_date = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.proposalSentDate || '')) ? payload.proposalSentDate : null
+  if (payload.proposalVersion  !== undefined) row.proposal_version  = txt(payload.proposalVersion)
+  if (payload.assignedManagerUserId !== undefined) row.assigned_manager_user_id = payload.assignedManagerUserId || null
+  if (payload.assignedManagerName   !== undefined) row.assigned_manager_name   = txt(payload.assignedManagerName)
+  if (payload.lostReason !== undefined) row.lost_reason = ['price','timing','competitor','no_response','other'].includes(payload.lostReason) ? payload.lostReason : null
+  if (payload.lostReasonNote !== undefined) row.lost_reason_note = txt(payload.lostReasonNote)
   return row
 }
 

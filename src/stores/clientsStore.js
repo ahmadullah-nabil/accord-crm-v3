@@ -78,14 +78,14 @@ export const useClientsStore = create((set, get) => ({
 
     const rows = clients.filter((c) => {
       if (q) {
-        const hay = [c.name, c.clientGroup, c.status, c.assignee, c.notes,
+        const hay = [c.name, c.clientGroup, c.status, c.managerName, c.notes,
                      c.paymentStatus, ...(c.modules ?? [])].map(text).join(' ')
         if (!hay.includes(q)) return false
       }
       if (statusFilter   !== 'All' && c.status        !== statusFilter)   return false
       if (groupFilter    !== 'All' && c.clientGroup   !== groupFilter)    return false
       if (paymentFilter  !== 'All' && c.paymentStatus !== paymentFilter)  return false
-      if (assigneeFilter !== 'All' && c.assignee      !== assigneeFilter) return false
+      if (assigneeFilter !== 'All' && c.managerName   !== assigneeFilter) return false
       if (moduleFilter   !== 'All' && !(c.modules ?? []).some((m) => String(m).trim().toLowerCase() === moduleFilter.trim().toLowerCase())) return false
       if (reviewFilter === 'due90' && !reviewDueWithin({ priceReviewDate: c.priceReviewDate }, today)) return false
       if (pricingFilter  !== 'All') {

@@ -11,7 +11,7 @@ import { statusDot } from '../../lib/clientsData.js'
 import { hasAmount, hasValue } from '../../lib/hasValue.js'
 
 const KEY = 'accord.clientRail.collapsed'
-const searchText = (c) => [c.name, c.clientGroup, c.assignee]
+const searchText = (c) => [c.name, c.clientGroup, c.managerName]
 
 function Item(c) {
   const meta = [c.clientGroup, hasAmount(c.headcount) ? `${Number(c.headcount).toLocaleString('en-US')} emp` : null]

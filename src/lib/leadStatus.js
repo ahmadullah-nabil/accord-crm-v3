@@ -100,3 +100,9 @@ export function effectiveStatusFilter(filter, chosen, search) {
 /** True while an untouched default is being set aside for a search. */
 export const searchWidensStatus = (filter, chosen, search) =>
   effectiveStatusFilter(filter, chosen, search) !== normalizeStatusFilter(filter)
+
+// step114: optional reason shown when a lead is set to Unlikely or Lost (leads.lost_reason CHECKs these keys).
+export const LOST_REASONS = [
+  ['price', 'Price'], ['timing', 'Timing'], ['competitor', 'Went with a competitor'],
+  ['no_response', 'No response'], ['other', 'Other'],
+]
