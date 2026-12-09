@@ -6,6 +6,7 @@
 // `useClientTermsView` is the one place the terms, the price-review state and the calculator are worked out;
 // the page header cards read it too, so the cards and the tabs can never disagree.
 import React, { useMemo, useState } from 'react'
+import { useConfirm } from '../../hooks/useConfirm.js'
 import { useClientTerms, useTermsHistory, useApplyPriceIncrease } from '../../hooks/useCommercialTerms.js'
 import { useAuthStore } from '../../stores/authStore.js'
 import { termsFormFromTerms, termsCalcInput } from '../../lib/termsForm.js'
@@ -80,6 +81,7 @@ function LoadState({ tv }) {
 export function TermsTab({ client, canEdit, tv, onEditTerms }) {
   const user = useAuthStore((s) => s.user)
   const apply = useApplyPriceIncrease()
+  const ask = useConfirm()
   const [msg, setMsg] = useState(null)          // editable draft
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
@@ -91,8 +93,8 @@ export function TermsTab({ client, canEdit, tv, onEditTerms }) {
 
   const isAdmin = user?.role === 'Admin'
   const canApply = Boolean(canEdit && (view.review.days <= 0 || isAdmin))
-  const onApply = () => {
-    if (!window.confirm(`Apply the +${terms.increasePercent}% increase now? The recurring price becomes ${taka(view.after)}${view.per}.`)) return
+  const onApply = async () => {
+    if (!(await ask({ tone: 'normal', title: `Apply the +${terms.increasePercent}% increase now?`, body: `The recurring price becomes ${taka(view.after)}${view.per}.`, confirmLabel: 'Apply increase' }))) return
     setError('')
     apply.mutate(client.id, { onError: (e) => setError(e?.message ?? 'Could not apply the increase.') })
   }

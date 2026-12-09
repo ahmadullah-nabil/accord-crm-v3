@@ -29,7 +29,7 @@ const MODULES = {
   contacts:      { noun: 'contacts',      add: 'Add contact',     icon: Users,       useStore: useContactsStore,      import: true,
                    active: (s) => on(s.searchQuery) || on(s.typeFilter) || on(s.statusFilter) || on(s.assigneeFilter) },
   meetings:      { noun: 'meetings',      add: 'Schedule meeting', icon: Calendar,   useStore: useMeetingsStore,      import: false,
-                   active: (s) => on(s.searchQuery) || on(s.statusFilter) || on(s.typeFilter) || on(s.organizerFilter) },
+                   active: (s) => on(s.searchQuery) || on(s.statusFilter) || on(s.organizerFilter) },
   tasks:         { noun: 'tasks',         add: 'Add task',        icon: CheckSquare, useStore: useTasksStore,         import: false,
                    active: (s) => on(s.searchQuery) || on(s.statusFilter) || on(s.priorityFilter) || on(s.assigneeFilter) },
   opportunities: { noun: 'opportunities', add: 'Add opportunity', icon: Briefcase,   useStore: useOpportunitiesStore, import: false,

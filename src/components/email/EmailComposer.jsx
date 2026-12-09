@@ -38,6 +38,7 @@ import {
 import { ERROR_MESSAGES } from '../../services/integrationsService.js'
 import { useAttachments } from '../../hooks/useAttachments.js'
 import { formatBytes } from '../../services/attachmentService.js'
+import { useConfirm } from '../../hooks/useConfirm.js'
 
 export function EmailComposer({ open, onClose, record, relatedType }) {
   const navigate = useNavigate()
@@ -69,6 +70,7 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
   const { data: recordFiles = [] } = useAttachments(relatedType, relatedId)
 
   const bodyRef = useRef(null)
+  const ask = useConfirm()
 
   const [to, setTo]           = useState('')
   const [cc, setCc]           = useState('')
@@ -115,9 +117,15 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
     document.execCommand('insertText', false, token)
   }
 
-  const addLink = () => {
-    const url = window.prompt('Link address', 'https://')
+  const addLink = async () => {
+    // The dialog takes focus, which would lose the selected text; keep the range and put it back.
+    const sel = window.getSelection()
+    const saved = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null
+    const r = await ask({ tone: 'normal', title: 'Insert link', confirmLabel: 'Insert link', input: { label: 'Link address', value: 'https://' } })
+    const url = r && r.value ? String(r.value).trim() : ''
     if (!url) return
+    bodyRef.current?.focus()
+    if (saved) { const s2 = window.getSelection(); s2.removeAllRanges(); s2.addRange(saved) }
     // A link with no scheme resolves relative to the CRM's own origin, which is
     // meaningless once the message leaves the browser.
     const href = /^https?:\/\//i.test(url) ? url : `https://${url}`

@@ -5,7 +5,7 @@
 // No React, no Supabase — the service call is passed in — so it is Node-tested.
 
 export const CHUNK_SIZE = 100
-export const TYPE_TO_CONFIRM_AT = 10          // 10 or more → the word DELETE must be typed
+export const TYPE_TO_CONFIRM_AT = 10          // MORE than 10 (11 and up) → the word DELETE must be typed (design, step116b)
 export const PREVIEW_NAMES = 5
 
 export function chunk(list, size = CHUNK_SIZE) {
@@ -14,8 +14,8 @@ export function chunk(list, size = CHUNK_SIZE) {
   return out
 }
 
-/** Typed confirmation is needed for 10+ records and always for "all matching". */
-export const needsTyped = (count, allMatching = false) => allMatching || count >= TYPE_TO_CONFIRM_AT
+/** Typed confirmation is needed for MORE than 10 records (11 and up) and always for "all matching". */
+export const needsTyped = (count, allMatching = false) => allMatching || count > TYPE_TO_CONFIRM_AT
 /** Exactly the word DELETE (surrounding spaces ignored, case matters). */
 export const typedOk = (text) => String(text ?? '').trim() === 'DELETE'
 /** Delete button enabled? */

@@ -141,7 +141,6 @@ export function MeetingDetailView({
           <h1 className="m-0 text-[28px] leading-[1.2] font-bold break-words">{meeting.title}</h1>
           <div className="flex gap-2 items-center">
             <span className={`${CHIP} ${MEETING_STATUS_CHIP[meeting.status] ?? MEETING_STATUS_CHIP.Scheduled}`}>{meeting.status}</span>
-            {meeting.type && <span className={`${CHIP} bg-chip-grey-bg text-chip-grey`}>{meeting.type}</span>}
             {meeting.durationMins && <span className={`${CHIP} bg-chip-grey-bg text-chip-grey`}>{meeting.durationMins} min</span>}
           </div>
           {(when || note) && (

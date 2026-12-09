@@ -727,7 +727,6 @@ Not opened in a browser; 033 not run (syntax-parsed only); the lenient validator
 
 **step084 (collapsed sidebar logo):** collapsed mode now shows a 32px square mark — `public/brand/<slug>-icon.svg|png|webp` via `lib/orgBranding.js` (`iconCandidates`), else the initials badge ("A" for Accord, "AA" for ACE) — never the wide logo; expanded mode is unchanged. The project has no square Accord asset (`favicon.svg` is the same wide lockup and the brand note forbids cropping it), so Accord shows the "A" badge until `public/brand/accord-icon.png` is added. The company list is now portalled (`position: fixed`) beside the collapsed column (and under the expanded logo) so the narrow sidebar can't clip it, and the sidebar has `overflow-x-clip` so the wide logo cannot draw outside the column while the width animates. Not verified in a browser (both companies, three display sizes, the collapse animation).
 
-
 ## 21. step 1 of AUDIT-2026-12 — profiles column guard (migration 040, no frontend change)
 
 **Run:** `supabase/clean-install/040_profiles_column_guard.sql` — paste the whole file into the SQL Editor and run it once (after 039; safe to re-run). Then re-run `supabase/verification/069_migration_state.sql`: the four new `040` rows must be PASS.
@@ -973,7 +972,6 @@ Real Supabase and PostgREST (the `author:profiles!created_by(name, avatar_url)` 
 14. Switch company: comments, counts and categories change; nothing from the other company shows, even for the same company name.
 15. Delete a prospect as Admin (asks first): back on the list; its comments are gone. A non-admin sees no Delete.
 16. Compact / Default / Large display sizes, sidebar expanded and collapsed (the rail collapses with the chevron; below the `lg` width it is hidden and the back arrow is used).
-
 
 ## 27. step090 — bugs and wrong numbers (Members, Analytics, Last activity, initials)
 
@@ -1428,7 +1426,6 @@ Part C: same company for write and read, keys per mutation type (and that every 
 ### Could not test
 The real database (RLS, the migrations, the triggers), the Deno functions themselves (only their shared logic and static checks), Supabase Auth behaviour (`email_confirm`, same-password refusal, `admin.createUser`), the browser (pages, copy buttons, the gate on reload, the private-window flows), and the Part C cause on live data (needs the diagnostics output).
 
-
 ## 42. step109 — nine modules · Prospect → Lead → Client with commercial terms · price-review reminders
 
 ### Read this first
@@ -1497,7 +1494,6 @@ Tier selection (below, exact, between, top, above, unsorted, blank); tier valida
 ### Could not test
 The real database: the migration, RLS and the three RPCs have never run (I wrote them against the existing policies and tested their text and the pure rules, not their behaviour; **run 050 and the manual steps 3–8 first and send me any error**). The browser (dialog layout, calculator feel, clipboard, redirects, filter). Notifications firing at the right time (the scanner runs in the app with a signed-in person). Concurrency (two tabs converting at once) beyond the unique index. A Manager / AGM / Employee permission pass on the new tables.
 
-
 ## 43. step111 — blank page on "Convert to client"
 
 ### Cause (reproduced)
@@ -1523,7 +1519,6 @@ Not the cause (checked): the History renderer (a `note_added` entry with `metada
 
 ### Could not test
 A real browser render (the Node test renders the form on the server; the dialog's Modal, the hooks and the live Supabase calls were not exercised), and the 050-applied conversion end to end (no database access).
-
 
 ## 44. step112 — 069 check for the 050 functions corrected · privileges made explicit in 050 · user_admin_log isolation in 049
 
@@ -1680,7 +1675,6 @@ UI only. No SQL, RLS or RPC change. Nothing was committed or pushed.
 ### Could not test
 No browser session against the app (it needs a signed-in Supabase session, which I do not have). I viewed the 15 design files as screenshots but did **not** visually compare any rebuilt screen to its design: all screens are marked "not visually checked". 1280 and 1024 px behaviour is from the classes only.
 
-
 ## 47b. Step 115b: make the app look exactly like design-reference/ (in progress, Batch 1 done)
 
 ### How to run the design diff
@@ -1759,7 +1753,6 @@ Open each screen at 1440 wide next to its design file (npm run design:diff does 
 7. KNOWN ITEM, left on purpose: lead stage colours (STAGE_COLORS in src/stores/leadsStore.js: New blue, Contacted indigo, Qualified teal) all render teal after the colour remap. The stage feature is hidden behind a flag, so nothing shows it today. Fix them when the stage feature is switched on. The opportunities store has the same leftover classes (Opportunities is off).
 8. Dead code: 62 unreferenced files are listed in delete-dead-code.ps1 in the repo root (run it, then delete it). The Node tests t109s and t113 skip a file that no longer exists.
 9. Tests added: t120j (integrations grouping, accent), t120k (modules order, invite payload), t120l (overdue notification update).
-
 
 ## 48. Step 116: meetings engine (Batch 1 done: data and slim form; Batches 2-4 not started)
 
@@ -1916,3 +1909,48 @@ The deployed function, the real send and link click, Zoho / Gmail link-scanner b
 
 ### Not verified by me
 The cron job itself (PGlite has no pg_cron / pg_net / vault), the deployed functions, any real email, the real Vault call, Zoho / Gmail delivery of the reminder, Outlook (never configured), the bell notification against the real `notifications` table (insert with explicit `org_id`), the History line on completing a meeting (the design harness does not apply updates), and Deno type-checking (only syntax and imports were checked, with esbuild). What WAS run: 23 Node checks (reminder rules, once-only, No / cancelled / completed, time change, overlapping runs, CRON_SECRET refusals, the email), 5 more for notifications (no duplicates), 7 for the card and follow-up helpers, 056 twice in PGlite with the claim, retry, tenant and browser-permission checks, and a browser run of the Reminders card, Retry, Resend and Mark as completed against the design harness.
+
+---
+
+## 49. Step 116b: meeting form (no Type, clock-style Time picker, button wording) and in-app confirm dialogs
+
+No SQL. **One function must be redeployed: `send-meeting-invites`** (see 49b item 2). Everything else is frontend.
+
+### A. Meeting form
+- **Type removed everywhere it was shown or used** (the database column is kept; see below). Places changed:
+  `src/components/meetings/MeetingFormModal.jsx` (field, `EMPTY.type`, import), `MeetingsTable.jsx` (type chip), `MeetingsToolbar.jsx` (Type filter), `src/stores/meetingsStore.js` (`typeFilter`, `setTypeFilter`, filter line, `clearFilters`), `src/components/ui/ListEmpty.jsx` ("no results" test used `typeFilter`), `MeetingDetailView.jsx` (type chip), `src/lib/meetingsData.js` (`MEETING_TYPES`, `TYPE_CONFIG`, `type:` in sample data), `src/services/meetingsService.js` (read and write of `type`), `src/services/calendarActivityService.js` (calendar colour by type: every meeting is now one "Meeting" colour; `type` no longer selected), `src/services/analyticsService.js` + `src/pages/AnalyticsPage.jsx` (the "Meetings by type" card is gone; "Meetings by status" stays), `src/lib/taskMeetingForm.js` (`meetingPayload` never sends `type`). Search, notifications, emails and History lines never used the type (checked in `src` and `supabase/functions`: no other hit).
+- **Database**: `meetings.type` is `TEXT NOT NULL DEFAULT 'Discovery'` (005). New meetings are inserted without it, so the default is stored ('Discovery', never shown). Old meetings keep what they had. Column not dropped.
+- **Time field** (`src/components/ui/TimeField.jsx`, rules in `src/lib/timeParse.js`): text box showing "3:30 PM" and a clock button that opens the picker (hour 1-12, minute in 5-minute steps, AM/PM, "Now", "Done"). Typing works: `9:30 AM`, `09:30`, `930pm`, `21:30`, `0930`, `9pm`, `9`. Enter in the box confirms the typed time (it does not also save the form). Esc closes only the picker; a click or tap outside closes it. The picker is drawn in a portal so the dialog's scroll area cannot clip it. The caption under the box is the meeting's zone (Asia/Dhaka). The value is still 24-hour `HH:MM` and the database trigger still turns date + time + zone into UTC (`starts_at`): unchanged. "Now" is the Asia/Dhaka time rounded up to 5 minutes. A minute typed by hand (9:07) is kept as typed; only the picker offers 5-minute steps. Error text is now "Enter a time such as 3:30 PM".
+- **Save button**: "Save and send invitations" when the list has someone to invite, else "Save meeting". Behaviour unchanged.
+- Also from the design: header line "Invitations go out as soon as you save.", Where and Link side by side with the hint "Used in the invitation email.", and the new attendees hint wording.
+
+### B. Confirm dialogs (no more browser pop-ups)
+- One dialog: `src/components/ui/ConfirmProvider.jsx` (mounted in `main.jsx`), hook `useConfirm()` (`src/hooks/useConfirm.js`) returns `ask(options)`, a promise: `false` (cancelled) | `true` | `'alt'` | `{ checked }` | `{ value }`. Rules in `src/lib/confirmCore.js`. Safe choice left, action right, red for deletes, teal for normal confirms; Enter confirms, Esc cancels; focus starts on the safe button for deletes; focus is trapped and returns to the opener; click outside cancels; 44px buttons.
+- All 23 native calls replaced: client contacts / commitments / documents / extras delete, apply price increase, email link address (now a small dialog with a box), discard activity, delete history entry, delete lead (list and page, with "Set status to Lost" as the alternative; the old `alert` is now a toast), remove read notifications, delete empty category, delete comment, discard changes (prospect, client and lead forms), delete prospect, delete task, cancel meeting (tick box "Email the attendees that it is cancelled"; unticked = status changes, no email), delete meeting (says cancellations will be emailed when people were invited; if the existing cancel-first rule refuses, an info dialog with one button explains why).
+- Removing an attendee who was already invited asks first ("Remove <name>?", in MeetingFormModal). Limit: after you ADD someone in the same edit, the other people lose their stored id in the form list (AttendeePicker re-cleans the list, existing behaviour), so removing them afterwards in that same edit does not ask. Removal of someone just added (not yet invited) never asks.
+- Left as they were (already in-app dialogs, not native): `ConfirmDialog` in `StateCards.jsx` (modules, client, prospect, users, pending invitations) and `BulkDeleteDialog` (bulk delete, types DELETE from 10 items; the design says more than 10).
+- **Test that fails on any native pop-up**: `npm run check:dialogs` (`scripts/check-no-native-dialogs.mjs`; ignores comments and strings).
+
+### Manual checklist
+1. New meeting: no Type field; header says "Invitations go out as soon as you save."; Where and Link are side by side. With nobody in Attendees the button says **Save meeting**; add an email and it says **Save and send invitations**.
+2. Type `9:30 PM`, `930pm`, `21:30`, `09:30`, `12am`, `12pm` into Time and press Enter or Tab: each shows as 12-hour. Enter does not save the form. `soon` shows the error on Save.
+3. Open the clock button: hour, minute (00, 05 ... 55), AM/PM; Now; Done. Try it on a phone (tap) and with the dialog scrolled. Esc closes the picker only.
+4. Save a meeting for 3:30 PM Dhaka: the list shows 15:30 and the invitation email says 3:30 PM (09:30 UTC).
+5. Meetings list, detail, calendar, Analytics: no Type anywhere. An old meeting still opens and saves.
+6. Delete a task, a lead, a comment, a contact: a dialog, never a browser pop-up. Esc cancels; Enter deletes; the safe button has the focus first. Delete a lead: "Set status to Lost" works.
+7. Cancel a meeting with attendees, tick box ticked: they get the cancellation. Untick: status changes, no email.
+8. Delete a meeting with invitees: text mentions the cancellations. Make the mail fail (wrong MAIL_PASS): "The meeting was not deleted" with one Close button.
+9. Edit a form, press Cancel: "Leave without saving?" with Keep editing (teal, left) and Discard changes (red, right).
+
+### Not verified by me
+Real emails (cancel with and without the tick), the cancel-first refusal against the real mail server, phone behaviour on a real device (tested with an emulated touch screen only), screen readers, the ten older suites that are bundles (re-run, pass) were not rebuilt from source.
+### Known gaps / decisions
+
+- No "note" box in the cancel dialog (not in your list; the backend has no place for it).
+- Old test `t116` (meeting types have chips) is obsolete by design.
+
+### 49b. Follow-up fixes (same step)
+1. **Enter in destructive dialogs**: Enter now only presses the button that has the focus, and the focus starts on the safe button, so Enter cancels. Enter confirms directly only in non-destructive dialogs (a normal teal confirm, an info message). In a type-DELETE dialog Enter in the box does nothing; Tab to the red button and press Enter. Rule: `isDestructive` / `keyAction` in `confirmCore.js`. (This replaces the earlier "Enter confirms even on the safe button" decision.)
+2. **A cancelled meeting never sends an invitation or update**, however often it is saved. The engine already refused invitations, updates, Resend and reminders for a cancelled meeting; the hole was "cancel without emailing" (box unticked): the invitees stayed recorded as "invited, not yet cancelled", so the next save emailed them the cancellation. Now the unticked cancel calls the function with `notify: false`, which sends nothing and records everyone invited as already told (`planSilentCancel` in `_shared/inviteEngine.ts`; `send-meeting-invites` action `cancel`; `afterMeetingSaved` in `useMeetings.js`). **Deploy needed** (ask first): `npx supabase functions deploy send-meeting-invites --project-ref gopcrwrprpfcieljdyjt --use-api --yes`. Until it is deployed an unticked cancel shows a toast that it could not be recorded. A cancellation whose email FAILED is still retried by a later save (a cancellation, never an invitation). Re-opening a meeting (status back to Scheduled) invites again, by design.
+3. **Bulk delete** asks for DELETE for MORE than 10 items (11 and up; `TYPE_TO_CONFIRM_AT` in `bulkDelete.js`). 10 does not ask.
+4. **t116b / t118c did not load**: the test files imported `'C:/dev/...'` (bare Windows paths), which Node's ESM loader rejects. The app was never affected. With file:// URLs t118c passes (6) and t116b passes except its obsolete `TYPE_CONFIG` test (Type was removed on purpose).

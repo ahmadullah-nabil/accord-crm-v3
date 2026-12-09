@@ -22,6 +22,7 @@ import { AttachmentPanel } from '../attachments/AttachmentPanel.jsx'
 import { useTasksStore } from '../../stores/tasksStore.js'
 import { useMeetingsStore } from '../../stores/meetingsStore.js'
 import { useDeleteTask } from '../../hooks/useTasks.js'
+import { useConfirm } from '../../hooks/useConfirm.js'
 import { useDeleteMeeting } from '../../hooks/useMeetings.js'
 import { useBatchTaskPermissions, useBatchMeetingPermissions } from '../../hooks/usePermissions.js'
 import { rowsForTab, tabCounts, visibleColumns, formatShortDate, KIND_LABEL } from '../../lib/leadActivity.js'
@@ -79,6 +80,7 @@ export function LeadHistory({
   recordId = lead?.id, relatedType = 'lead', noun = 'lead',
 }) {
   const [tab, setTab] = useState('history')
+  const ask = useConfirm()
   const openTask    = useTasksStore((s) => s.openEditModal)
   const openMeeting = useMeetingsStore((s) => s.openEditModal)
   const deleteTask    = useDeleteTask()
@@ -99,8 +101,8 @@ export function LeadHistory({
     return null
   }
   const edit = (r) => (r.source.type === 'task' ? openTask(r.source.id) : openMeeting(r.source.id))
-  const remove = (r) => {
-    if (!window.confirm(`Delete this ${r.source.type}?`)) return
+  const remove = async (r) => {
+    if (!(await ask({ title: `Delete this ${r.source.type}?`, body: r.source.type === 'task' ? 'The task is removed.' : 'The meeting is removed.', confirmLabel: `Delete ${r.source.type}`, cancelLabel: `Keep ${r.source.type}` }))) return
     if (r.source.type === 'task') deleteTask.mutate(r.source.id)
     else deleteMeeting.mutate(r.source.id)
   }

@@ -1,11 +1,10 @@
 // ─── MeetingsTable ────────────────────────────────────────────────────────────
 // step115: the Meetings list as the design draws it: grouped by day, one row per
-// meeting (time + length, title, related record + where, type chip). No invitation
+// meeting (time + length, title, related record + where). No invitation
 // answers are shown: there is no data behind them yet (Step 116). A row opens the
 // FULL PAGE (/meetings/:id); edit and delete live on that page.
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
-import { TYPE_CONFIG } from '../../lib/meetingsData.js'
 import { groupMeetingsByDay } from '../../lib/meetingGroups.js'
 import { Skeleton } from '../ui/Skeleton.jsx'
 import { ListEmpty } from '../ui/ListEmpty.jsx'
@@ -40,7 +39,6 @@ export function MeetingsTable({ meetings, isLoading, tab = 'upcoming' }) {
               </h3>
               {g.meetings.map((m) => {
                 const cancelled = m.status === 'Cancelled'
-                const tc = TYPE_CONFIG[m.type]?.color || 'bg-gray-100 text-gray-700'
                 const rel = m.relatedType && m.relatedType !== 'None' && m.relatedLabel
                 return (
                   <div
@@ -60,7 +58,6 @@ export function MeetingsTable({ meetings, isLoading, tab = 'upcoming' }) {
                         {rel && m.location ? ' \u00b7 ' : ''}{m.location}
                       </p>
                     </div>
-                    {m.type && <span className={`badge flex-shrink-0 ${tc}`}>{m.type}</span>}
                   </div>
                 )
               })}

@@ -25,6 +25,8 @@ import { computeTerms, buildTermsReminders } from '../lib/commercialTerms.js'
 import { emptyTermsForm, termsCalcInput, termsFormProblems } from '../lib/termsForm.js'
 import { termsFieldErrors } from '../lib/termsFieldErrors.js'
 import { emptyCore, coreFromClient, coreProblems, coreRpc, coreUpdate, termMonthsOf } from '../lib/clientCore.js'
+import { useConfirm } from '../hooks/useConfirm.js'
+import { UNSAVED_CHANGES } from '../lib/confirmCore.js'
 
 function Crumb({ name }) {
   return (
@@ -54,6 +56,7 @@ export function ClientFormPage() {
 
 function ClientFormBody({ client = null, goBack: goBackProp }) {
   const navigate = useNavigate()
+  const ask = useConfirm()
   const fallbackBack = useReturnTo('/clients')
   const goBack = goBackProp || fallbackBack
   const isEdit = Boolean(client)
@@ -98,8 +101,8 @@ function ClientFormBody({ client = null, goBack: goBackProp }) {
     return () => clearTimeout(t)
   }, [tried])
 
-  const cancel = () => {
-    if (dirty && !window.confirm('Discard your changes?')) return
+  const cancel = async () => {
+    if (dirty && !(await ask(UNSAVED_CHANGES))) return
     goBack()
   }
 

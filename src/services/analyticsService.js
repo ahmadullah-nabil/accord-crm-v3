@@ -336,13 +336,12 @@ export async function getMeetingStats(range) {
   try {
     const { data, error } = await supabase
       .from('meetings')
-      .select('status, type, duration_mins, created_at')
+      .select('status, duration_mins, created_at')
       .gte('created_at', dateFrom)
     if (error) throw error
 
     const rows    = data ?? []
     const statusC = countBy(rows, (r) => r.status)
-    const typeC   = countBy(rows, (r) => r.type)
     const total   = rows.length
     const completed = statusC['Completed'] || 0
     const avgDur  = rows.length > 0
@@ -357,15 +356,12 @@ export async function getMeetingStats(range) {
         { name: 'Rescheduled', value: statusC['Rescheduled'] || 0 },
         { name: 'Cancelled',   value: statusC['Cancelled']   || 0 },
       ],
-      byType: Object.entries(typeC).map(([label, count]) => ({
-        label, count,
-      })),
       totalMeetings: total,
       completionRate: total > 0 ? parseFloat(((completed / total) * 100).toFixed(1)) : 0,
       avgDurationMins: avgDur,
     }
   } catch (err) {
     console.error('[analyticsService] getMeetingStats:', err.message)
-    return { byStatus: [], byType: [], totalMeetings: 0, completionRate: 0, avgDurationMins: 0 }
+    return { byStatus: [], totalMeetings: 0, completionRate: 0, avgDurationMins: 0 }
   }
 }

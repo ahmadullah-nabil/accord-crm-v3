@@ -43,6 +43,9 @@ import { OverflowMenu }           from '../components/ui/OverflowMenu.jsx'
 import { DetailPage }             from '../components/ui/DetailPage.jsx'
 import { LoadingCard, ErrorCard, NotFoundCard } from '../components/ui/StateCards.jsx'
 import { ErrorBoundary }          from '../components/ui/ErrorBoundary.jsx'
+import { useConfirm } from '../hooks/useConfirm.js'
+import { deleteLeadAsk } from '../lib/confirmCore.js'
+import { toast } from '../stores/toastStore.js'
 
 // Modals live here too: Edit opens the lead form, New meeting the meeting form. A modal whose page never
 // mounted it does not appear.
@@ -66,6 +69,7 @@ function Field({ label, children }) {
 export function LeadRecordPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const ask = useConfirm()
 
   const { leads, isLoading, error, initialize, deleteLead, setLeadStatus } = useLeadsStore()
 
@@ -119,14 +123,16 @@ export function LeadRecordPage() {
     timer.current = setTimeout(() => setHighlightId(null), 2500)
   }
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!lead) return
-    if (window.confirm(`Delete lead "${lead.company || lead.name}"?`)) {
+    const a = await ask(deleteLeadAsk(lead.company || lead.name))
+    if (a === 'alt') { setLeadStatus(lead.id, 'lost', { lostReason: null, lostReasonNote: null }); return }
+    if (a) {
       const done = deleteLead(lead.id)
       navigate('/leads')
       // A refused delete says why and returns to the lead.
       done.then((res) => {
-        if (res && !res.ok) { window.alert(`The lead was not deleted: ${res.message}`); navigate(`/leads/${lead.id}`) }
+        if (res && !res.ok) { toast.error(`The lead was not deleted: ${res.message}`); navigate(`/leads/${lead.id}`) }
       })
     }
   }

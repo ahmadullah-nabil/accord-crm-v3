@@ -7,6 +7,7 @@
 //   CommitmentsTab, DocumentsTab        tab bodies
 //   ExtrasSection, NotesSection         Overview tab
 import React, { useRef, useState } from 'react'
+import { useConfirm } from '../../hooks/useConfirm.js'
 import { DateField } from '../ui/DateField.jsx'
 import { formatDate } from '../../lib/commercialTerms.js'
 import { useClientTerms } from '../../hooks/useCommercialTerms.js'
@@ -53,6 +54,7 @@ export function ContactsCard({ clientId, canEdit }) {
   const { data = [], isError, error } = useClientChildren('contacts', clientId)
   const save = useSaveChild('contacts', clientId)
   const del = useDeleteChild('contacts', clientId)
+  const ask = useConfirm()
   const [draft, setDraft] = useState(null)
   const [msg, setMsg] = useState('')
   const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }))
@@ -76,7 +78,7 @@ export function ContactsCard({ clientId, canEdit }) {
               <span className={`badge !inline !px-2 !py-0.5 text-ds-11.5 ml-1.5 ${c.role === 'primary' ? 'bg-teal-50 text-teal-800' : 'bg-chip-grey-bg text-chip-grey'}`}>{label(CONTACT_ROLES, c.role)}</span>
             </div>
             {canEdit && <RowLinks what={`contact ${c.name}`} onEdit={() => setDraft(c)}
-              onDelete={() => { if (window.confirm(`Delete contact "${c.name}"?`)) del.mutate(c.id, { onError: (er) => setMsg(er.message) }) }} />}
+              onDelete={async () => { if (await ask({ title: `Delete contact "${c.name}"?`, body: 'The contact is removed from this client.', confirmLabel: 'Delete contact', cancelLabel: 'Keep contact' })) del.mutate(c.id, { onError: (er) => setMsg(er.message) }) }} />}
           </div>
           <div className="text-ds-12.5 text-gray-500">{[c.designation, c.email, c.phone].filter(Boolean).join(', ')}</div>
           {c.note && <div className="text-ds-12.5 text-gray-500">{c.note}</div>}
@@ -126,6 +128,7 @@ export function CommitmentsTab({ clientId, canEdit }) {
   const { data = [], isError, error } = useClientChildren('commitments', clientId)
   const save = useSaveChild('commitments', clientId)
   const del = useDeleteChild('commitments', clientId)
+  const ask = useConfirm()
   const [draft, setDraft] = useState(null)
   const [msg, setMsg] = useState('')
   const submit = (e) => {
@@ -151,7 +154,7 @@ export function CommitmentsTab({ clientId, canEdit }) {
                 {c.status === 'open' && <button type="button" className={SMALL_LINK} onClick={() => setStatus(c, 'waived')}>Waive</button>}
                 {c.status !== 'open' && <button type="button" className={SMALL_LINK} onClick={() => setStatus(c, 'open')}>Reopen</button>}
                 <RowLinks what={`commitment ${c.text}`} onEdit={() => setDraft(c)}
-                  onDelete={() => { if (window.confirm('Delete this commitment?')) del.mutate(c.id, { onError: (er) => setMsg(er.message) }) }} />
+                  onDelete={async () => { if (await ask({ title: 'Delete this commitment?', body: 'The commitment is removed from this client.', confirmLabel: 'Delete commitment', cancelLabel: 'Keep commitment' })) del.mutate(c.id, { onError: (er) => setMsg(er.message) }) }} />
               </span>
             )}
           </Row>
@@ -178,6 +181,7 @@ export function DocumentsTab({ clientId, canEdit, canDelete }) {
   const { data = [], isError, error } = useClientDocuments(clientId)
   const add = useAddDocument(clientId)
   const remove = useRemoveDocument(clientId)
+  const ask = useConfirm()
   const fileRef = useRef(null)
   const [draft, setDraft] = useState(null)
   const [msg, setMsg] = useState('')
@@ -209,7 +213,7 @@ export function DocumentsTab({ clientId, canEdit, canDelete }) {
               <span className="inline-flex gap-3 flex-shrink-0">
                 <button type="button" className={SMALL_LINK} aria-label={`Download ${d.filename}`} onClick={() => open(d)}>Download</button>
                 {canDelete && <button type="button" className={SMALL_LINK} aria-label={`Delete ${d.filename}`}
-                  onClick={() => { if (window.confirm(`Delete "${d.filename}"?`)) remove.mutate(d, { onError: (er) => setMsg(er.message) }) }}>Delete</button>}
+                  onClick={async () => { if (await ask({ title: `Delete "${d.filename}"?`, body: 'The file is removed from this client.', confirmLabel: 'Delete document', cancelLabel: 'Keep document' })) remove.mutate(d, { onError: (er) => setMsg(er.message) }) }}>Delete</button>}
               </span>
             </Row>
           ))}
@@ -241,6 +245,7 @@ export function DocumentsTab({ clientId, canEdit, canDelete }) {
 export function ExtrasSection({ clientId, canEdit }) {
   const { data: terms } = useClientTerms(clientId)
   const save = useSaveExtras(clientId)
+  const ask = useConfirm()
   const [draft, setDraft] = useState(null)   // { index | null, item, price, basis, note }
   const [msg, setMsg] = useState('')
   const extras = Array.isArray(terms?.extras) ? terms.extras : []
@@ -260,7 +265,7 @@ export function ExtrasSection({ clientId, canEdit }) {
           <Row key={i} first={i === 0}>
             <span>{x.item}{x.price != null && <> · {Number(x.price).toLocaleString('en-BD')}</>}{x.basis && <> · {x.basis}</>}{x.note && <span className="block text-ds-12.5 text-gray-500">{x.note}</span>}</span>
             {canEdit && <RowLinks what={`extra ${x.item}`} onEdit={() => setDraft({ index: i, item: x.item, price: x.price ?? '', basis: x.basis ?? '', note: x.note ?? '' })}
-              onDelete={() => { if (window.confirm(`Delete "${x.item}"?`)) commit(extras.filter((_, j) => j !== i)) }} />}
+              onDelete={async () => { if (await ask({ title: `Delete "${x.item}"?`, body: 'The extra is removed from the commercial terms.', confirmLabel: 'Delete extra', cancelLabel: 'Keep extra' })) commit(extras.filter((_, j) => j !== i)) }} />}
           </Row>
         ))}
       </ul>

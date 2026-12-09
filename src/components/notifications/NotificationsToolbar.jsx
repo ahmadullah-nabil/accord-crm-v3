@@ -3,6 +3,7 @@
 // work through the same hooks: Mark all read only shows when something is unread, Clear read still asks first), the category
 // chips (`tabs`), then search with the All / Unread / Read toggle beside it.
 import React from 'react'
+import { useConfirm } from '../../hooks/useConfirm.js'
 import { useNotificationsStore }             from '../../stores/notificationsStore.js'
 import { useMarkAllAsRead, useClearAllRead } from '../../hooks/useNotifications.js'
 import { ViewHeader }                        from '../ui/ViewHeader.jsx'
@@ -12,6 +13,7 @@ const READ_FILTERS = ['All', 'Unread', 'Read']
 
 export function NotificationsToolbar({ unreadCount, tabs }) {
   const { searchQuery, setSearchQuery, categoryFilter, readFilter, setReadFilter, clearFilters } = useNotificationsStore()
+  const ask = useConfirm()
   const markAllMutation   = useMarkAllAsRead()
   const clearReadMutation = useClearAllRead()
   const hasFilters = Boolean(searchQuery) || categoryFilter !== 'All' || readFilter !== 'All'
@@ -39,7 +41,7 @@ export function NotificationsToolbar({ unreadCount, tabs }) {
             </button>
           )}
           <button type="button" className="btn-secondary" disabled={clearReadMutation.isPending}
-                  onClick={() => { if (window.confirm('Remove all read notifications?')) clearReadMutation.mutate() }}>
+                  onClick={async () => { if (await ask({ title: 'Remove all read notifications?', body: 'Notifications you have already read are removed. Unread ones stay.', confirmLabel: 'Remove read', cancelLabel: 'Keep them' })) clearReadMutation.mutate() }}>
             Clear read
           </button>
         </>

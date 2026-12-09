@@ -198,9 +198,6 @@ export function AnalyticsPage() {
             <BarCard className="flex-1" title="Meetings by status"
                      rows={withPct((meetings.data?.byStatus ?? []).map((r) => ({ label: r.name, value: r.value })))}
                      isLoading={meetings.isLoading} isError={meetings.isError} onRetry={retry(meetings)} empty="No meetings in this period." />
-            <BarCard className="flex-1" title="Meetings by type"
-                     rows={withPct((meetings.data?.byType ?? []).map((r) => ({ label: r.label, value: r.count })))}
-                     isLoading={meetings.isLoading} isError={meetings.isError} onRetry={retry(meetings)} empty="No meetings in this period." />
           </div>
         </>
       )}

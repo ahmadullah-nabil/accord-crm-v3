@@ -2,7 +2,7 @@
 //
 //   POST { meetingId, action: 'sync',   removeAttendeeIds?: string[] }   after "Save and send invitations"
 //   POST { meetingId, action: 'resend', attendeeId }                     one person, at most once a minute
-//   POST { meetingId, action: 'cancel' }                                 cancel the meeting and tell everyone invited
+//   POST { meetingId, action: 'cancel', notify?: boolean }              cancel the meeting and tell everyone invited (notify:false = cancel, send nothing, and record them as told)
 //   POST { meetingId, action: 'resend_pending' }                         (Batch 4) the header Resend: everyone who has not answered, each at most once a minute
 //   POST { meetingId, action: 'remind', attendeeId }                     (Batch 4) Retry of a FAILED 30-minute reminder for one person
 //
@@ -28,7 +28,7 @@ import { newRsvpToken, tokenExpiry } from '../_shared/rsvpToken.ts'
 import { planRetry } from '../_shared/reminderEngine.ts'
 import { deliverReminder, toReminderMeeting, toReminderAttendee } from '../_shared/reminderDeliver.ts'
 import {
-  planSync, planResend, planRemove, inviteKey,
+  planSync, planResend, planRemove, planSilentCancel, inviteKey,
   type AttendeeFacts, type MeetingFacts, type PlannedSend,
 } from '../_shared/inviteEngine.ts'
 
@@ -193,6 +193,15 @@ serveAccount('send-meeting-invites', async (req, cors) => {
     if (d.ok) await c.admin.from('meeting_attendees').update({ reminder_status: 'sent', reminder_at: at, reminder_error: null }).eq('id', attendeeId)
     else await c.admin.from('meeting_attendees').update({ reminder_status: 'failed', reminder_at: at, reminder_error: d.message.slice(0, 300) }).eq('id', attendeeId)
     results.push({ attendeeId, email: row.email, name: row.name ?? '', action: 'reminder', status: d.ok ? 'sent' : 'failed', ...(d.ok ? {} : { errorKind: d.kind, error: d.message }) })
+  } else if (action === 'cancel' && b.notify === false) {
+    // Cancelled on purpose WITHOUT telling anyone: send nothing, but record each invited person as cancelled, so that a later save
+    // of this cancelled meeting does not email them the cancellation after all.
+    const marks = planSilentCancel(mf, attendees.map(toAttendeeFacts))
+    for (const m of marks) {
+      const up = await c.admin.from('meeting_attendees').update({ last_invite_method: 'CANCEL', last_invite_sequence: m.sequence, last_invite_key: null }).eq('id', m.attendeeId).eq('org_id', c.orgId)
+      if (up.error) throw new AccountError(500, 'The meeting is cancelled, but its attendees could not be marked. Please try again.')
+    }
+    return json({ ok: true, sent: 0, failed: 0, results: [], removed, silent: marks.length, mailConfigured: !cfgError }, 200, cors)
   } else if (action === 'resend_pending') {
     // The header Resend: everyone who has not answered, each at most once a minute. A person who was sent something under a
     // minute ago is skipped (reported), not an error for the others. If NOBODY can be sent because the meeting itself does not

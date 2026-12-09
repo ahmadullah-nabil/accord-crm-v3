@@ -1,14 +1,8 @@
+import { to24 } from './timeParse.js'
 // step115b Batch 4: the task and meeting dialogs' validation and save payload, exactly as they were (moved here so they can be tested).
 
-/** 24-hour time as drawn ('09:00'). Accepts 9:00, 09:00, 0900, 9 -> '09:00'; anything else -> null. The stored value is still 'HH:MM'. */
-export function normalizeTime24(raw) {
-  const t = String(raw ?? '').trim()
-  const m = /^(\d{1,2})(?::?(\d{2}))?$/.exec(t)
-  if (!m) return null
-  const h = Number(m[1]); const mi = m[2] === undefined ? 0 : Number(m[2])
-  if (h > 23 || mi > 59) return null
-  return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0')
-}
+/** What a person typed -> 'HH:MM' (24-hour), or null. Accepts 9:30 AM, 09:30, 930pm, 21:30, 9, 0930 (lib/timeParse.js). The stored value is still 'HH:MM'. */
+export const normalizeTime24 = to24
 
 /** The validation, as it always was. Pure, so it can be tested. */
 export function validateTask(form) {
@@ -37,14 +31,16 @@ export function validateMeeting(form) {
   if (!form.organizer)                  e.organizer     = 'Organizer is required'
   if (!form.scheduledDate)              e.scheduledDate = 'Date is required'
   if (!form.scheduledTime)              e.scheduledTime = 'Time is required'
-  else if (normalizeTime24(form.scheduledTime) === null) e.scheduledTime = 'Use 24-hour time, for example 09:00'
+  else if (normalizeTime24(form.scheduledTime) === null) e.scheduledTime = 'Enter a time such as 3:30 PM'
   return e
 }
 
 /** The payload, as it always was. */
 export function meetingPayload(form, currentUserId = null) {
+  // step116b: `type` (an old meeting's stored value) is never sent back, so a save cannot change it.
+  const { type: _storedType, ...rest } = form
   return {
-    ...form,
+    ...rest,
     durationMins: Number(form.durationMins),
     scheduledTime: normalizeTime24(form.scheduledTime) ?? form.scheduledTime,
     // Claim the meeting for the signed-in user if nobody holds it yet. Existing rows keep their organiser.

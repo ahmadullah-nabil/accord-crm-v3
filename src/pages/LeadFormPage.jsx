@@ -32,6 +32,8 @@ import { FormField, SelectControl } from '../components/ui/FormKit.jsx'
 import { AssignedManagerField } from '../components/ui/AssignedManagerField.jsx'
 import { DateField } from '../components/ui/DateField.jsx'
 import { ErrorCard, LoadingCard, NotFoundCard } from '../components/ui/StateCards.jsx'
+import { useConfirm } from '../hooks/useConfirm.js'
+import { UNSAVED_CHANGES } from '../lib/confirmCore.js'
 
 const FIELD_ORDER = ['company', 'headcount', 'name', 'email', 'assignee', 'ratePerEmployee']
 const CARD = 'bg-white border border-gray-200 rounded-3xl p-[22px] flex flex-col gap-4'
@@ -100,6 +102,7 @@ export function LeadFormPage() {
   const { id } = useParams()
   const isEdit = Boolean(id)
   const navigate = useNavigate()
+  const ask = useConfirm()
   const { leads, isLoading, initialize, addLead, updateLead } = useLeadsStore()
   const { members } = useAssignableMembers()
   const { getSelectableModules, splitModules } = useOrgModules()
@@ -166,8 +169,8 @@ export function LeadFormPage() {
     if ((window.history.state?.idx ?? 0) > 0) navigate(-1)
     else navigate(isEdit ? `/leads/${id}` : '/leads')
   }
-  const cancel = () => {
-    if (dirty && !window.confirm('Discard your changes?')) return
+  const cancel = async () => {
+    if (dirty && !(await ask(UNSAVED_CHANGES))) return
     goBack()
   }
 

@@ -18,6 +18,7 @@ import { UnauthorizedState } from '../components/ui/UnauthorizedState.jsx'
 import { NotFoundCard, ErrorCard, LoadingCard } from '../components/ui/StateCards.jsx'
 import { TaskDetailView, TaskNav } from '../components/tasks/TaskDetailView.jsx'
 import { TaskFormModal } from '../components/tasks/TaskFormModal.jsx'
+import { useConfirm } from '../hooks/useConfirm.js'
 
 const CRUMB = { label: 'Tasks', to: '/tasks' }
 const COLUMN = 'w-[820px] max-w-full mx-auto'
@@ -25,6 +26,7 @@ const COLUMN = 'w-[820px] max-w-full mx-auto'
 export function TaskRecordPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const ask = useConfirm()
 
   const { openEditModal, applyFilters } = useTasksStore()
   const { data: task, isLoading, isError, error, refetch } = useTask(id)
@@ -46,8 +48,8 @@ export function TaskRecordPage() {
     }
   }, [ordered, id, navigate])
 
-  const handleDelete = () => {
-    if (task && window.confirm(`Delete task "${task.title}"?`)) {
+  const handleDelete = async () => {
+    if (task && (await ask({ title: `Delete task "${task.title}"?`, body: 'The task is removed.', confirmLabel: 'Delete task', cancelLabel: 'Keep task' }))) {
       deleteMutation.mutate(task.id, { onSuccess: () => navigate('/tasks') })
     }
   }

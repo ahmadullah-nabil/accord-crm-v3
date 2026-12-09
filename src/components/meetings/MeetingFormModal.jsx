@@ -1,8 +1,9 @@
 // ─── MeetingFormModal ─────────────────────────────────────────────────────────
 //
 // step115b (Batch 4): the slim meeting dialog of design-reference/meeting-form.html:
-//   Title · Related to · Date · Time · Duration (default 30) · Type · Where · Link or address · Attendees · Agenda
-// and a "Save and send invitations" button (step116 Batch 2: it now really sends them, through the send-meeting-invites function). Same mutations, same payload, same validation as before:
+//   Title · Related to · Date · Time · Duration (default 30) · Where · Link or address · Attendees · Agenda
+// and a button that says "Save and send invitations" when there is someone to invite, else "Save meeting" (step116b; step116 Batch 2: it
+// really sends them, through the send-meeting-invites function). step116b: the Type field is gone; the Time field is the clock-style picker (TimeField). Same mutations, same payload, same validation as before:
 //   - Required: Title, Date, Time, and an Organizer. The design draws no Organizer field, so a NEW meeting's
 //     organizer is the signed-in user; the Organizer select only appears when that name cannot be filled in.
 //   - NOT drawn, so no longer shown, but carried through unchanged on save/edit: Status, Notes, Tags, Time zone.
@@ -18,23 +19,24 @@ import React, { useState, useEffect, useRef } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { useMeetingsStore }                               from '../../stores/meetingsStore.js'
 import { useMeeting, useMeetingAttendees, useCreateMeeting, useUpdateMeeting } from '../../hooks/useMeetings.js'
-import { MEETING_TYPES, LOCATION_TYPES, DURATION_OPTIONS } from '../../lib/meetingsData.js'
+import { LOCATION_TYPES, DURATION_OPTIONS } from '../../lib/meetingsData.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { useAuthStore }        from '../../stores/authStore.js'
+import { useConfirm }          from '../../hooks/useConfirm.js'
 import { AttendeePicker }      from './AttendeePicker.jsx'
 import { DateField } from '../ui/DateField.jsx'
+import { TimeField } from '../ui/TimeField.jsx'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
 import { FormField } from '../ui/FormKit.jsx'
 import { SelectField } from '../ui/SelectField.jsx'
 import { RelatedPicker } from '../ui/RelatedPicker.jsx'
-import { validateMeeting, meetingPayload, normalizeTime24 } from '../../lib/taskMeetingForm.js'
+import { validateMeeting, meetingPayload } from '../../lib/taskMeetingForm.js'
 import { attendeesToShow, dedupeAttendees } from '../../lib/meetingAttendees.js'
 
 const EMPTY = {
   title:        '',
   description:  '',
   status:       'Scheduled',
-  type:         'Discovery',
   scheduledDate:'',
   scheduledTime:'09:00',
   durationMins: 30,
@@ -70,6 +72,7 @@ export function MeetingFormModal() {
   const { data: existingMeeting } = useMeeting(isEdit ? selectedMeetingId : null)
   const { data: attendeeRows, isFetched: attendeesFetched } = useMeetingAttendees(isEdit ? selectedMeetingId : null)
   const { names: organizerNames } = useAssignableMembers()
+  const ask = useConfirm()
   const createMutation = useCreateMeeting()
   const updateMutation = useUpdateMeeting()
 
@@ -142,7 +145,19 @@ export function MeetingFormModal() {
     }
   }
 
+  // Taking off someone who was already sent an invitation asks first: saving then emails them a cancellation.
+  const changeAttendees = async (next) => {
+    const gone = form.attendeeItems.filter((a) => a.id && a.lastInvitedAt && !next.includes(a))
+    if (gone.length && next.length < form.attendeeItems.length) {
+      const who = gone.map((a) => a.name || a.email).join(', ')
+      if (!(await ask({ title: `Remove ${who}?`, body: 'They were already invited. When you save, they get an email that they are off the meeting.', confirmLabel: 'Remove', cancelLabel: 'Keep' }))) return
+    }
+    setForm((f) => ({ ...f, attendeeItems: next }))
+  }
+
   const isPending = createMutation.isPending || updateMutation.isPending
+  // Is anyone going to get an invitation? Someone with an email (a name from an old meeting has none).
+  const hasInvitees = dedupeAttendees(form.attendeeItems).length > 0
 
   // ── Why a save failed ───────────────────────────────────────────────────────
   // throwClassified() rewrites `message` into something a user can act on; the column and constraint that
@@ -165,12 +180,13 @@ export function MeetingFormModal() {
       open={isOpen}
       onClose={close}
       title={isEdit ? 'Edit meeting' : 'New meeting'}
+      subtitle="Invitations go out as soon as you save."
       size="lg"
       footer={
         <>
           <button type="button" onClick={close} className="btn-secondary" disabled={isPending}>Cancel</button>
           <button type="submit" form="meeting-form" className="btn-primary" disabled={isPending}>
-            {isPending ? 'Saving…' : failure?.partial ? 'Close' : 'Save and send invitations'}
+            {isPending ? 'Saving…' : failure?.partial ? 'Close' : hasInvitees ? 'Save and send invitations' : 'Save meeting'}
           </button>
         </>
       }
@@ -201,9 +217,7 @@ export function MeetingFormModal() {
               <DateField className="input-base" placeholder="DD/MM/YYYY" value={form.scheduledDate} onChange={setField('scheduledDate')} />
             </FormField>
             <FormField label="Time" error={errors.scheduledTime} required submitTried={submitTried}>
-              <input type="text" inputMode="numeric" maxLength={5} placeholder="09:00" className="input-base tabular-nums" value={form.scheduledTime}
-                     onChange={setField('scheduledTime')}
-                     onBlur={() => setForm((f) => ({ ...f, scheduledTime: normalizeTime24(f.scheduledTime) ?? f.scheduledTime }))} />
+              <TimeField value={form.scheduledTime} onChange={setField('scheduledTime')} timezone={form.timezone} error={errors.scheduledTime} disabled={isPending} />
             </FormField>
             <FormField label="Duration">
               <SelectField value={form.durationMins} onChange={setField('durationMins')}>
@@ -213,22 +227,16 @@ export function MeetingFormModal() {
           </div>
 
           <div className="grid grid-cols-2 gap-4">
-            <FormField label="Type">
-              <SelectField value={form.type} onChange={setField('type')}>
-                {(MEETING_TYPES.includes(form.type) ? MEETING_TYPES : [form.type, ...MEETING_TYPES]).map((t) => <option key={t} value={t}>{t}</option>)}
-              </SelectField>
-            </FormField>
             <FormField label="Where">
               <SelectField value={form.location} onChange={setField('location')}>
                 {(LOCATION_TYPES.includes(form.location) ? LOCATION_TYPES : [form.location, ...LOCATION_TYPES].filter(Boolean)).map((l) => <option key={l} value={l}>{l}</option>)}
               </SelectField>
             </FormField>
+            <FormField label="Link or address" hint="Used in the invitation email.">
+              <input className="input-base" placeholder="Pasted link, or office address"
+                     value={form.locationUrl ?? ''} onChange={setField('locationUrl')} />
+            </FormField>
           </div>
-
-          <FormField label="Link or address" hint="Used in the invitation email.">
-            <input className="input-base" placeholder="Pasted link, or office address"
-                   value={form.locationUrl ?? ''} onChange={setField('locationUrl')} />
-          </FormField>
 
           {showOrganizer && (
             <FormField label="Organizer" error={errors.organizer} required submitTried={submitTried}>
@@ -239,10 +247,10 @@ export function MeetingFormModal() {
             </FormField>
           )}
 
-          <FormField label="Attendees" hint="CRM users and the emails you paste get a calendar invitation when you save. You do not invite anyone by hand.">
+          <FormField label="Attendees" hint="CRM users and the emails you paste get a calendar invitation when you save. They can answer Yes, Maybe or No from the email, and the answers appear on the meeting.">
             <AttendeePicker
               value={form.attendeeItems}
-              onChange={(next) => setForm((f) => ({ ...f, attendeeItems: next }))}
+              onChange={changeAttendees}
               disabled={isPending}
             />
           </FormField>

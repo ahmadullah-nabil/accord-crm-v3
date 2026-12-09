@@ -11,6 +11,7 @@
 //   time     relative ("3h ago"); the exact date and time on hover
 //   body     plain text, line breaks kept, links / emails clickable
 import React, { useRef, useState } from 'react'
+import { useConfirm } from '../../hooks/useConfirm.js'
 import { Avatar } from '../ui/Avatar.jsx'
 import { LinkedText } from '../ui/LinkedText.jsx'
 import { FormError } from '../ui/FormKit.jsx'
@@ -85,6 +86,7 @@ function Composer({ prospectId }) {
 function CommentItem({ c, prospectId, me, admin }) {
   const update = useUpdateComment(prospectId)
   const remove = useDeleteComment(prospectId)
+  const ask = useConfirm()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(c.body)
   const [error, setError] = useState('')
@@ -103,8 +105,8 @@ function CommentItem({ c, prospectId, me, admin }) {
       onError: (e) => setError(e?.message || 'Could not save.'),
     })
   }
-  const del = () => {
-    if (!window.confirm('Delete this comment?')) return
+  const del = async () => {
+    if (!(await ask({ title: 'Delete this comment?', body: 'The comment is removed from this prospect.', confirmLabel: 'Delete comment', cancelLabel: 'Keep comment' }))) return
     setError('')
     remove.mutate(c.id, { onError: (e) => setError(e?.message || 'Could not delete.') })
   }

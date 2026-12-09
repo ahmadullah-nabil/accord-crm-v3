@@ -93,6 +93,18 @@ export function planSync(m: MeetingFacts, attendees: AttendeeFacts[], now: numbe
   return plan
 }
 
+/**
+ * "Cancel without emailing" (the cancel dialog with "Email the attendees" unticked). Nothing is sent, but everyone who was invited
+ * is RECORDED as cancelled, exactly as if the cancellation had gone out. Without this a later save of the cancelled meeting would
+ * find them "invited, not yet cancelled" and email them the cancellation then. A cancelled meeting sends no invitation or update,
+ * ever (planSync / planResend / planRemove / the reminder engine all refuse it); the only mail it can still send is the one
+ * cancellation, once, to people who were invited and have not been told.
+ */
+export function planSilentCancel(m: MeetingFacts, attendees: AttendeeFacts[]): Array<{ attendeeId: string; sequence: number }> {
+  if (!isCancelled(m)) return []
+  return attendees.filter((a) => canMail(a) && wasInvited(a)).map((a) => ({ attendeeId: a.id, sequence: cancelSequence(m, a) }))
+}
+
 export type ResendRefusal = 'no_email' | 'completed' | 'cancelled' | 'meeting_over' | 'no_time' | 'rate_limited'
 
 /** One person, on request. Returns the send, or the reason it is refused (with `retryAfterMs` when rate limited). */

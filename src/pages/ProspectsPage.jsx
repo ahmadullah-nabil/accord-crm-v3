@@ -41,10 +41,12 @@ import { fetchAllProspects, fetchProspectIdsPage } from '../services/prospectsSe
 import { prospectsToCsv } from '../lib/prospectImport.js'
 import { downloadCsv } from '../lib/downloadCsv.js'
 import { FormError }            from '../components/ui/FormKit.jsx'
+import { useConfirm } from '../hooks/useConfirm.js'
 
 const mainEl = () => document.querySelector('main')
 
 export function ProspectsPage() {
+  const ask = useConfirm()
   const { sortField, sortDir, page, pageSize, setPage, openAddModal, openEditModal,
           searchQuery, categoryFilter, statusFilter, clearFilters, highlightId, setHighlight,
           setCategoryFilter, setPageSize } = useProspectsStore()
@@ -203,8 +205,8 @@ export function ProspectsPage() {
           </div>
         ) }
 
-  const onDelete = (p) => {
-    if (!window.confirm(`Delete prospect "${p.company}"? Its comments are deleted too.`)) return
+  const onDelete = async (p) => {
+    if (!(await ask({ title: `Delete prospect "${p.company}"?`, body: 'Its comments are deleted too.', confirmLabel: 'Delete prospect', cancelLabel: 'Keep prospect' }))) return
     setActionError('')
     deleteM.mutate(p.id, { onError: (e) => setActionError(e.message) })
   }

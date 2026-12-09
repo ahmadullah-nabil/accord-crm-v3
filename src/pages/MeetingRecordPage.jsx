@@ -25,12 +25,14 @@ import { MeetingFormModal } from '../components/meetings/MeetingFormModal.jsx'
 import { TaskFormModal } from '../components/tasks/TaskFormModal.jsx'
 import { localISODate, parseLocalDate } from '../lib/dates.js'
 import { followUpPrefill } from '../lib/meetingReminders.js'
+import { useConfirm } from '../hooks/useConfirm.js'
 
 const CRUMB = { label: 'Meetings', to: '/meetings' }
 
 export function MeetingRecordPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const ask = useConfirm()
 
   const { openEditModal } = useMeetingsStore()
   const { openAddModalWithPrefill: openTask } = useTasksStore()
@@ -45,7 +47,33 @@ export function MeetingRecordPage() {
   const perms = useMeetingPermissions(meeting)
   const organizerRole = useRoleByName(meeting?.organizer)
 
-  const setStatus = (status) => updateMutation.mutate({ id: meeting.id, data: { status } })
+  // People who were sent an invitation: the cancel and delete dialogs say what will be emailed to them.
+  const invited = (attendeeRows ?? []).filter((r) => r.email && r.lastInvitedAt).length
+  const cancelMeeting = async () => {
+    const r = await ask({
+      title: `Cancel meeting "${meeting.title}"?`,
+      body: 'The meeting stays on record with the status Cancelled.',
+      confirmLabel: 'Cancel meeting', cancelLabel: 'Keep meeting',
+      checkbox: invited > 0 ? { label: 'Email the attendees that it is cancelled', checked: true } : undefined,
+    })
+    if (!r) return
+    updateMutation.mutate({ id: meeting.id, skipInvites: invited > 0 && r.checked === false, data: { status: 'Cancelled' } })
+  }
+  const deleteMeeting = async () => {
+    const ok = await ask({
+      title: `Delete meeting "${meeting.title}"?`,
+      body: invited > 0
+        ? `${invited} ${invited === 1 ? 'person has' : 'people have'} been invited. Cancellations will be emailed to them, then the meeting is deleted.`
+        : 'The meeting is removed.',
+      confirmLabel: 'Delete meeting', cancelLabel: 'Keep meeting',
+    })
+    if (!ok) return
+    deleteMutation.mutate(meeting.id, {
+      onSuccess: () => navigate('/meetings'),
+      // Cancel-first: when the cancellations could not be sent the meeting is kept, and this says why.
+      onError: (err) => { ask({ info: true, tone: 'warn', title: 'The meeting was not deleted', body: String(err?.message || 'Try again.').replace(/^The meeting was not deleted:\s*/i, ''), confirmLabel: 'Close' }) },
+    })
+  }
 
   // One week after the meeting (or after today when it has no date), as a local calendar date.
   const suggestDueDate = () => {
@@ -70,12 +98,10 @@ export function MeetingRecordPage() {
         onResendPending={() => resendAll.mutate()} resendingAll={resendAll.isPending}
         onRetryReminder={(attendeeId) => retry.mutate(attendeeId)} retryingId={retry.isPending ? retry.variables : null} organizerRole={organizerRole} perms={perms} tasks={tasks} busy={updateMutation.isPending}
         onReschedule={() => openEditModal(meeting.id)}
-        onCancel={() => { if (window.confirm(`Cancel meeting "${meeting.title}"?`)) setStatus('Cancelled') }}
+        onCancel={cancelMeeting}
         // Batch 4: Mark as completed saves what was typed in the outcome box as the outcome notes, together with the status.
         onComplete={(notes) => updateMutation.mutate({ id: meeting.id, data: { status: 'Completed', outcomeNotes: (notes ?? '').trim() } })}
-        onDelete={() => {
-          if (window.confirm(`Delete meeting "${meeting.title}"?`)) deleteMutation.mutate(meeting.id, { onSuccess: () => navigate('/meetings') })
-        }}
+        onDelete={deleteMeeting}
         // Batch 4: the normal task form, linked to the meeting's lead or client (else to the meeting itself).
         onCreateFollowUp={() => openTask(followUpPrefill(meeting, suggestDueDate()))}
       />

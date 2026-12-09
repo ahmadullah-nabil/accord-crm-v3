@@ -7,7 +7,6 @@ export const useMeetingsStore = create((set, get) => ({
   searchQuery:     '',
   statusFilter:    'All',
   tab:             'upcoming',   // step115: Upcoming | Past | Cancelled (kept in the store so Back returns to it)
-  typeFilter:      'All',
   organizerFilter: 'All',
   relatedFilter:   'All',   // 'All' | a related type (Lead, …) | 'None'
   sortField:       'scheduledDate',
@@ -28,7 +27,6 @@ export const useMeetingsStore = create((set, get) => ({
   setSearchQuery:     (q) => set({ searchQuery: q }),
   setStatusFilter:    (s) => set({ statusFilter: s }),
   setTab:             (t) => set({ tab: t }),
-  setTypeFilter:      (t) => set({ typeFilter: t }),
   setOrganizerFilter: (o) => set({ organizerFilter: o }),
   setRelatedFilter:   (r) => set({ relatedFilter: r }),
 
@@ -42,7 +40,6 @@ export const useMeetingsStore = create((set, get) => ({
     set({
       searchQuery:     '',
       statusFilter:    'All',
-      typeFilter:      'All',
       organizerFilter: 'All',
       relatedFilter:   'All',
     }),
@@ -76,7 +73,7 @@ export const useMeetingsStore = create((set, get) => ({
   // ── Client-side filter + sort (applied over React Query data) ─────────────
   applyFilters: (meetings = []) => {
     const {
-      searchQuery, statusFilter, typeFilter, organizerFilter, relatedFilter, sortField, sortDir,
+      searchQuery, statusFilter, organizerFilter, relatedFilter, sortField, sortDir,
     } = get()
 
     let result = meetings.filter((m) => {
@@ -90,7 +87,6 @@ export const useMeetingsStore = create((set, get) => ({
         !(m.description || '').toLowerCase().includes(q)
       ) return false
       if (statusFilter    !== 'All' && m.status    !== statusFilter)    return false
-      if (typeFilter      !== 'All' && m.type       !== typeFilter)      return false
       if (organizerFilter !== 'All' && m.organizer  !== organizerFilter) return false
       if (relatedFilter !== 'All') {
         const type = m.relatedType && m.relatedType !== 'None' ? m.relatedType : 'None'

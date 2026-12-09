@@ -3,7 +3,7 @@
 // step048. The three-row card becomes one ViewHeader row.
 //
 // EVERY FUNCTIONAL DETAIL IS CARRIED OVER: search and its clear button, the
-// Type and Organizer selects, the organizer list from useAssignableMembers,
+// Organizer select (step116b: the Type select is gone with the Type field), the organizer list from useAssignableMembers,
 // Add Meeting, clearFilters, and the All / Mine toggle.
 //
 // THE "MINE" HIGHLIGHT IS SIMPLER AND MORE HONEST NOW. It read
@@ -25,7 +25,6 @@ import { RELATED_TYPES } from '../../lib/meetingsData.js'
 import { relatedTypeOptions } from '../../config/modules.js'
 import { useMeetingsStore }        from '../../stores/meetingsStore.js'
 import { useAuthStore }            from '../../stores/authStore.js'
-import { MEETING_TYPES }           from '../../lib/meetingsData.js'
 import { useAssignableMembers }    from '../../hooks/useTeam.js'
 import { ViewHeader }              from '../ui/ViewHeader.jsx'
 import { Segmented, SegButton }    from '../ui/Segmented.jsx'
@@ -37,7 +36,6 @@ export function MeetingsToolbar({ meetings = [] }) {
   const {
     searchQuery,     setSearchQuery,
     statusFilter,
-    typeFilter,      setTypeFilter,
     organizerFilter, setOrganizerFilter,
     relatedFilter,   setRelatedFilter,
     openAddModal,    clearFilters,
@@ -51,7 +49,7 @@ export function MeetingsToolbar({ meetings = [] }) {
 
   const hasFilters =
     Boolean(searchQuery) || statusFilter !== 'All' ||
-    typeFilter !== 'All' || organizerFilter !== 'All' || relatedFilter !== 'All'
+    organizerFilter !== 'All' || relatedFilter !== 'All'
 
   return (
     <ViewHeader
@@ -77,7 +75,6 @@ export function MeetingsToolbar({ meetings = [] }) {
         placeholder: 'Search meetings',
       }}
       filters={[
-        { label: 'Type',      value: typeFilter,      onChange: setTypeFilter,      options: MEETING_TYPES },
         { label: 'Organizer', value: organizerFilter, onChange: setOrganizerFilter, options: assigneeNames },
         { label: 'Related to', value: relatedFilter, onChange: setRelatedFilter, options: relatedTypeOptions(RELATED_TYPES, '') },
       ]}

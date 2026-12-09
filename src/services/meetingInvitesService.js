@@ -21,4 +21,4 @@ export const resendPending = (meetingId) => callFunction(FN, { meetingId, action
 export const retryReminder = (meetingId, attendeeId) => callFunction(FN, { meetingId, action: 'remind', attendeeId })
 
 /** Cancel the meeting (status Cancelled) and send METHOD:CANCEL to everyone who was invited. */
-export const cancelInvites = (meetingId) => callFunction(FN, { meetingId, action: 'cancel' })
+export const cancelInvites = (meetingId, { notify = true } = {}) => callFunction(FN, { meetingId, action: 'cancel', notify })

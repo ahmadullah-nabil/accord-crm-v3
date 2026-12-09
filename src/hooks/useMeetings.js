@@ -104,7 +104,7 @@ function announceInvites(res) {
  *   - invitation function unreachable -> a toast; each person shows "Not sent - Retry" on the meeting page
  *   - one person's email failed       -> that person is named in a toast and marked "Not sent"
  */
-async function afterMeetingSaved(meeting, attendeeList) {
+async function afterMeetingSaved(meeting, attendeeList, { skipInvites = false } = {}) {
   let removeIds = []
   if (Array.isArray(attendeeList)) {
     try {
@@ -115,6 +115,13 @@ async function afterMeetingSaved(meeting, attendeeList) {
       e.originalError = err?.originalError ?? err
       throw e
     }
+  }
+  if (skipInvites) {
+    // Cancel dialog, "Email the attendees" unticked: no email goes out now, and the function records everyone as already told,
+    // so saving this cancelled meeting again later cannot email them a cancellation either.
+    try { await cancelInvites(meeting.id, { notify: false }) }
+    catch (err) { toast.error(`The meeting is cancelled and nobody was emailed, but this could not be recorded: ${err?.message || 'unknown error'} Saving it again could still email the cancellation.`) }
+    return
   }
   const cancelling = meeting.status === 'Cancelled'
   const hasPeople = Array.isArray(attendeeList) ? attendeeList.length > 0 || removeIds.length > 0 : cancelling
@@ -297,9 +304,9 @@ export function useUpdateMeeting() {
   const invalidateAct = useInvalidateActivities()
 
   return useMutation({
-    mutationFn: async ({ id, data: { attendeeList, ...data } }) => {
+    mutationFn: async ({ id, skipInvites = false, data: { attendeeList, ...data } }) => {
       const updated = await patchMeeting(id, data)
-      await afterMeetingSaved(updated, attendeeList)
+      await afterMeetingSaved(updated, attendeeList, { skipInvites })
       return updated
     },
     onSuccess: (updated) => {

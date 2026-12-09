@@ -12,6 +12,8 @@
 // shown in plain words.
 
 import React, { useState, useEffect, useRef } from 'react'
+import { useConfirm } from '../../hooks/useConfirm.js'
+import { UNSAVED_CHANGES } from '../../lib/confirmCore.js'
 import { ChevronDown } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useProspectsStore } from '../../stores/prospectsStore.js'
@@ -46,6 +48,7 @@ export function ProspectFormModal() {
   const { all: allCats, active } = useProspectCategories()
   const createM = useCreateProspect()
   const updateM = useUpdateProspect()
+  const ask = useConfirm()
 
   const target = editing ?? null
   const isOpen = formOpen
@@ -74,8 +77,8 @@ export function ProspectFormModal() {
   }, [isOpen, target?.id])
 
   const dirty = JSON.stringify(form) !== initial.current
-  const requestClose = () => {
-    if (dirty && !window.confirm('Discard your changes?')) return
+  const requestClose = async () => {
+    if (dirty && !(await ask(UNSAVED_CHANGES))) return
     closeForm()
   }
 

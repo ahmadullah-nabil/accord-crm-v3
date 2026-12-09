@@ -39,11 +39,15 @@ import { DataTable } from '../ui/DataTable.jsx'
 import { BulkDeleteBar } from '../ui/BulkDeleteBar.jsx'
 import { BulkSetStatus } from './BulkSetStatus.jsx'
 import { ListEmpty } from '../ui/ListEmpty.jsx'
+import { useConfirm } from '../../hooks/useConfirm.js'
+import { deleteLeadAsk } from '../../lib/confirmCore.js'
+import { toast } from '../../stores/toastStore.js'
 
 export function LeadsTable() {
+  const ask = useConfirm()
   const {
     getFilteredLeads, sortField, sortDir, setSort,
-    deleteLead, updateStage,
+    deleteLead, updateStage, setLeadStatus,
   } = useLeadsStore()
   const navigate = useNavigate()
 
@@ -136,8 +140,10 @@ export function LeadsTable() {
             label: 'Delete',
             icon: Trash2,
             danger: true,
-            onClick: () => {
-              if (confirm(`Delete lead "${l.name}"?`)) deleteLead(l.id).then((r) => { if (r && !r.ok) window.alert(`The lead was not deleted: ${r.message}`) })
+            onClick: async () => {
+              const a = await ask(deleteLeadAsk(l.name))
+              if (a === 'alt') { setLeadStatus(l.id, 'lost', { lostReason: null, lostReasonNote: null }); return }
+              if (a) deleteLead(l.id).then((r) => { if (r && !r.ok) toast.error(`The lead was not deleted: ${r.message}`) })
             },
           },
         ].filter(Boolean)

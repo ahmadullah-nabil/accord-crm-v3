@@ -34,7 +34,6 @@ function toApp(row) {
     title:        row.title         ?? '',
     description:  row.description   ?? '',
     status:       row.status        ?? 'Scheduled',
-    type:         row.type          ?? 'Discovery',
     scheduledDate: row.scheduled_date ?? '',
     scheduledTime: row.scheduled_time ?? '',
     durationMins:  row.duration_mins  ?? 60,
@@ -79,7 +78,8 @@ function toDb(payload) {
   if (payload.title        !== undefined) row.title        = payload.title
   if (payload.description  !== undefined) row.description  = payload.description
   if (payload.status       !== undefined) row.status       = payload.status
-  if (payload.type         !== undefined) row.type         = payload.type
+  // step116b: `type` is no longer read or written. The column stays (NOT NULL DEFAULT 'Discovery'): a new meeting gets the default,
+  // an old meeting keeps whatever it had.
   if (payload.location     !== undefined) row.location     = payload.location
   if (payload.organizer    !== undefined) row.organizer    = payload.organizer
   if (payload.notes        !== undefined) row.notes        = payload.notes

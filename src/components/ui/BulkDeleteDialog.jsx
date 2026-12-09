@@ -4,7 +4,7 @@
 //  • names the module and the exact number ("Delete 12 leads?"), says it cannot be
 //    undone, lists the first 5 names, says what else goes with them;
 //  • "Export these first" downloads the selected records as CSV (the page's exportFn);
-//  • 10 or more (or "all matching") → the Delete button stays disabled until DELETE is typed;
+//  • more than 10, i.e. 11 and up (or "all matching") → the Delete button stays disabled until DELETE is typed;
 //  • red primary button, focus starts on Cancel, Escape cancels, Tab is trapped, focus
 //    returns to where it was;
 //  • while it runs it cannot be closed (Escape, backdrop and X are ignored).

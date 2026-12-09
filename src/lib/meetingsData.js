@@ -10,7 +10,6 @@ let _meetings = [
     title: 'ERP Demo — GreenTech BD',
     description: 'Full product walkthrough of the ERP suite with key stakeholders. Cover finance, HR, and procurement modules.',
     status: 'Scheduled',
-    type: 'Demo',
     scheduledDate: '2026-05-13',
     scheduledTime: '10:00',
     durationMins: 90,
@@ -30,7 +29,6 @@ let _meetings = [
     title: 'Discovery Call — Nova Logistics',
     description: 'Initial discovery session to understand logistics module requirements.',
     status: 'Completed',
-    type: 'Discovery',
     scheduledDate: '2026-05-06',
     scheduledTime: '14:30',
     durationMins: 45,
@@ -50,7 +48,6 @@ let _meetings = [
     title: 'Compliance Module Review — Prime Pharma',
     description: 'Technical review session with Prime Pharma IT team on compliance tracking requirements.',
     status: 'Scheduled',
-    type: 'Technical Review',
     scheduledDate: '2026-05-15',
     scheduledTime: '11:00',
     durationMins: 60,
@@ -70,7 +67,6 @@ let _meetings = [
     title: 'Pricing Negotiation — Apex Retail',
     description: 'Final pricing discussion with CFO to close the deal before end of month.',
     status: 'Rescheduled',
-    type: 'Negotiation',
     scheduledDate: '2026-05-14',
     scheduledTime: '15:00',
     durationMins: 60,
@@ -90,7 +86,6 @@ let _meetings = [
     title: 'Discount Counteroffer — Sigma Textiles',
     description: 'Address Rafiq\'s 15% discount request with a value-added services counter-proposal.',
     status: 'Scheduled',
-    type: 'Negotiation',
     scheduledDate: '2026-05-12',
     scheduledTime: '09:30',
     durationMins: 45,
@@ -110,7 +105,6 @@ let _meetings = [
     title: 'Onboarding Kickoff — BlueStar Finance',
     description: 'Project kickoff meeting to align on implementation timeline, team assignments, and deliverables.',
     status: 'Completed',
-    type: 'Kickoff',
     scheduledDate: '2026-05-02',
     scheduledTime: '10:00',
     durationMins: 120,
@@ -130,7 +124,6 @@ let _meetings = [
     title: 'Intro Call — EduNet Bangladesh',
     description: 'First meeting with EduNet co-founders to understand student management and billing needs.',
     status: 'Scheduled',
-    type: 'Discovery',
     scheduledDate: '2026-05-17',
     scheduledTime: '16:00',
     durationMins: 30,
@@ -150,7 +143,6 @@ let _meetings = [
     title: 'Logistics Module Walkthrough — Harbor Shipping',
     description: 'Product demo focused on route optimisation, shipment tracking, and customs documentation.',
     status: 'Scheduled',
-    type: 'Demo',
     scheduledDate: '2026-05-16',
     scheduledTime: '13:00',
     durationMins: 60,
@@ -170,7 +162,6 @@ let _meetings = [
     title: 'Partner Sync — Pinnacle Insurance',
     description: 'Monthly alignment call with Pinnacle referral partner to review pipeline and commissions.',
     status: 'Cancelled',
-    type: 'Partner Sync',
     scheduledDate: '2026-05-05',
     scheduledTime: '11:00',
     durationMins: 30,
@@ -190,7 +181,6 @@ let _meetings = [
     title: 'Technical Requirements — National Ceramics',
     description: 'Deep-dive technical session on inventory and procurement integration architecture.',
     status: 'Scheduled',
-    type: 'Technical Review',
     scheduledDate: '2026-05-20',
     scheduledTime: '10:30',
     durationMins: 90,
@@ -210,7 +200,6 @@ let _meetings = [
     title: 'Qualification Call — Sunrise Agro',
     description: 'Initial qualification call to assess fit and understand agro-business management needs.',
     status: 'Scheduled',
-    type: 'Discovery',
     scheduledDate: '2026-05-21',
     scheduledTime: '14:00',
     durationMins: 30,
@@ -230,7 +219,6 @@ let _meetings = [
     title: 'Proposal Presentation — GreenTech BD',
     description: 'Formal proposal walkthrough with full leadership team post-demo.',
     status: 'Rescheduled',
-    type: 'Proposal',
     scheduledDate: '2026-05-19',
     scheduledTime: '10:00',
     durationMins: 60,
@@ -298,7 +286,6 @@ export async function deleteMeeting(id) {
 // ── Domain constants ──────────────────────────────────────────────────────────
 
 export const MEETING_STATUSES  = ['Scheduled', 'Completed', 'Cancelled', 'Rescheduled']
-export const MEETING_TYPES     = ['Demo', 'Discovery', 'Negotiation', 'Technical Review', 'Kickoff', 'Proposal', 'Partner Sync', 'Follow-up']
 // Derived from the central team registry in lib/users.js
 export const MEETING_ORGANIZERS = _MTG_MEMBER_NAMES
 // step045. 'Opportunity' added so a meeting can be attributed to a deal.
@@ -323,19 +310,6 @@ export const STATUS_CONFIG = {
   'Completed':   { label: 'Completed',   color: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500'  },
   'Cancelled':   { label: 'Cancelled',   color: 'bg-red-50 text-red-600',         dot: 'bg-red-500'      },
   'Rescheduled': { label: 'Rescheduled', color: 'bg-amber-50 text-amber-700',     dot: 'bg-amber-500'    },
-}
-
-export const TYPE_CONFIG = {
-  // design-reference/meetings-list.html draws every type as the same soft-teal text chip: the word
-  // carries the type, never the colour (so two types can never be told apart by colour alone).
-  'Demo':            { color: 'bg-teal-50 text-teal-800' },
-  'Discovery':       { color: 'bg-teal-50 text-teal-800' },
-  'Negotiation':     { color: 'bg-teal-50 text-teal-800' },
-  'Technical Review':{ color: 'bg-teal-50 text-teal-800' },
-  'Kickoff':         { color: 'bg-teal-50 text-teal-800' },
-  'Proposal':        { color: 'bg-teal-50 text-teal-800' },
-  'Partner Sync':    { color: 'bg-teal-50 text-teal-800' },
-  'Follow-up':       { color: 'bg-teal-50 text-teal-800' },
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

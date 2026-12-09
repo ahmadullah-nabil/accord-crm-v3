@@ -9,7 +9,8 @@
     "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
     "design:serve": "vite --mode design --port 5199",
-    "design:diff": "node scripts/design-diff.mjs"
+    "design:diff": "node scripts/design-diff.mjs",
+    "check:dialogs": "node scripts/check-no-native-dialogs.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.39.0",

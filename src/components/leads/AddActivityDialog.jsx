@@ -24,6 +24,8 @@ import {
   ACTIVITY_KINDS, FOLLOWUP_KINDS, QUICK_DATES, quickDate, canSaveActivity, defaultFollowUpType,
 } from '../../lib/leadActivity.js'
 import { DateField } from '../ui/DateField.jsx'
+import { useConfirm } from '../../hooks/useConfirm.js'
+import { UNSAVED_CHANGES } from '../../lib/confirmCore.js'
 
 const PLACEHOLDER = {
   Note:    'Write a note…',
@@ -37,6 +39,7 @@ const field = 'input-base min-h-10'
 
 export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initialKind = 'Call' }) {
   const today = todayLocal()
+  const ask = useConfirm()
   const [kind, setKind]               = useState(initialKind)
   const [date, setDate]               = useState(today)
   const [description, setDescription] = useState('')
@@ -57,9 +60,9 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
   const dirty = Boolean(description.trim() || result.trim() || followUpDate || files.length)
   const canSave = canSaveActivity({ description, followUpDate, files: [...files, ...uploaded] }) && !pending
 
-  const requestClose = () => {
+  const requestClose = async () => {
     if (pending) return
-    if (dirty && !window.confirm('Discard this activity?')) return
+    if (dirty && !(await ask({ ...UNSAVED_CHANGES, body: 'The activity you started is not saved.' }))) return
     onClose()
   }
 

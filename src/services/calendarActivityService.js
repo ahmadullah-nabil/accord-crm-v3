@@ -95,10 +95,8 @@ function meetingToItem(row) {
   return {
     id:     `meeting:${row.id}`,
     source: 'meeting',
-    // A meeting's TYPE column already distinguishes Follow-up from Demo, so it
-    // is surfaced directly rather than collapsing everything to 'Meeting'. That
-    // is what makes the type filter useful without a second table.
-    type:   row.type === 'Follow-up' ? 'Follow-up' : 'Meeting',
+    // step116b: a meeting has no Type any more, so every meeting is a 'Meeting' here (Follow-up on the calendar is a TASK type).
+    type:   'Meeting',
     title:  row.title ?? '',
     date,
     time:    row.scheduled_time ?? null,
@@ -158,7 +156,7 @@ export async function getCalendarActivities({ from, to }) {
   const [meetingsRes, tasksRes] = await Promise.all([
     supabase
       .from('meetings')
-      .select('id, title, type, status, scheduled_date, scheduled_time, duration_mins, ' +
+      .select('id, title, status, scheduled_date, scheduled_time, duration_mins, ' +
               'organizer, organizer_id, related_type, related_id, related_label, sync_status')
       .gte('scheduled_date', from)
       .lte('scheduled_date', to),

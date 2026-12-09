@@ -3,6 +3,7 @@
 // when the category is empty (the database refuses otherwise — ON DELETE RESTRICT).
 // Renaming changes nothing else: prospects reference category_id.
 import React, { useState } from 'react'
+import { useConfirm } from '../../hooks/useConfirm.js'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
 import { FormError } from '../ui/FormKit.jsx'
 import {
@@ -25,6 +26,7 @@ export function CategoriesModal({ open, onClose }) {
   const { data: usage } = useCategoryUsage()
   const create = useCreateCategory(); const rename = useRenameCategory(); const setStatus = useSetCategoryStatus()
   const saveOrder = useSaveCategoryOrder(); const remove = useRemoveCategory()
+  const ask = useConfirm()
   const [name, setName] = useState('')
   const [editId, setEditId] = useState(null)
   const [editName, setEditName] = useState('')
@@ -106,7 +108,7 @@ export function CategoriesModal({ open, onClose }) {
                       <button type="button" className="btn-secondary" aria-label={`Rename ${c.name}`} onClick={() => { setEditId(c.id); setEditName(c.name); setError('') }}>Rename</button>
                       <span title={n > 0 ? "A category with companies in it cannot be deleted until it is empty" : "Delete (empty category)"} className="inline-flex">
                         <button type="button" className="btn-secondary" aria-label={`Delete ${c.name}`} disabled={busy || n > 0}
-                              onClick={() => { if (window.confirm(`Delete the empty category "${c.name}"?`)) remove.mutate(c.id, { onError: fail }) }}>Delete</button>
+                              onClick={async () => { if (await ask({ title: `Delete the empty category "${c.name}"?`, body: 'No prospect uses it.', confirmLabel: 'Delete category', cancelLabel: 'Keep category' })) remove.mutate(c.id, { onError: fail }) }}>Delete</button>
                       </span>
                     </>
                   )}
