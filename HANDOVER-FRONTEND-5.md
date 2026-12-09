@@ -1954,3 +1954,41 @@ Real emails (cancel with and without the tick), the cancel-first refusal against
 2. **A cancelled meeting never sends an invitation or update**, however often it is saved. The engine already refused invitations, updates, Resend and reminders for a cancelled meeting; the hole was "cancel without emailing" (box unticked): the invitees stayed recorded as "invited, not yet cancelled", so the next save emailed them the cancellation. Now the unticked cancel calls the function with `notify: false`, which sends nothing and records everyone invited as already told (`planSilentCancel` in `_shared/inviteEngine.ts`; `send-meeting-invites` action `cancel`; `afterMeetingSaved` in `useMeetings.js`). **Deploy needed** (ask first): `npx supabase functions deploy send-meeting-invites --project-ref gopcrwrprpfcieljdyjt --use-api --yes`. Until it is deployed an unticked cancel shows a toast that it could not be recorded. A cancellation whose email FAILED is still retried by a later save (a cancellation, never an invitation). Re-opening a meeting (status back to Scheduled) invites again, by design.
 3. **Bulk delete** asks for DELETE for MORE than 10 items (11 and up; `TYPE_TO_CONFIRM_AT` in `bulkDelete.js`). 10 does not ask.
 4. **t116b / t118c did not load**: the test files imported `'C:/dev/...'` (bare Windows paths), which Node's ESM loader rejects. The app was never affected. With file:// URLs t118c passes (6) and t116b passes except its obsolete `TYPE_CONFIG` test (Type was removed on purpose).
+
+---
+
+## 49c. Step 116c: our own date picker everywhere (design-reference/date-picker.html)
+
+No SQL, no function deploy, no data touched. Frontend only. The stored value is unchanged (ISO `YYYY-MM-DD`).
+
+### What was found
+Only ONE browser date input existed in `src`: the hidden `<input type="date">` inside `src/components/ui/DateField.jsx` (line 60 before this step), which the calendar button opened. No `datetime-local`, `month` or date-range inputs anywhere. Every date field in the app already went through `DateField`, so replacing that one component replaced them all. The fields (all now use the new calendar):
+meeting date (`MeetingFormModal`), task due date (`TaskFormModal`), lead proposal-sent date (`LeadFormPage`), client signing / start / end date (`ClientCoreFields`), client payment-plan due dates (`ClientDraftLists`, `TermsFormFields`), client commitment due date and document date (`ClientExtraSections`), activity date and follow-up date (`AddActivityDialog`), lead next follow-up (`NextFollowUpLine`), timeline follow-up form (`FollowUpForm`, two fields). There are no date filters and no date fields in the import / export dialogs.
+
+### What was built
+- `src/lib/datePick.js`: the rules (pure, tested): typed formats, "today in Asia/Dhaka", month grid (Sunday first, 42 cells), keyboard movement, min / max, quick choices.
+- `src/components/ui/DatePicker.jsx`: the calendar. A 320px pop-up on a computer, a bottom sheet on a phone (46px cells, Done). Teal selected day, teal ring for today, grey other-month days, Clear and Today, month name opens the month / year chooser, arrows for months.
+- `DateField.jsx` keeps its props (`value`, `onChange({target:{value}})`, `min`, `max`) and gains `quick`. Typing: `14 Dec 2026`, `14/12/2026`, `2026-12-14` (and the field's own text `Mon 14 Dec 2026`), accepted on Enter or when focus leaves. A date that does not exist (31/02/2026) shows "Enter a real date, for example 14 Dec 2026." and is not accepted. The field shows `Mon 14 Dec 2026` (the design's text) and the placeholder `Choose a date`.
+- Quick choices (Today, Tomorrow, In 3 days, Next week = +7 days) appear only on: task due date, lead next follow-up (`NextFollowUpLine`), the follow-up date in `AddActivityDialog`, and "Next follow-up" in `FollowUpForm`.
+- Keyboard: arrows move a day / a week, PageUp / PageDown a month (Shift: a year), Home / End the start / end of the week, Enter selects, Esc closes only the picker, focus returns to the field. Down arrow in the field opens it.
+- Phone: the page behind the sheet is pinned (no scrolling, no jump) and put back where it was.
+- Test that fails on any browser date input in `src`: `npm run check:dates` (`scripts/check-no-native-dates.mjs`).
+
+### Manual checklist
+1. New task: open Due date with the calendar button: our calendar, not the browser's. Quick choices Today / Tomorrow / In 3 days / Next week are there. Pick Tomorrow: the field shows the weekday text and the pop-up closes.
+2. New meeting: Date has no quick choices. Pick a day; save; the meeting is on that day (list and email).
+3. Type `14 Dec 2026`, `14/12/2026`, `2026-12-14` into a date field: each is accepted with Enter and with Tab. Press Enter after typing: the form is NOT saved by that first Enter. Type `31/02/2026`: red border and the error text; nothing is accepted.
+4. Today has a teal ring (check against the clock in Dhaka after 18:00 UTC if you can), the selected day is teal, other-month days are grey, the week starts on Sunday.
+5. Click the month name: month chooser with year arrows (try a contract end date two years ahead). Month arrows work.
+6. Keyboard: arrows, PageUp / PageDown, Home / End, Enter, Esc. Esc inside the task dialog closes only the calendar; a second Esc closes the dialog.
+7. Lead page > Next follow-up > Reschedule: past days are disabled (min is today); quick choices work.
+8. Phone (or browser at 390px): the calendar is a bottom sheet with Done; 46px days; the page behind does not scroll; tap outside closes it.
+9. Open any old lead / client / task / meeting: its dates show and save unchanged. Nothing in the database changes unless you pick a date.
+
+### Not verified by me
+A real phone (emulated touch only), iOS Safari, screen readers, a PC set to another time zone (tested with the browser zone set to Los Angeles and the clock fixed, so "today" came out as Dhaka's), the lead and client forms with the picker opened (the same component is used; I opened it in the task and meeting dialogs and in a test page), the follow-up dialogs on the lead page.
+
+### Decisions applied afterwards
+- Every date field, including the task and meeting forms, uses the placeholder `Choose a date` (the task-form and meeting-form designs still draw DD/MM/YYYY; you chose date-picker.html).
+- The follow-up fields (`NextFollowUpLine`, the follow-up date and quick chips in `AddActivityDialog`) now take their minimum and their quick choices from the same Dhaka today as the picker (`todayDhaka()`), not the PC's own date. Test: browser zone Los Angeles, clock 9 Dec 20:00 UTC (9 Dec in Los Angeles, 10 Dec in Dhaka): 9 Dec is disabled, 10 Dec allowed, Tomorrow = 11 Dec.
+- The design's typing hint is drawn once as a sample; it is not added under every field.

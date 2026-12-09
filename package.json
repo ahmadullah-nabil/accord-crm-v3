@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "design:serve": "vite --mode design --port 5199",
     "design:diff": "node scripts/design-diff.mjs",
-    "check:dialogs": "node scripts/check-no-native-dialogs.mjs"
+    "check:dialogs": "node scripts/check-no-native-dialogs.mjs",
+    "check:dates": "node scripts/check-no-native-dates.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.39.0",

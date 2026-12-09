@@ -95,6 +95,7 @@ export function FollowUpForm({ entityType, entityId, entityLabel, onClose,
           <div className="flex items-center gap-2">
             <label className="text-xs text-gray-400 shrink-0">Next follow-up</label>
             <DateField
+              quick
               className="input-base text-xs flex-1"
               value={nextDate}
               onChange={(e) => setNextDate(e.target.value)}

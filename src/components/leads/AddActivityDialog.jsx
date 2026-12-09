@@ -20,6 +20,7 @@ import { Modal, ModalBody } from '../ui/Modal.jsx'
 import { FormError, BlockedHint } from '../ui/FormKit.jsx'
 import { useFocusTrap } from '../../hooks/useFocusTrap.js'
 import { todayLocal } from '../../lib/dates.js'
+import { todayDhaka } from '../../lib/datePick.js'
 import {
   ACTIVITY_KINDS, FOLLOWUP_KINDS, QUICK_DATES, quickDate, canSaveActivity, defaultFollowUpType,
 } from '../../lib/leadActivity.js'
@@ -39,6 +40,7 @@ const field = 'input-base min-h-10'
 
 export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initialKind = 'Call' }) {
   const today = todayLocal()
+  const followToday = todayDhaka()      // follow-up dates count from Dhaka's today, the same as the date picker's Today
   const ask = useConfirm()
   const [kind, setKind]               = useState(initialKind)
   const [date, setDate]               = useState(today)
@@ -162,7 +164,7 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
                 <p className="label-base" id="aa-fu">Next follow-up <span className="text-gray-400 font-normal">(optional)</span></p>
                 <div role="group" aria-labelledby="aa-fu" className="flex flex-wrap items-center gap-2">
                   {QUICK_DATES.map((q) => {
-                    const v = quickDate(q.key, today)
+                    const v = quickDate(q.key, followToday)
                     const on = q.days !== null && followUpDate === v
                     return (
                       <button key={q.key} type="button" aria-pressed={on}
@@ -177,8 +179,8 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
                       </button>
                     )
                   })}
-                  <DateField id="aa-fu-date" aria-label="Follow-up date" className={`${field} w-auto`}
-                         min={today} value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} />
+                  <DateField id="aa-fu-date" aria-label="Follow-up date" quick className={`${field} w-auto`}
+                         min={followToday} value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} />
                 </div>
                 {followUpDate && (
                   <div className="mt-2 flex items-center gap-2">

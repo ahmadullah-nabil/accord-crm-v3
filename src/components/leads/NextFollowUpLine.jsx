@@ -9,7 +9,7 @@
 import React, { useState } from 'react'
 import { Check, CalendarClock } from 'lucide-react'
 import { formatShortDate, quickDate, QUICK_DATES } from '../../lib/leadActivity.js'
-import { todayLocal } from '../../lib/dates.js'
+import { todayDhaka } from '../../lib/datePick.js'
 import { DateField } from '../ui/DateField.jsx'
 
 export function NextFollowUpLine({ next, canEdit, onDone, onReschedule }) {
@@ -49,10 +49,10 @@ export function NextFollowUpLine({ next, canEdit, onDone, onReschedule }) {
 
       {editing && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <DateField aria-label="New follow-up date" value={date} min={todayLocal()}
+          <DateField aria-label="New follow-up date" quick value={date} min={todayDhaka()}
                  onChange={(e) => setDate(e.target.value)} className="input-base min-h-9 w-auto" autoFocus />
           {QUICK_DATES.filter((q) => q.days !== null).map((q) => (
-            <button key={q.key} type="button" onClick={() => setDate(quickDate(q.key, todayLocal()))}
+            <button key={q.key} type="button" onClick={() => setDate(quickDate(q.key, todayDhaka()))}
                     className="btn-ghost min-h-9 px-2 text-sm">{q.label}</button>
           ))}
           <button type="button" disabled={!date || busy} onClick={() => run(() => onReschedule(date))}

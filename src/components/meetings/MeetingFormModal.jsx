@@ -214,7 +214,7 @@ export function MeetingFormModal() {
 
           <div className="grid grid-cols-3 gap-4">
             <FormField label="Date" error={errors.scheduledDate} required submitTried={submitTried}>
-              <DateField className="input-base" placeholder="DD/MM/YYYY" value={form.scheduledDate} onChange={setField('scheduledDate')} />
+              <DateField className="input-base" value={form.scheduledDate} onChange={setField('scheduledDate')} />
             </FormField>
             <FormField label="Time" error={errors.scheduledTime} required submitTried={submitTried}>
               <TimeField value={form.scheduledTime} onChange={setField('scheduledTime')} timezone={form.timezone} error={errors.scheduledTime} disabled={isPending} />

@@ -142,7 +142,7 @@ export function TaskFormModal() {
 
           <div className="grid grid-cols-2 gap-4">
             <FormField label="Due date" error={errors.dueDate} required submitTried={submitTried}>
-              <DateField className="input-base" placeholder="DD/MM/YYYY" value={form.dueDate} onChange={setField('dueDate')} />
+              <DateField className="input-base" quick value={form.dueDate} onChange={setField('dueDate')} />
             </FormField>
             <FormField label="Assignee" error={errors.assignee} required={false} submitTried={submitTried}>
               <SelectField value={form.assignee} onChange={setField('assignee')}>
