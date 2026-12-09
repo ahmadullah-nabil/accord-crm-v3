@@ -12,7 +12,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 
 import { useMeetingsStore } from '../stores/meetingsStore.js'
 import { useTasksStore } from '../stores/tasksStore.js'
-import { useMeeting, useDeleteMeeting, useUpdateMeeting } from '../hooks/useMeetings.js'
+import { useMeeting, useMeetingAttendees, useDeleteMeeting, useUpdateMeeting, useResendInvite } from '../hooks/useMeetings.js'
 import { useMeetingTasks } from '../hooks/useTasks.js'
 import { useMeetingPermissions } from '../hooks/usePermissions.js'
 import { useRoleByName } from '../hooks/useTeam.js'
@@ -36,6 +36,8 @@ export function MeetingRecordPage() {
   const deleteMutation = useDeleteMeeting()
   const updateMutation = useUpdateMeeting()
   const { data: tasks = [] } = useMeetingTasks(meeting?.id ?? null)
+  const { data: attendeeRows } = useMeetingAttendees(meeting?.id ?? null, { poll: true })
+  const resend = useResendInvite(meeting?.id ?? null)
   const perms = useMeetingPermissions(meeting)
   const organizerRole = useRoleByName(meeting?.organizer)
 
@@ -60,7 +62,7 @@ export function MeetingRecordPage() {
   } else {
     body = (
       <MeetingDetailView
-        meeting={meeting} organizerRole={organizerRole} perms={perms} tasks={tasks} busy={updateMutation.isPending}
+        meeting={meeting} attendeeRows={attendeeRows} onResend={(attendeeId) => resend.mutate(attendeeId)} resendingId={resend.isPending ? resend.variables : null} organizerRole={organizerRole} perms={perms} tasks={tasks} busy={updateMutation.isPending}
         onReschedule={() => openEditModal(meeting.id)}
         onCancel={() => { if (window.confirm(`Cancel meeting "${meeting.title}"?`)) setStatus('Cancelled') }}
         onComplete={() => setStatus('Completed')}

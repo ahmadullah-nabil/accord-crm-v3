@@ -1759,3 +1759,121 @@ Open each screen at 1440 wide next to its design file (npm run design:diff does 
 7. KNOWN ITEM, left on purpose: lead stage colours (STAGE_COLORS in src/stores/leadsStore.js: New blue, Contacted indigo, Qualified teal) all render teal after the colour remap. The stage feature is hidden behind a flag, so nothing shows it today. Fix them when the stage feature is switched on. The opportunities store has the same leftover classes (Opportunities is off).
 8. Dead code: 62 unreferenced files are listed in delete-dead-code.ps1 in the repo root (run it, then delete it). The Node tests t109s and t113 skip a file that no longer exists.
 9. Tests added: t120j (integrations grouping, accent), t120k (modules order, invite payload), t120l (overdue notification update).
+
+
+## 48. Step 116: meetings engine (Batch 1 done: data and slim form; Batches 2-4 not started)
+
+Goal of the whole step: meeting invitations with a calendar file, answer links, reminders, outcome and follow-up, all sent over SMTP
+through one shared helper (`supabase/functions/_shared/mailer.ts`, provider chosen by the secret `MAIL_PROVIDER`). **Batch 1 sends no email.**
+It only makes the data and the form ready. Never assume a team size, per-person ownership or rankings.
+
+### What Batch 1 changed
+- **SQL (run by the owner): `supabase/clean-install/053_meetings_engine.sql`.** Run after 052. Safe to re-run. 052 is untouched.
+  - `meetings` gains `ics_uid` (stable, frozen by a trigger), `ics_sequence` (starts 0, +1 by trigger on every calendar-visible change:
+    title, start, end, place, link, agenda, or Cancelled), `outcome_notes`, `starts_at` / `ends_at` (UTC, computed from date + time + `timezone`, default Asia/Dhaka, + `duration_mins`).
+  - New table `meeting_attendees`: `kind` user|external, `user_id`, `email`, `name`, `legacy`, `rsvp` pending|yes|maybe|no, `rsvp_at`,
+    `rsvp_token_hash`, `rsvp_token_prev_hashes`, `token_expires_at`, `last_invited_at`, `last_invite_sequence`, `last_send_error`.
+    `org_id` + `fill_org_id()` + RESTRICTIVE `meeting_attendees_tenant_isolation` + `current_org_id()` / `is_org_member()`.
+  - **The browser can only read (not the token columns), add (a fixed column list) and delete.** No update, so it cannot set an answer, a token or a send result.
+  - **Token rule (owner decision A):** only the hash is stored; every send (first invite, resend, reschedule) makes a NEW raw token, stores its hash and moves the old hash to
+    `rsvp_token_prev_hashes`, so the old link stops working and the RSVP page (Batch 3) can say "this link was replaced by a newer invitation".
+    `token_expires_at` = meeting end + 7 days. Functions `meeting_attendee_rotate_token()` and `meeting_rsvp_lookup()` are for the service role only.
+  - **Backfill (owner decision B):** each name in `meetings.participants` is matched (case-insensitive, trimmed) to ACTIVE members of that meeting's company.
+    Exactly one match with an email gives a CRM-user attendee; none, several, or no email gives a legacy attendee (name only, no email, never mailed). No guessing.
+    The counts and the unmatched names print as NOTICEs. `meetings.attendees` (the older typed-email list) is NOT copied: it is shown as a read fallback and adopted when that meeting is edited and saved.
+  - "Meetings SELECT — role-scoped" is replaced by the same policy plus one branch: a CRM user who is an attendee can see the meeting (`is_meeting_attendee()`), because `participants` is no longer written.
+- **Run order for the owner:** (1) `supabase/verification/053_backfill_preview.sql` (read only, before) - shows what the backfill will do; (2) `053_meetings_engine.sql`; (3) `supabase/verification/053_meetings_engine_state.sql` (read only, after) - every row should say PASS; the INFO rows list the legacy names.
+- **App:** one attendee picker (CRM users and typed emails: format checked, lower-cased, de-duplicated, also against a CRM user with that address) saved to `meeting_attendees` by `useCreateMeeting` / `useUpdateMeeting`.
+  `participants` and `attendees` are no longer written. If the meeting saves but the attendees fail, the dialog says so and its button becomes Close (a retry would create the meeting twice).
+  Detail page lists the rows, falls back to the older data, shows "No email on file" for a name-only person, and hides the calendar-sync card when someone on the meeting can be emailed.
+  "New meeting" from a lead pre-fills the lead as an attendee only if the lead has an email.
+- **Tests:** `t121a` (attendee rules: normalise, dedupe, diff, legacy fallback, columns the browser may write), `t121b` (RSVP token rule: every token new, old link "replaced", expired, invalid, newest 20 kept).
+
+### Manual checklist (Batch 1)
+1. Run the preview, then 053, then the verification query. Every check row is PASS. Write down the legacy names from rows 51-52.
+2. New meeting: add a CRM user (search by name or email) and a typed email; type the same email in capitals - "That address is already added."; type `abc` - it is refused. Save. Open the meeting: both people are listed.
+3. Edit that meeting: both chips are there. Remove one, save: only that person is gone. Reload: still gone.
+4. Open a meeting made before this step that had emailed attendees: they are shown. Edit and save without changes: they are now stored as attendees (check `select * from meeting_attendees`).
+5. Open an old meeting that had only participant names: matched people show with their email, others show "No email on file". Nothing is sent to anyone (Batch 1 sends nothing).
+6. A CRM user who is only an attendee (not the organizer): signs in and sees the meeting in the list.
+7. Two companies: a user in company B cannot see company A's attendees (`select count(*) from meeting_attendees` as that user).
+8. The calendar-sync card still shows on a meeting that has no attendee who can be emailed, and is hidden on one that has.
+
+### Not verified by me
+- 053 and both read-only scripts were run only in an in-memory Postgres stand-in (PGlite) with the Supabase pieces (auth.uid, current_org_id, memberships, roles) stubbed, never on a real Supabase project.
+- The two-company isolation test (item 7) and the "attendee can see the meeting" policy against the real `get_visible_profile_ids` need a real project.
+- The design shows two hint lines under "Link or address" and "Attendees" and the button "Save and send invitations"; they are left out until Batch 2 because they promise emails (the button stays "Save meeting").
+
+### 48b. Step 116 Batch 2: invitations and the calendar file (built; the real send is UNVERIFIED until you confirm it)
+
+**SQL (separate file, run after 053): `supabase/clean-install/054_meetings_engine_invites.sql`**, then `supabase/verification/054_meetings_invites_state.sql` (read only, every row PASS).
+- Block A removes the browser's delete policy and grant on `meeting_attendees` (removal now goes through the function, which cancels first).
+- Block B adds `last_invite_method` and `last_invite_key` (written only by the function).
+
+**Mail provider.** All meeting email goes through ONE helper, `supabase/functions/_shared/mailer.ts` (SMTP via nodemailer; `send(message)` is the only door, so OAuth or per-company senders can replace it later). Provider presets: zoho `smtp.zoho.com:465` SSL, gmail `smtp.gmail.com:465` SSL, outlook `smtp.office365.com:587` STARTTLS, custom (host and port from secrets). Errors are typed: `not_configured`, `auth`, `relay_denied`, `rate_limited`, `network`, `invalid_recipient`, `unknown`. Existing invite emails: none exist (the invite functions return a link and send nothing), so no secret needs renaming.
+
+**Secrets to create** (Supabase, Edge Functions): `MAIL_PROVIDER` (zoho), `MAIL_USER`, `MAIL_PASS`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`; optional `MAIL_HOST` / `MAIL_PORT` (Zoho regions, e.g. `smtp.zoho.eu`). `APP_URL` must already exist: the Yes / Maybe / No buttons are built from it. `MAIL_FROM_ADDRESS` must be the mailbox itself or one of its aliases.
+
+**Functions.** `send-meeting-invites` (`sync` / `resend` / `cancel`) and `mail-test` (TEMPORARY: an Admin sends one test email to their OWN address; removed in Batch 4 when the Settings card replaces it). Both `verify_jwt = true` (config.toml). Neither is deployed by a push.
+
+**What the function does.**
+- A new meeting: every attendee with an email gets an invitation (a calendar file, METHOD:REQUEST, the meeting's stable UID, SEQUENCE, UTC times, ORGANIZER = MAIL_FROM_ADDRESS), one after another with a 0.4 s pause.
+- Changed meeting: people already invited get an updated invitation with the higher SEQUENCE. Their answer is reset to pending only if the start, end or place changed.
+- Adding a person later invites only that person. Removing a person sends them METHOD:CANCEL (SEQUENCE above what they had), then deletes the row. Cancelling the meeting sends METHOD:CANCEL to everyone who was invited. Deleting a meeting that people were invited to cancels it first and refuses to delete if a cancellation could not be sent.
+- A completed meeting, a meeting with no date and time, a meeting already over, and name-only people are never mailed.
+- Every send or resend makes a NEW token (stored as a hash; the old link becomes "replaced"). The email is sent BEFORE the token is stored, so a failed send never breaks the link the person already has.
+- A failed email is written to that person's `last_send_error`, named in a message after the save, and shown on the meeting page as "Not sent" with a Retry button. It never fails the save. Resend is allowed once a minute per person (checked in the function).
+- The email body says "Please reply with these buttons so your answer is recorded in the CRM." directly above Yes / Maybe / No; the buttons open `APP_URL/meeting-rsvp?t=<token>&a=yes|maybe|no`, a placeholder page ("RSVP coming soon", records nothing) until Batch 3.
+- A History line (meeting updated: sent invitations / rescheduled / cancelled) is written on the meeting and its related record, in the same way the existing "scheduled meeting" line is.
+
+**Tests:** `t122a` (calendar file: UID, SEQUENCE, CANCEL, UTC, folding, escaping), `t122b` (provider choice from secrets, error classification, send), `t122c` (who gets which email: invite, update, reschedule, resend limit, remove, cancel; email wording; HTML escaping), `t122d` (real nodemailer builds a message with a text/calendar part, method=REQUEST / CANCEL; needs nodemailer installed, so it is not in the repo run).
+
+**Manual checklist (after deploy).**
+1. Run 054 and its check. Set the secrets. Deploy both functions. Run the test email (below). It arrives at your own address.
+2. New meeting with your Zoho address and one Gmail address as attendees: "Save and send invitations". Both receive one email with Yes / Maybe / No and a calendar file. Open the Zoho and Gmail calendars: the event is there at the right local time.
+3. Press a button in the email: the "RSVP coming soon" page opens and nothing is recorded.
+4. Change the time and save: both get an updated invitation; the calendar entry MOVES (it is not duplicated). Change only the title: the entry updates, and answers stay.
+5. Add a third person and save: only that person is emailed.
+6. Remove a person and save: they get a cancellation and the event disappears from their calendar.
+7. Cancel the meeting: everyone invited gets a cancellation.
+8. Break MAIL_PASS on purpose, edit a meeting, save: the save works; the message names who was not sent to; the meeting page shows "Not sent" with Retry; after fixing the secret, Retry sends it.
+9. Press Resend twice within a minute: the second is refused with a clear message.
+10. A person with no email (name only) never gets anything and shows "No email on file".
+
+**Not verified by me.** Everything that needs a real mailbox or a deployed function: the SMTP connection from Supabase (Supabase may block outbound ports 25 and 587 from Edge Functions; 465, which Zoho and Gmail use, is expected to work; Outlook on 587 may NOT), whether Zoho / Gmail / Outlook show the invitation as a calendar event, and that an update and a cancel REPLACE the same event. The function itself was not type-checked or run (no Deno here): only its pieces are tested in Node and its imports and syntax were checked with esbuild. Outlook is unverified.
+
+---
+
+## 48c. Meetings engine, Batch 3: answer links (RSVP) — step 116
+
+**Run order:** 053, 054 (done), then **055** `supabase/clean-install/055_meetings_rsvp.sql`, then `supabase/verification/055_meetings_rsvp_state.sql` (every row PASS).
+
+### What it is
+- **Page:** `/meeting-rsvp?t=<token>&a=yes|maybe|no` is a public React route (no sign-in, no sidebar; the auth card). Edge Functions cannot serve HTML on supabase.co, so the page lives in the app.
+- **Function `meeting-rsvp`** (verify_jwt = false, JSON only; CORS = APP_URL, plus APP_URL_ALLOWED if set):
+  - `GET ?t=` returns state (current / replaced / expired / cancelled / invalid), title, time, status, the person's own answer and name. Nothing about other attendees, no emails, no tokens. **A GET never records anything** (the `a` in the link is read only by the page, to pre-select a button).
+  - `POST {t, a}` records the answer. Only the page's Confirm button calls it. It writes only while the token is still the CURRENT one (a send a moment earlier wins).
+  - Token check = `meeting_rsvp_lookup(hash)` (053). Precedence: invalid, cancelled, replaced, expired, current.
+  - Failed lookups (unknown or malformed token) are counted per IP in `meeting_rsvp_failures`; 10 in 10 minutes gives 429 for that IP. Replaced / expired / cancelled are not failures.
+- **A "No" never cancels the meeting.** The function's only write is the attendee's own row (rsvp, rsvp_at).
+- **Meeting page:** per-person chip (Yes green, Maybe amber, No red, No reply grey), count chips, the "Answers come from…" line. Refetches every 30 s while open (no realtime). Chips show only for people who can answer (stored attendee, has email, was sent an invitation). The organizer is not an attendee row, so no answer is drawn for them. Resend shows only for someone who has not answered (the design); Retry still shows for a failed send.
+- **History:** a line is written when an answer arrives (not when the same answer is repeated), and for invitations sent / rescheduled / cancelled. It goes on the related lead / client / opportunity when there is one, otherwise on the meeting. The lead and client History table shows these as quiet system lines (`metadata.engine = true`).
+  - **Batch 2 bug fixed here:** Batch 2 wrote its History lines on the meeting, and invalidated the wrong cache key, so they never appeared on the lead's History tab. Lines written before this batch stay on the meeting only.
+
+### Deploy
+```
+npx supabase functions deploy meeting-rsvp --project-ref gopcrwrprpfcieljdyjt --no-verify-jwt --use-api --yes
+```
+Then push the frontend to Vercel (the page and the meeting-page chips are frontend code). Until pushed, the email buttons open the old "RSVP coming soon" page.
+
+### Manual checklist
+1. Create a meeting with a Gmail and a Zoho attendee. Open the email, press **Yes**. The page opens with Yes selected and **nothing recorded** (meeting page still says No reply).
+2. Press **Confirm my answer**. Page says "Thanks, you replied Yes". Within 30 s the meeting page shows Yes 1 and the person's chip. The lead's History shows "replied Yes…".
+3. Press **Change my answer**, choose No, confirm. Chip becomes No; the meeting stays Scheduled. History shows "Changed from Yes".
+4. Press **Resend** for someone, then open the OLD email's button: "This link was replaced by a newer invitation".
+5. Cancel the meeting, open any button: "Meeting cancelled".
+6. Open the link with a letter changed in the token: "Link not valid". Do it 11 times: the 11th says too many tries (wait 10 minutes).
+7. Mail scanner check: open the page URL with `curl` or paste a GET to the function. The answer stays No reply.
+
+### Not verified by me
+The deployed function, the real send and link click, Zoho / Gmail link-scanner behaviour, 055 on the real project, the History line on a real lead (logic tested; not seen against the real database), the exact CORS reply from the deployed function.

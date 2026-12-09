@@ -44,3 +44,15 @@ export async function requireUser(req: Request): Promise<{ id: string; email: st
   }
   return { id: data.user.id, email: data.user.email ?? '' }
 }
+
+/**
+ * A client that runs AS THE CALLER (their JWT), so row level security applies. Used to ask "can this person see this
+ * row?" with the SAME policies the app uses, instead of re-writing those rules in a function.
+ */
+export function userClient(req: Request): SupabaseClient {
+  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+  return createClient(SUPABASE_URL, ANON_KEY, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+}

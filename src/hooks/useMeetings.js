@@ -18,6 +18,10 @@ import {
   patchMeeting,
   removeMeeting,
 } from '../services/meetingsService.js'
+import { getMeetingAttendeeRows, syncMeetingAttendees } from '../services/meetingAttendeesService.js'
+import { historyTarget } from '../lib/meetingAttendees.js'
+import { syncInvites, resendInvite, cancelInvites } from '../services/meetingInvitesService.js'
+import { toast } from '../stores/toastStore.js'
 import { logActivity, ACTIVITY_TYPES } from '../services/activityService.js'
 import {
   notifyMeetingScheduled,
@@ -30,6 +34,7 @@ import { ownershipStamp }               from '../lib/users.js'
 export const meetingKeys = {
   all:    () => ['meetings'],
   detail: (id) => ['meetings', id],
+  attendees: (id) => ['meetings', id, 'attendees'],
 }
 
 // ── useMeetings — fetch list ──────────────────────────────────────────────────
@@ -56,6 +61,130 @@ export function useMeeting(id) {
   })
 }
 
+// ── useMeetingAttendees — the people on one meeting (rows of meeting_attendees) ──
+export function useMeetingAttendees(id, { poll = false } = {}) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+  return useQuery({
+    queryKey: meetingKeys.attendees(id),
+    queryFn:  () => getMeetingAttendeeRows(id),
+    enabled:  isAuthenticated && Boolean(id),
+    staleTime: 1000 * 30,
+    // step116 Batch 3: while the meeting page is open, look again every 30 seconds so an answer that just arrived appears
+    // (no realtime). The default refetchIntervalInBackground=false means a hidden tab does not poll.
+    refetchInterval: poll ? 30 * 1000 : false,
+  })
+}
+
+// What the last save did about invitations, keyed by the meeting object the mutation returned (so the object itself
+// stays a plain meeting). Read by onSuccess to write the History line.
+const inviteOutcomes = new WeakMap()
+
+const names = (rs) => rs.map((r) => r.name || r.email).filter(Boolean)
+const plural = (n, one, many) => (n === 1 ? one : many)
+
+/** Say what happened, in plain words. A failure is never silent: every failed person is named. */
+function announceInvites(res) {
+  const failed = res.results.filter((r) => r.status === 'failed')
+  const sent = res.results.filter((r) => r.status === 'sent')
+  const cancelFailed = res.removed.filter((r) => r.error)
+  if (failed.length) {
+    toast.error(`Saved. Not sent to ${names(failed).join(', ')}: ${failed[0].error} Open the meeting and press Retry.`)
+  } else if (cancelFailed.length) {
+    toast.error(`Removed ${names(cancelFailed).join(', ')}, but their cancellation email was not sent: ${cancelFailed[0].error}`)
+  } else if (sent.length) {
+    const cancels = sent.every((r) => r.action === 'cancel')
+    toast.success(cancels ? `Cancellation sent to ${sent.length} ${plural(sent.length, 'person', 'people')}.` : `Invitation ${sent.some((r) => r.action === 'update') ? 'update ' : ''}sent to ${sent.length} ${plural(sent.length, 'person', 'people')}.`)
+  }
+}
+
+/**
+ * After the meeting row is saved: store the attendees, then hand the rest to the invitation function.
+ * The meeting is ALREADY saved when this runs, so nothing here may fail the save over an EMAIL:
+ *   - attendees not stored            -> partial error (the dialog says so and offers Close, not a second Save)
+ *   - invitation function unreachable -> a toast; each person shows "Not sent - Retry" on the meeting page
+ *   - one person's email failed       -> that person is named in a toast and marked "Not sent"
+ */
+async function afterMeetingSaved(meeting, attendeeList) {
+  let removeIds = []
+  if (Array.isArray(attendeeList)) {
+    try {
+      removeIds = (await syncMeetingAttendees(meeting.id, attendeeList)).removeIds
+    } catch (err) {
+      const e = new Error(`The meeting was saved, but its attendees were not: ${err?.message || 'unknown error'} Open the meeting and edit it to add them again.`)
+      e.partial = true
+      e.originalError = err?.originalError ?? err
+      throw e
+    }
+  }
+  const cancelling = meeting.status === 'Cancelled'
+  const hasPeople = Array.isArray(attendeeList) ? attendeeList.length > 0 || removeIds.length > 0 : cancelling
+  if (!hasPeople) return
+  try {
+    const res = await syncInvites(meeting.id, removeIds)
+    announceInvites(res)
+    inviteOutcomes.set(meeting, res)
+  } catch (err) {
+    toast.error(`Saved, but invitations were not sent: ${err?.message || 'unknown error'} ${removeIds.length ? 'People you removed are still on the meeting. ' : ''}Open the meeting and press Retry.`)
+  }
+}
+
+/** One History line for what the invitations did: sent / updated / cancelled. Same pattern as the create path. */
+function logInviteHistory(meeting, invalidateAct) {
+  const res = inviteOutcomes.get(meeting)
+  const sent = res?.results?.filter((r) => r.status === 'sent') ?? []
+  if (!sent.length) return
+  const cancelled = sent.every((r) => r.action === 'cancel')
+  const updated = sent.some((r) => r.action === 'update')
+  const authUser = useAuthStore.getState().user
+  // On the related lead / client's History when there is one (Batch 3 fix), otherwise on the meeting. metadata.engine marks it
+  // so the History table shows it as a system line.
+  const target = historyTarget(meeting)
+  logActivity({
+    type:        ACTIVITY_TYPES.MEETING_UPDATED,
+    actor:       authUser?.name ?? 'Unknown',
+    actorId:     authUser?.id   ?? null,
+    action:      cancelled ? 'cancelled meeting' : updated ? 'rescheduled meeting' : 'sent invitations for meeting',
+    subject:     meeting.title,
+    detail:      `${sent.length} ${plural(sent.length, 'person', 'people')}`,
+    entityType:  target.type,
+    entityId:    target.id,
+    entityLabel: target.label,
+    metadata:    { engine: true, meetingId: meeting.id },
+  }).then(() => {
+    invalidateAct(target.type, target.id)
+  })
+}
+
+/** Throws (so the delete is refused) if someone was invited and their cancellation could not be sent. */
+async function cancelInvitedPeopleBeforeDelete(id) {
+  const rows = await getMeetingAttendeeRows(id)
+  const invited = rows.filter((r) => r.last_invited_at && r.last_invite_method !== 'CANCEL')
+  if (!invited.length) return
+  let res
+  try {
+    res = await cancelInvites(id)
+  } catch (err) {
+    throw new Error(`The meeting was not deleted: its attendees could not be told it is cancelled (${err?.message || 'unknown error'}). Try again.`)
+  }
+  const failed = res.results.filter((r) => r.status === 'failed')
+  if (failed.length) throw new Error(`The meeting was not deleted: the cancellation was not sent to ${names(failed).join(', ')} (${failed[0].error}). It is now marked Cancelled; fix the email setup and delete it again.`)
+}
+
+// ── useResendInvite — one person again ("Resend", or "Retry" after a failed send) ──
+export function useResendInvite(meetingId) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (attendeeId) => resendInvite(meetingId, attendeeId),
+    onSuccess: (res) => {
+      const r = res?.results?.[0]
+      if (r?.status === 'failed') toast.error(`Not sent to ${r.name || r.email}: ${r.error}`)
+      else toast.success(`Invitation sent to ${r?.name || r?.email || 'the attendee'}.`)
+    },
+    onError: (err) => toast.error(err?.message || 'Could not send. Please try again.'),
+    onSettled: () => qc.invalidateQueries({ queryKey: meetingKeys.attendees(meetingId) }),
+  })
+}
+
 // ── useCreateMeeting ──────────────────────────────────────────────────────────
 export function useCreateMeeting() {
   const qc            = useQueryClient()
@@ -63,14 +192,18 @@ export function useCreateMeeting() {
 
   return useMutation({
     // Wrap insertMeeting to stamp createdBy from the current auth user
-    mutationFn: (payload) => {
+    mutationFn: async ({ attendeeList, ...payload }) => {
       const authUser = useAuthStore.getState().user
       const { createdBy } = ownershipStamp(authUser)
-      return insertMeeting({ ...payload, createdBy })
+      const created = await insertMeeting({ ...payload, createdBy })
+      await afterMeetingSaved(created, attendeeList)
+      return created
     },
     onSuccess: (newMeeting) => {
       // Prepend to list cache — no extra round-trip
       qc.setQueryData(meetingKeys.all(), (old = []) => [newMeeting, ...old])
+      qc.invalidateQueries({ queryKey: meetingKeys.attendees(newMeeting.id) })
+      logInviteHistory(newMeeting, invalidateAct)
 
       const authUser = useAuthStore.getState().user
       const actor    = authUser?.name ?? 'Unknown'
@@ -130,7 +263,11 @@ export function useUpdateMeeting() {
   const invalidateAct = useInvalidateActivities()
 
   return useMutation({
-    mutationFn: ({ id, data }) => patchMeeting(id, data),
+    mutationFn: async ({ id, data: { attendeeList, ...data } }) => {
+      const updated = await patchMeeting(id, data)
+      await afterMeetingSaved(updated, attendeeList)
+      return updated
+    },
     onSuccess: (updated) => {
       // Captured before the cache overwrite so the comparison below is honest.
       const previousOrganizer =
@@ -141,6 +278,8 @@ export function useUpdateMeeting() {
       )
       // Also refresh the detail cache so the drawer shows fresh data
       qc.setQueryData(meetingKeys.detail(updated.id), updated)
+      qc.invalidateQueries({ queryKey: meetingKeys.attendees(updated.id) })
+      logInviteHistory(updated, invalidateAct)
 
       // Handing the meeting to a different organizer is the same business event
       // from the new organizer's point of view, so it reuses the same helper.
@@ -287,7 +426,12 @@ export function useDeleteMeeting() {
   const qc = useQueryClient()
 
   return useMutation({
-    mutationFn: removeMeeting,
+    // step116: a meeting that people were invited to is cancelled first (they get the cancellation), THEN deleted. If a
+    // cancellation cannot be sent, the meeting is NOT deleted: deleting it would leave the event in their calendars.
+    mutationFn: async (id) => {
+      await cancelInvitedPeopleBeforeDelete(id)
+      return removeMeeting(id)
+    },
 
     // Optimistic: remove from list immediately
     onMutate: async (id) => {

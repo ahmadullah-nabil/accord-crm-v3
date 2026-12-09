@@ -1,0 +1,215 @@
+// send-meeting-invites — step116 Batch 2. Sends, updates and cancels meeting invitations (with a calendar file).
+//
+//   POST { meetingId, action: 'sync',   removeAttendeeIds?: string[] }   after "Save and send invitations"
+//   POST { meetingId, action: 'resend', attendeeId }                     one person, at most once a minute
+//   POST { meetingId, action: 'cancel' }                                 cancel the meeting and tell everyone invited
+//
+// WHO MAY CALL: a signed-in member of the meeting's company who can SEE the meeting under the app's own row level
+// security (the check runs with the caller's JWT, so the rules are the app's, not a copy of them here).
+//
+// WHAT IT NEVER DOES: fail the save because one email failed. Every person is tried one after another with a short
+// pause; each failure is written to that person's last_send_error ("Not sent - Retry" on the meeting page) and the
+// response lists every result. The email is sent BEFORE the new token is stored, so a failed send never breaks the link
+// the person already has; a person is marked invited only after the mail server accepted the message.
+//
+// TOKENS (owner decision A): every invitation or resend makes a NEW token, stores only its hash and moves the old one
+// to the "replaced" list (053's meeting_attendee_rotate_token). The raw token exists only in that email.
+
+import { serveAccount, readBody, requireOrgRole, AccountError } from '../_shared/accounts.ts'
+import { json, primaryOrigin } from '../_shared/http.ts'
+import { userClient } from '../_shared/supabase.ts'
+import { resolveMailConfig, MailError, type MailConfig } from '../_shared/mailer.ts'
+import { send } from '../_shared/mailSend.ts'
+import { buildIcs } from '../_shared/ics.ts'
+import { buildMeetingEmail, formatWhen, rsvpLinks } from '../_shared/meetingEmail.ts'
+import { newRsvpToken, tokenExpiry } from '../_shared/rsvpToken.ts'
+import {
+  planSync, planResend, planRemove, inviteKey,
+  type AttendeeFacts, type MeetingFacts, type PlannedSend,
+} from '../_shared/inviteEngine.ts'
+
+const DELAY_MS = 400
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const ALL_ROLES = ['Admin', 'AGM', 'Manager', 'Executive', 'Employee']
+
+type Admin = Awaited<ReturnType<typeof requireOrgRole>>['admin']
+type Row = Record<string, any>
+
+interface Result {
+  attendeeId: string; email: string | null; name: string
+  action: 'invite' | 'update' | 'cancel'
+  status: 'sent' | 'failed'
+  errorKind?: string; error?: string
+}
+
+const toMeetingFacts = (m: Row): MeetingFacts => ({
+  status: m.status, startsAt: m.starts_at, endsAt: m.ends_at, icsSequence: m.ics_sequence ?? 0,
+  location: m.location, locationUrl: m.location_url,
+})
+const toAttendeeFacts = (a: Row): AttendeeFacts => ({
+  id: a.id, email: a.email, legacy: !!a.legacy, lastInvitedAt: a.last_invited_at,
+  lastInviteSequence: a.last_invite_sequence, lastInviteMethod: a.last_invite_method, lastInviteKey: a.last_invite_key,
+})
+
+const ATT_COLS = 'id, email, name, legacy, rsvp, last_invited_at, last_invite_sequence, last_invite_method, last_invite_key, last_send_error'
+const MEET_COLS = 'id, org_id, title, description, status, starts_at, ends_at, timezone, ics_uid, ics_sequence, location, location_url, organizer, related_type, related_id'
+
+serveAccount('send-meeting-invites', async (req, cors) => {
+  const c = await requireOrgRole(req, ALL_ROLES)
+  const b = await readBody(req)
+  const meetingId = String(b.meetingId ?? '')
+  const action = String(b.action ?? '')
+  if (!UUID.test(meetingId)) throw new AccountError(400, 'Choose a meeting.', 'bad_request')
+  if (!['sync', 'resend', 'cancel'].includes(action)) throw new AccountError(400, 'Unknown action.', 'bad_request')
+
+  // Can the caller see this meeting under the app's own rules? (404 either way, so existence is not revealed.)
+  const seen = await userClient(req).from('meetings').select('id').eq('id', meetingId).maybeSingle()
+  if (seen.error || !seen.data) throw new AccountError(404, 'That meeting no longer exists.', 'not_found')
+
+  const loadMeeting = async (): Promise<Row> => {
+    const { data, error } = await c.admin.from('meetings').select(MEET_COLS).eq('id', meetingId).eq('org_id', c.orgId).maybeSingle()
+    if (error || !data) throw new AccountError(404, 'That meeting no longer exists.', 'not_found')
+    return data
+  }
+  const loadAttendees = async (): Promise<Row[]> => {
+    const { data, error } = await c.admin.from('meeting_attendees').select(ATT_COLS).eq('meeting_id', meetingId).eq('org_id', c.orgId).order('created_at')
+    if (error) throw new AccountError(500, 'Could not read the attendees. Please try again.')
+    return data ?? []
+  }
+
+  let meeting = await loadMeeting()
+
+  if (action === 'cancel') {
+    if (meeting.status === 'Completed') throw new AccountError(409, 'A completed meeting cannot be cancelled.', 'conflict')
+    if (meeting.status !== 'Cancelled') {
+      const up = await c.admin.from('meetings').update({ status: 'Cancelled' }).eq('id', meetingId).eq('org_id', c.orgId)
+      if (up.error) throw new AccountError(500, 'Could not cancel the meeting. Please try again.')
+      meeting = await loadMeeting()      // the database raised ics_sequence
+    }
+  }
+
+  const now = Date.now()
+  const mf = toMeetingFacts(meeting)
+  let attendees = await loadAttendees()
+  const results: Result[] = []
+  const removed: Array<{ attendeeId: string; name: string; email: string | null; cancelSent: boolean; error?: string }> = []
+
+  // ── one send, fully recorded ────────────────────────────────────────────────
+  let cfg: MailConfig | null = null
+  let cfgError: MailError | null = null
+  try { cfg = resolveMailConfig(Deno.env.toObject()) } catch (e) { cfgError = e as MailError }
+  const appUrl = primaryOrigin()
+  const mailable = () => attendees.filter((a) => !a.legacy && a.email).map((a) => ({ email: a.email as string, name: a.name as string }))
+
+  const sendOne = async (plan: PlannedSend, to: Row, opts: { recordOnFailure: boolean }): Promise<Result> => {
+    const base = { attendeeId: to.id as string, email: to.email as string | null, name: (to.name as string) ?? '', action: plan.kind }
+    const fail = async (kind: string, message: string): Promise<Result> => {
+      if (opts.recordOnFailure) await c.admin.from('meeting_attendees').update({ last_send_error: message.slice(0, 300) }).eq('id', to.id)
+      return { ...base, status: 'failed', errorKind: kind, error: message }
+    }
+    if (cfgError || !cfg) return fail('not_configured', cfgError?.message ?? 'Email sending is not set up.')
+    if (plan.kind !== 'cancel' && !appUrl) return fail('not_configured', 'The APP_URL secret is not set, so the answer buttons cannot be built.')
+
+    try {
+      const cancel = plan.kind === 'cancel'
+      const when = formatWhen(meeting.starts_at, meeting.ends_at, meeting.timezone)
+      const place = [meeting.location].filter(Boolean).join('')
+      const token = cancel ? null : await newRsvpToken()
+      const mail = buildMeetingEmail({
+        kind: plan.kind, title: meeting.title, when, where: place, link: meeting.location_url, agenda: meeting.description,
+        recipientName: to.name || null, organizerName: meeting.organizer || null,
+        links: token && !cancel ? rsvpLinks(appUrl, token.token) : undefined,
+      })
+      const ics = buildIcs({
+        method: cancel ? 'CANCEL' : 'REQUEST', uid: meeting.ics_uid, sequence: plan.sequence,
+        start: meeting.starts_at, end: meeting.ends_at, summary: meeting.title, description: meeting.description,
+        location: [meeting.location, meeting.location_url].filter(Boolean).join(' - '), url: meeting.location_url,
+        organizer: { email: cfg.fromAddress, name: cfg.fromName },
+        attendees: cancel ? [{ email: to.email, name: to.name }] : mailable(),
+      })
+      await send({ to: to.email, subject: mail.subject, text: mail.text, html: mail.html, ics: { method: cancel ? 'CANCEL' : 'REQUEST', content: ics } })
+
+      // The server accepted it. Record that, and (for an invitation) replace the token.
+      if (cancel) {
+        await c.admin.from('meeting_attendees').update({ last_invite_method: 'CANCEL', last_invite_sequence: plan.sequence, last_invite_key: null, last_send_error: null }).eq('id', to.id)
+      } else {
+        const rot = await c.admin.rpc('meeting_attendee_rotate_token', { p_attendee_id: to.id, p_new_hash: token!.hash, p_expires_at: tokenExpiry(meeting.ends_at) })
+        const patch: Row = {
+          last_invited_at: new Date().toISOString(), last_invite_sequence: plan.sequence, last_invite_method: 'REQUEST',
+          last_invite_key: inviteKey(mf), last_send_error: rot.error ? 'Sent, but the answer link could not be saved. Use Resend.' : null,
+        }
+        if (plan.resetRsvp) { patch.rsvp = 'pending'; patch.rsvp_at = null }
+        await c.admin.from('meeting_attendees').update(patch).eq('id', to.id)
+      }
+      return { ...base, status: 'sent' }
+    } catch (e) {
+      const me = e instanceof MailError ? e : new MailError('unknown', 'The message could not be built or sent.', String((e as Error)?.message ?? ''))
+      console.error(`[send-meeting-invites] ${plan.kind} failed (${me.kind}):`, me.detail || me.message)   // never a body, token or password
+      return fail(me.kind, me.message)
+    }
+  }
+
+  const runAll = async (plans: PlannedSend[]) => {
+    for (let i = 0; i < plans.length; i++) {
+      const row = attendees.find((a) => a.id === plans[i].attendeeId)
+      if (!row) continue
+      results.push(await sendOne(plans[i], row, { recordOnFailure: true }))
+      if (i < plans.length - 1) await sleep(DELAY_MS)
+    }
+  }
+
+  // ── actions ─────────────────────────────────────────────────────────────────
+  if (action === 'resend') {
+    const attendeeId = String(b.attendeeId ?? '')
+    const row = attendees.find((a) => a.id === attendeeId)
+    if (!row) throw new AccountError(404, 'That attendee is no longer on the meeting.', 'not_found')
+    const p = planResend(mf, toAttendeeFacts(row), now)
+    if (!p.ok) {
+      const why: Record<string, [number, string]> = {
+        rate_limited: [429, 'An invitation was sent to this person less than a minute ago. Wait a moment, then try again.'],
+        no_email: [409, 'This person has no email address, so nothing can be sent to them.'],
+        completed: [409, 'This meeting is completed, so it cannot be re-invited.'],
+        cancelled: [409, 'This meeting is cancelled.'],
+        meeting_over: [409, 'This meeting is already over.'],
+        no_time: [409, 'Set a date and time before sending invitations.'],
+      }
+      const [status, message] = why[p.reason]
+      throw new AccountError(status, message, p.reason === 'rate_limited' ? 'rate_limited' : 'conflict')
+    }
+    await runAll([p.send])
+  } else {
+    // removals first: tell the person, then delete the row (the browser can no longer delete attendees itself)
+    const removeIds = Array.isArray(b.removeAttendeeIds) ? (b.removeAttendeeIds as unknown[]).map(String).filter((x) => UUID.test(x)) : []
+    for (const id of removeIds) {
+      const row = attendees.find((a) => a.id === id)
+      if (!row) continue
+      const plan = planRemove(mf, toAttendeeFacts(row), now)
+      let cancelSent = false
+      let error: string | undefined
+      if (plan) {
+        const r = await sendOne(plan, row, { recordOnFailure: false })
+        cancelSent = r.status === 'sent'
+        if (!cancelSent) error = r.error
+        await sleep(DELAY_MS)
+      }
+      const del = await c.admin.from('meeting_attendees').delete().eq('id', id).eq('org_id', c.orgId)
+      if (del.error) throw new AccountError(500, 'Could not remove that attendee. Please try again.')
+      removed.push({ attendeeId: id, name: row.name ?? '', email: row.email, cancelSent, ...(error ? { error } : {}) })
+    }
+    if (removeIds.length) attendees = await loadAttendees()
+
+    const plan = planSync(mf, attendees.map(toAttendeeFacts), now)
+    await runAll(plan.sends)
+  }
+
+  const failed = results.filter((r) => r.status === 'failed').length
+  return json({
+    ok: true,
+    sent: results.filter((r) => r.status === 'sent').length,
+    failed,
+    results,
+    removed,
+    mailConfigured: !cfgError,
+  }, 200, cors)
+})

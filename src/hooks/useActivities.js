@@ -31,6 +31,9 @@ export function useInvalidateActivities() {
     qc.invalidateQueries({ queryKey: activityKeys.global() })
     if (entityType && entityId) {
       qc.invalidateQueries({ queryKey: activityKeys.entity(entityType, entityId) })
+      // step116: the lead / client History tab reads ['timeline', type, id, linked], a different key. Without this the new
+      // line stayed hidden until a hard reload. (Prefix match: covers the linked variants too.)
+      qc.invalidateQueries({ queryKey: ['timeline', entityType, entityId] })
     }
   }
 }

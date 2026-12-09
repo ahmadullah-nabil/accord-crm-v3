@@ -163,7 +163,22 @@ const activities = [
   { id: 'act-1', type: 'task_created', actor: 'Nabil', action: 'created the task', subject: '', detail: 'From the lead History, imported follow-up', entity_type: 'task', entity_id: 'task-2', metadata: {}, occurred_at: '2026-11-11T08:00:00Z' },
 ]
 
+// step116: attendee rows. meeting-1 exercises Resend / Not sent - Retry / every answer chip; meeting-3 (the meeting-detail design)
+// carries the design's three people with answers (Batch 3). Older meetings with no rows still use the read fallback.
+const meetingAttendees = [
+  { id: 'att-1', org_id: ORG_ID, meeting_id: 'meeting-1', kind: 'external', user_id: null, email: 'partha@prime.example', name: 'Partha', legacy: false, rsvp: 'yes', rsvp_at: '2026-12-09T03:00:00Z', last_invited_at: '2026-12-08T05:00:00Z', last_invite_sequence: 0, last_send_error: null, created_at: '2026-12-08T04:00:00Z' },
+  { id: 'att-2', org_id: ORG_ID, meeting_id: 'meeting-1', kind: 'external', user_id: null, email: 'accounts@prime.example', name: 'Accounts desk', legacy: false, rsvp: 'pending', last_invited_at: null, last_invite_sequence: null, last_send_error: 'The mail server refused the sender address. MAIL_FROM_ADDRESS must be the mailbox itself or one of its aliases.', created_at: '2026-12-08T04:00:00Z' },
+  { id: 'att-4', org_id: ORG_ID, meeting_id: 'meeting-1', kind: 'external', user_id: null, email: 'rafiq@prime.example', name: 'Rafiq Hasan', legacy: false, rsvp: 'maybe', rsvp_at: '2026-12-09T04:00:00Z', last_invited_at: '2026-12-08T05:00:00Z', last_invite_sequence: 0, last_send_error: null, created_at: '2026-12-08T04:00:00Z' },
+  { id: 'att-5', org_id: ORG_ID, meeting_id: 'meeting-1', kind: 'external', user_id: null, email: 'tania@prime.example', name: 'Tania Akter', legacy: false, rsvp: 'pending', rsvp_at: null, last_invited_at: '2026-12-08T05:00:00Z', last_invite_sequence: 0, last_send_error: null, created_at: '2026-12-08T04:00:00Z' },
+  { id: 'att-6', org_id: ORG_ID, meeting_id: 'meeting-1', kind: 'external', user_id: null, email: 'imran@prime.example', name: 'Imran Hossain', legacy: false, rsvp: 'no', rsvp_at: '2026-12-09T05:00:00Z', last_invited_at: '2026-12-08T05:00:00Z', last_invite_sequence: 0, last_send_error: null, created_at: '2026-12-08T04:00:00Z' },
+  { id: 'att-7', org_id: ORG_ID, meeting_id: 'meeting-3', kind: 'external', user_id: null, email: 'saidar@carnival.example', name: 'Saidar Rahman', legacy: false, rsvp: 'yes', rsvp_at: '2026-12-09T04:30:00Z', last_invited_at: '2026-12-08T05:00:00Z', last_invite_sequence: 0, last_send_error: null, created_at: '2026-12-08T04:00:00Z' },
+  { id: 'att-8', org_id: ORG_ID, meeting_id: 'meeting-3', kind: 'external', user_id: null, email: 'rafiq@carnival.example', name: 'Rafiq Hasan', legacy: false, rsvp: 'maybe', rsvp_at: '2026-12-08T06:00:00Z', last_invited_at: '2026-12-08T05:00:00Z', last_invite_sequence: 0, last_send_error: null, created_at: '2026-12-08T04:00:00Z' },
+  { id: 'att-9', org_id: ORG_ID, meeting_id: 'meeting-3', kind: 'external', user_id: null, email: 'tania@carnival.example', name: 'Tania Akter', legacy: false, rsvp: 'pending', rsvp_at: null, last_invited_at: '2026-12-08T05:00:00Z', last_invite_sequence: 0, last_send_error: null, created_at: '2026-12-08T04:00:00Z' },
+  { id: 'att-3', org_id: ORG_ID, meeting_id: 'meeting-1', kind: 'external', user_id: null, email: null, name: 'Old Name', legacy: true, rsvp: 'pending', last_invited_at: null, last_invite_sequence: null, last_send_error: null, created_at: '2026-12-08T04:00:00Z' },
+]
+
 export const tables = {
+  meeting_attendees: meetingAttendees,
   profiles: [{ id: USER_ID, name: 'Nabil', email: 'nabil@example.com', department: 'Accord', avatar_url: null, is_active: true, role: 'Admin' }],
   org_modules: ['HR & Admin Portal','Payroll','Attendance','Leave','Provident Fund','Gratuity','FMS'].map((name, i) => ({ id: 'mod-' + (i + 1), org_id: ORG_ID, name, status: 'active', sort_order: (i + 1) * 10 })),
   memberships: [{ user_id: USER_ID, org_id: ORG_ID, role: 'Admin', is_active: true }],

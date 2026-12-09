@@ -10,7 +10,7 @@
 // Supabase uses snake: scheduled_date, scheduled_time, duration_mins, location_url,
 //                      related_type, related_id, related_label, created_at
 //
-// participants and tags are TEXT[] in Postgres and string[] in JS — no rename needed.
+// tags is TEXT[] in Postgres and string[] in JS — no rename needed. participants / attendees are read-only (step116).
 //
 // toApp()  DB row   → app shape   (every SELECT result passes through this)
 // toDb()   app data → DB columns  (every INSERT / UPDATE passes through this)
@@ -121,26 +121,15 @@ function toDb(payload) {
     row.organizer_id = payload.organizerId || null
   if (payload.timezone !== undefined)
     row.timezone = payload.timezone || 'Asia/Dhaka'
-  if (payload.attendees !== undefined)
-    // Normalised here so a stray blank row from the form cannot trip the
-    // shape constraint, which would fail the whole save with a Postgres error
-    // the user cannot act on.
-    row.attendees = (Array.isArray(payload.attendees) ? payload.attendees : [])
-      .filter((a) => a && typeof a.email === 'string' && a.email.trim())
-      .map((a) => ({
-        email:  a.email.trim().toLowerCase(),
-        name:   (a.name ?? '').trim(),
-        source: a.source ?? 'external',
-      }))
+  // step116: `attendees` and `participants` are NOT written any more. The people on a meeting live in
+  // public.meeting_attendees (see meetingAttendeesService.js); the two old columns stay in the table as a read-only
+  // fallback for meetings made before that.
 
   // provider / external_event_id / sync_status / sync_error / last_synced_at /
   // meeting_url are DELIBERATELY not writable from the client. They record what
   // a provider actually did, and calendar-sync owns them. Letting the browser
   // set sync_status='synced' would put a green badge over an event that was
   // never created.
-
-  if (payload.participants !== undefined)
-    row.participants = Array.isArray(payload.participants) ? payload.participants : []
 
   if (payload.tags !== undefined)
     row.tags = Array.isArray(payload.tags) ? payload.tags : []

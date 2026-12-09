@@ -128,7 +128,8 @@ export function LeadsTable() {
               relatedId:    l.id,
               relatedLabel: `${l.name} — ${l.company}`,
               title:        `Meeting — ${l.company}`,
-              participants: l.name ? [l.name] : [],
+              // step116: the lead is invited only if we have their email; a name alone cannot receive an invitation.
+              attendees:    l.email ? [{ kind: 'external', email: l.email, name: l.name || '' }] : [],
             }),
           },
           perms.canDelete && {

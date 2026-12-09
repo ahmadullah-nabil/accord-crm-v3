@@ -50,7 +50,6 @@ export function meetingPayload(form, currentUserId = null) {
     // Claim the meeting for the signed-in user if nobody holds it yet. Existing rows keep their organiser.
     organizerId: form.organizerId ?? currentUserId ?? null,
     timezone:    form.timezone || 'Asia/Dhaka',
-    attendees:   Array.isArray(form.attendees) ? form.attendees : [],
     tags: Array.isArray(form.tags) ? form.tags : (form.tags ? form.tags.split(',').map((t) => t.trim()).filter(Boolean) : []),
     relatedType:  form.relatedType === 'None' ? 'None' : form.relatedType,
     relatedId:    form.relatedType === 'None' ? '' : form.relatedId,

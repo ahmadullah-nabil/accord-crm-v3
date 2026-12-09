@@ -1,21 +1,21 @@
 // ─── AttendeePicker ───────────────────────────────────────────────────────────
 //
-// step115b (Batch 4): the "Attendees" box of design-reference/meeting-form.html — chips on top, one input below:
+// The "Attendees" box of design-reference/meeting-form.html: chips on top, one input below:
 // "Pick a CRM user, or paste an email and press Enter".
 //
-// STORAGE IS UNCHANGED (this is presentation only):
-//   - a CRM user you pick is saved in `participants` (their name), exactly as before;
-//   - a pasted email (or a CRM contact, while the Contacts module is on) is saved in `attendees`
-//     as { email, name, source: 'external' | 'contact' }, with the same checks as before
-//     (a valid address, no duplicates, lower-cased).
-// Nothing is sent from here (invitation sending is Step 116).
+// step116 (Batch 1): ONE list. `value` is an array of attendee items (see src/lib/meetingAttendees.js):
+//   { kind: 'user', userId, email, name }   a CRM user; the email is the one on their profile
+//   { kind: 'external', email, name }       a typed email, or a CRM contact (while the Contacts module is on)
+//   { legacy: true, name }                  a name from an old meeting that could not be matched to one person.
+//                                           Shown as "no email" and never mailed; it can be removed.
+// A typed email is checked for format, lower-cased and de-duplicated (also against a CRM user with that address).
+// The list is saved to meeting_attendees by the meeting hooks. Nothing is sent from here.
 
 import React, { useMemo, useState } from 'react'
 import { useContacts } from '../../hooks/useContacts.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { isModuleEnabled } from '../../config/modules.js'
-
-const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+import { checkNewEmail, dedupeAttendees, normalizeEmail, EMAIL_RE } from '../../lib/meetingAttendees.js'
 
 const CHIP = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-semibold text-[13px]'
 
@@ -26,56 +26,53 @@ const Row = ({ children, onClick }) => (
 )
 
 /**
- * @param {Array}    attendees            [{email,name,source}]
- * @param {Function} onChange             next attendees array
- * @param {Array}    participants         CRM users by name
- * @param {Function} onParticipantsChange next participants array
+ * @param {Array}    value     attendee items
+ * @param {Function} onChange  next attendee items
  */
-export function AttendeePicker({ attendees = [], onChange, participants = [], onParticipantsChange, disabled = false }) {
+export function AttendeePicker({ value = [], onChange, disabled = false }) {
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
 
-  const { names: allNames } = useAssignableMembers()
-  const memberNames = useMemo(() => [...new Set(allNames)], [allNames])
+  const { members } = useAssignableMembers()
   // step109: contact suggestions only while the Contacts module is on; typed emails still work.
   const { data: contactRows = [] } = useContacts()
   const contacts = isModuleEnabled('contacts') ? contactRows : []
 
-  const taken = useMemo(() => new Set(attendees.map((a) => a.email.toLowerCase())), [attendees])
+  const takenEmails = useMemo(() => new Set(value.filter((a) => !a.legacy).map((a) => normalizeEmail(a.email))), [value])
+  const takenUsers = useMemo(() => new Set(value.filter((a) => a.kind === 'user').map((a) => a.userId)), [value])
 
   const q = query.trim().toLowerCase()
+  // CRM users by name or email. One with no email on their profile is listed but cannot be picked (it cannot be invited).
   const userMatches = useMemo(() => {
     if (!q) return []
-    return memberNames.filter((n) => !participants.includes(n) && n.toLowerCase().includes(q)).slice(0, 6)
-  }, [memberNames, participants, q])
+    return members
+      .filter((m) => m.id && m.name && !takenUsers.has(m.id) && !takenEmails.has(normalizeEmail(m.email)))
+      .filter((m) => `${m.name} ${m.email ?? ''}`.toLowerCase().includes(q))
+      .slice(0, 6)
+  }, [members, takenUsers, takenEmails, q])
 
   // Only contacts that have an address can be invited.
   const contactMatches = useMemo(() => {
     if (!q) return []
     return contacts
-      .filter((c) => c.email && !taken.has(c.email.toLowerCase()))
+      .filter((c) => c.email && !takenEmails.has(normalizeEmail(c.email)))
       .filter((c) => `${c.name ?? ''} ${c.email} ${c.company ?? ''}`.toLowerCase().includes(q))
       .slice(0, 6)
-  }, [contacts, q, taken])
+  }, [contacts, q, takenEmails])
 
-  const typedIsEmail = useMemo(() => EMAIL_RE.test(q) && !taken.has(q), [q, taken])
+  const typedIsEmail = useMemo(() => EMAIL_RE.test(q) && !takenEmails.has(q), [q, takenEmails])
 
-  const addAttendee = (attendee) => {
-    const email = attendee.email.trim().toLowerCase()
-    if (!EMAIL_RE.test(email)) { setError('That does not look like an email address.'); return }
-    if (taken.has(email)) { setError('That address is already added.'); return }
-    onChange([...attendees, { ...attendee, email }])
-    setError('')
-    setQuery('')
+  const finish = (next) => { onChange(dedupeAttendees(next)); setError(''); setQuery('') }
+  const addExternal = (email, name, raw) => {
+    const check = checkNewEmail(raw ?? email, value)
+    if (!check.ok) { setError(check.error); return }
+    finish([...value, { kind: 'external', email: check.email, name: name || '' }])
   }
-  const addUser = (name) => {
-    if (!name || participants.includes(name)) return
-    onParticipantsChange?.([...participants, name])
-    setError('')
-    setQuery('')
+  const addUser = (m) => {
+    if (!m.email) { setError(`${m.name} has no email address on their profile, so they cannot be invited.`); return }
+    finish([...value, { kind: 'user', userId: m.id, email: m.email, name: m.name }])
   }
-  const removeAttendee = (email) => onChange(attendees.filter((a) => a.email.toLowerCase() !== email.toLowerCase()))
-  const removeUser = (name) => onParticipantsChange?.(participants.filter((p) => p !== name))
+  const remove = (a) => onChange(value.filter((x) => x !== a))
 
   const matchCount = userMatches.length + contactMatches.length
   const hasMenu = matchCount > 0 || typedIsEmail
@@ -84,31 +81,30 @@ export function AttendeePicker({ attendees = [], onChange, participants = [], on
     if (e.key !== 'Enter') return
     // Inside the meeting form an unhandled Enter would save the meeting instead of adding the person.
     e.preventDefault()
-    if (typedIsEmail) addAttendee({ email: query, name: '', source: 'external' })
+    if (typedIsEmail) addExternal(query, '')
     else if (userMatches.length === 1 && contactMatches.length === 0) addUser(userMatches[0])
     else if (contactMatches.length === 1 && userMatches.length === 0) {
       const c = contactMatches[0]
-      addAttendee({ email: c.email, name: c.name || '', source: 'contact' })
-    } else if (q) setError('Pick a CRM user from the list, or paste a full email address.')
+      addExternal(c.email, c.name)
+    } else if (q.includes('@')) addExternal(query, '')   // says exactly what is wrong: not an address, or already added
+    else if (q) setError('Pick a CRM user from the list, or type a full email address.')
   }
 
   return (
     <div className="flex flex-col gap-1.5">
       <div className="relative border border-gray-300 rounded-xl p-2.5 flex flex-col gap-2.5 focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-600/20">
-        {(participants.length > 0 || attendees.length > 0) && (
+        {value.length > 0 && (
           <div className="flex gap-2 flex-wrap">
-            {participants.map((name) => (
-              <span key={`u-${name}`} className={`${CHIP} bg-teal-50 text-teal-800`}>
-                {name} (CRM user)
-                <button type="button" disabled={disabled} onClick={() => removeUser(name)} aria-label={`Remove ${name}`} className="leading-none text-teal-800">&times;</button>
-              </span>
-            ))}
-            {attendees.map((a) => (
-              <span key={a.email} className={`${CHIP} bg-chip-grey-bg text-chip-grey`}>
-                {a.name ? `${a.name} (${a.email})` : a.email}
-                <button type="button" disabled={disabled} onClick={() => removeAttendee(a.email)} aria-label={`Remove ${a.email}`} className="leading-none">&times;</button>
-              </span>
-            ))}
+            {value.map((a) => {
+              const label = a.legacy ? `${a.name} (no email)` : a.kind === 'user' ? `${a.name || a.email} (CRM user)` : a.name ? `${a.name} (${a.email})` : a.email
+              const tone = a.legacy ? 'bg-chip-grey-bg text-gray-500' : a.kind === 'user' ? 'bg-teal-50 text-teal-800' : 'bg-chip-grey-bg text-chip-grey'
+              return (
+                <span key={a.legacy ? `n-${a.name}` : a.kind === 'user' ? `u-${a.userId}` : `e-${a.email}`} className={`${CHIP} ${tone}`}>
+                  {label}
+                  <button type="button" disabled={disabled} onClick={() => remove(a)} aria-label={`Remove ${a.name || a.email}`} className="leading-none">&times;</button>
+                </span>
+              )
+            })}
           </div>
         )}
         <input
@@ -123,15 +119,15 @@ export function AttendeePicker({ attendees = [], onChange, participants = [], on
         />
         {hasMenu && (
           <ul className="absolute z-20 left-0 right-0 top-full mt-1 rounded-xl border border-gray-200 bg-white shadow-card-lg max-h-56 overflow-auto py-1">
-            {userMatches.map((n) => (
-              <li key={`u-${n}`}><Row onClick={() => addUser(n)}>{n} <span className="text-gray-500">· CRM user</span></Row></li>
+            {userMatches.map((m) => (
+              <li key={`u-${m.id}`}><Row onClick={() => addUser(m)}>{m.name} <span className="text-gray-500">· CRM user{m.email ? '' : ' · no email on file'}</span></Row></li>
             ))}
             {contactMatches.map((c) => (
-              <li key={c.id}><Row onClick={() => addAttendee({ email: c.email, name: c.name || '', source: 'contact' })}>
+              <li key={c.id}><Row onClick={() => addExternal(c.email, c.name)}>
                 {c.name || c.email} <span className="text-gray-500">· {c.email}</span></Row></li>
             ))}
             {typedIsEmail && (
-              <li><Row onClick={() => addAttendee({ email: query, name: '', source: 'external' })}>
+              <li><Row onClick={() => addExternal(query, '')}>
                 <span className="text-teal-700">Add {q}</span></Row></li>
             )}
           </ul>

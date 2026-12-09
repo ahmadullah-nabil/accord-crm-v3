@@ -2,6 +2,8 @@
 import { tables, rpcs, USER_ID, ORG_ID } from './fixtures.js'
 import { invokeFunction } from './fixturesMembers.js'
 
+globalThis.__tables = tables   // step116 Batch 3: lets a browser exercise change a row while a page is open (e.g. an answer arriving)
+
 const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, '')
 const token = `${b64({ alg: 'none' })}.${b64({ sub: USER_ID, org_id: ORG_ID, exp: 4102444800 })}.x`
 const user = { id: USER_ID, email: 'nabil@example.com', user_metadata: { name: 'Nabil' }, email_confirmed_at: '2026-01-01', created_at: '2026-01-01T00:00:00Z' }
@@ -17,6 +19,7 @@ const log = (e) => { (globalThis.__writes ??= []).push(e) }
 const fnFake = {
   'integration-list': async () => ({ data: { accounts: (globalThis.__integrationAccounts ??= [{ id: 'acc-1', provider: 'google', capabilities: ['email', 'calendar'], status: 'connected', account_email: 'nabil@example.com' }]), catalogue: [{ id: 'google', capabilities: ['email', 'calendar'] }, { id: 'microsoft', capabilities: ['email', 'calendar'] }] }, error: null }),
   'integration-disconnect': async (o) => { log({ table: 'fn:integration-disconnect', op: 'invoke', payload: o?.body }); globalThis.__integrationAccounts = (globalThis.__integrationAccounts ?? []).filter((x) => x.id !== o?.body?.accountId); return { data: { disconnected: true, revokedAtProvider: true }, error: null } },
+  'send-meeting-invites': async (o) => { log({ table: 'fn:send-meeting-invites', op: 'invoke', payload: o?.body }); return { data: globalThis.__inviteReply ?? { ok: true, sent: 0, failed: 0, results: [], removed: [], mailConfigured: true }, error: null } },
   'oauth-start': async (o) => { log({ table: 'fn:oauth-start', op: 'invoke', payload: o?.body }); return { data: { authUrl: '#oauth-' + o?.body?.provider + '-' + o?.body?.capability }, error: null } },
 }
 

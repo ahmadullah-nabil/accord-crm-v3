@@ -2,19 +2,22 @@
 //
 // step115b (Batch 4): the slim meeting dialog of design-reference/meeting-form.html:
 //   Title · Related to · Date · Time · Duration (default 30) · Type · Where · Link or address · Attendees · Agenda
-// and a "Save meeting" button. Same mutations, same payload, same validation as before:
+// and a "Save and send invitations" button (step116 Batch 2: it now really sends them, through the send-meeting-invites function). Same mutations, same payload, same validation as before:
 //   - Required: Title, Date, Time, and an Organizer. The design draws no Organizer field, so a NEW meeting's
 //     organizer is the signed-in user; the Organizer select only appears when that name cannot be filled in.
 //   - NOT drawn, so no longer shown, but carried through unchanged on save/edit: Status, Notes, Tags, Time zone.
 //     (A new meeting is 'Scheduled', zone Asia/Dhaka. An edited meeting keeps all of them.)
-//   - Agenda is the old Description. Attendees: CRM users go to `participants`, pasted emails to `attendees`
-//     (see AttendeePicker). No invitation is sent from here and no invitation wording is shown (Step 116).
+//   - Agenda is the old Description. Attendees (step116 Batch 1): ONE list of CRM users and typed emails, saved to
+//     the meeting_attendees table (see AttendeePicker and useMeetings). `participants` / `attendees` are no longer written;
+//     on an older meeting they are shown as a fallback and adopted into the new table when you save.
+//     After the meeting is saved the hooks (useMeetings) store the attendees and call the invitation function; a failed
+//     email never fails the save (see afterMeetingSaved).
 //   - The save-failure banner is kept (a rejected insert must not look like a dead button).
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { useMeetingsStore }                               from '../../stores/meetingsStore.js'
-import { useMeeting, useCreateMeeting, useUpdateMeeting } from '../../hooks/useMeetings.js'
+import { useMeeting, useMeetingAttendees, useCreateMeeting, useUpdateMeeting } from '../../hooks/useMeetings.js'
 import { MEETING_TYPES, LOCATION_TYPES, DURATION_OPTIONS } from '../../lib/meetingsData.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { useAuthStore }        from '../../stores/authStore.js'
@@ -25,6 +28,7 @@ import { FormField } from '../ui/FormKit.jsx'
 import { SelectField } from '../ui/SelectField.jsx'
 import { RelatedPicker } from '../ui/RelatedPicker.jsx'
 import { validateMeeting, meetingPayload, normalizeTime24 } from '../../lib/taskMeetingForm.js'
+import { attendeesToShow, dedupeAttendees } from '../../lib/meetingAttendees.js'
 
 const EMPTY = {
   title:        '',
@@ -37,16 +41,15 @@ const EMPTY = {
   location:     'Google Meet',
   locationUrl:  '',
   organizer:    '',
-  participants: [],
   relatedType:  'None',
   relatedId:    '',
   relatedLabel: '',
   notes:        '',
   tags:         '',
 
+  // step116: the people on the meeting (items, see lib/meetingAttendees.js). Saved to meeting_attendees, not to the meeting row.
+  attendeeItems: [],
   // ── Calendar sync (020) ─────────────────────────────────────────────────
-  // Who an external calendar invitation would go to (separate from `participants`).
-  attendees:    [],
   // IANA zone, never an offset.
   timezone:     'Asia/Dhaka',
   // Set from the signed-in user on save: calendar-sync needs an auth user id to know whose calendar hosts the event.
@@ -65,6 +68,7 @@ export function MeetingFormModal() {
   const isEdit = editModalOpen
 
   const { data: existingMeeting } = useMeeting(isEdit ? selectedMeetingId : null)
+  const { data: attendeeRows, isFetched: attendeesFetched } = useMeetingAttendees(isEdit ? selectedMeetingId : null)
   const { names: organizerNames } = useAssignableMembers()
   const createMutation = useCreateMeeting()
   const updateMutation = useUpdateMeeting()
@@ -83,15 +87,16 @@ export function MeetingFormModal() {
         setForm({
           ...existingMeeting,
           tags: (existingMeeting.tags || []).join(', '),
-          participants: existingMeeting.participants || [],
           durationMins: existingMeeting.durationMins ?? 30,
-          attendees:    existingMeeting.attendees   || [],
+          attendeeItems: [],
           timezone:     existingMeeting.timezone    || 'Asia/Dhaka',
           organizerId:  existingMeeting.organizerId ?? null,
         })
       } else {
         // New meeting: any prefill from the caller (e.g. a lead's "New meeting") wins.
-        setForm({ ...EMPTY, organizer: defaultOrganizer, ...(prefillData || {}) })
+        // A caller's prefill may carry `attendees` (items, e.g. the lead's email); the old `participants` name list is not used.
+        const { attendees: pre = [], participants: _ignored, ...rest } = prefillData || {}
+        setForm({ ...EMPTY, organizer: defaultOrganizer, ...rest, attendeeItems: dedupeAttendees(pre) })
       }
       setSubmitTried(false)
       // A failure from the last time this dialog was open must not greet the next meeting.
@@ -100,6 +105,16 @@ export function MeetingFormModal() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, isEdit, existingMeeting?.id])
+
+  // Editing: the current attendees arrive from their own query. Seed the list once per opening, after they have loaded;
+  // an older meeting with no rows shows what was stored before (and saving adopts it into the new table).
+  const seeded = useRef(false)
+  useEffect(() => { seeded.current = false }, [isOpen, selectedMeetingId])
+  useEffect(() => {
+    if (!isOpen || !isEdit || !existingMeeting || !attendeesFetched || seeded.current) return
+    seeded.current = true
+    setForm((f) => ({ ...f, attendeeItems: attendeesToShow(existingMeeting, attendeeRows) }))
+  }, [isOpen, isEdit, existingMeeting, attendeesFetched, attendeeRows])
 
   // The team list arrives after the dialog opened (cold start): fill my name once, only into an empty organizer.
   useEffect(() => {
@@ -115,7 +130,11 @@ export function MeetingFormModal() {
     e.preventDefault()
     setSubmitTried(true)
     if (Object.keys(errors).length) return
-    const payload = meetingPayload(form, currentUserId)
+    // A meeting that failed halfway (saved, attendees not) must not be created a second time: the button closes instead.
+    if (failure?.partial) { close(); return }
+    // On an edit the list is only sent once it has loaded, so a slow load can never wipe the attendees.
+    const attendeeList = !isEdit || seeded.current ? dedupeAttendees(form.attendeeItems) : undefined
+    const payload = { ...meetingPayload(form, currentUserId), attendeeList }
     if (isEdit) {
       updateMutation.mutate({ id: existingMeeting.id, data: payload }, { onSuccess: close })
     } else {
@@ -151,7 +170,7 @@ export function MeetingFormModal() {
         <>
           <button type="button" onClick={close} className="btn-secondary" disabled={isPending}>Cancel</button>
           <button type="submit" form="meeting-form" className="btn-primary" disabled={isPending}>
-            {isPending ? 'Saving…' : 'Save meeting'}
+            {isPending ? 'Saving…' : failure?.partial ? 'Close' : 'Save and send invitations'}
           </button>
         </>
       }
@@ -206,7 +225,7 @@ export function MeetingFormModal() {
             </FormField>
           </div>
 
-          <FormField label="Link or address">
+          <FormField label="Link or address" hint="Used in the invitation email.">
             <input className="input-base" placeholder="Pasted link, or office address"
                    value={form.locationUrl ?? ''} onChange={setField('locationUrl')} />
           </FormField>
@@ -220,12 +239,10 @@ export function MeetingFormModal() {
             </FormField>
           )}
 
-          <FormField label="Attendees">
+          <FormField label="Attendees" hint="CRM users and the emails you paste get a calendar invitation when you save. You do not invite anyone by hand.">
             <AttendeePicker
-              attendees={form.attendees}
-              onChange={(next) => setForm((f) => ({ ...f, attendees: next }))}
-              participants={form.participants}
-              onParticipantsChange={(next) => setForm((f) => ({ ...f, participants: next }))}
+              value={form.attendeeItems}
+              onChange={(next) => setForm((f) => ({ ...f, attendeeItems: next }))}
               disabled={isPending}
             />
           </FormField>

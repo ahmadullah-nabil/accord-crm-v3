@@ -4,7 +4,7 @@
 // and Add activity dialog. No React, no Supabase — so it is unit-testable.
 //
 // WHAT FEEDS THE TABLE (nothing new is stored for display):
-//   activities   note_added, followup_logged (Call/Meeting/Email/Visit entries),
+//   activities   meeting-engine lines (metadata.engine: invitations, answers), note_added, followup_logged (Call/Meeting/Email/Visit entries),
 //                followup_scheduled (legacy), followup_done / followup_rescheduled
 //                (written by this step), lead_created / lead_updated (system)
 //   meetings     real meeting rows for the lead
@@ -121,6 +121,15 @@ export function buildHistoryRows({ events = [], meetings = [], tasks = [], email
     // hasTime=false marks a back-dated entry whose time-of-day is synthetic.
     const timeKnown = m.hasTime !== false
     const base = { id: 'ev' + e.id, date: e.occurredAt, timeKnown, by: e.actor, source: null, evType: e.type }
+    // step116 Batch 3: lines the meetings engine writes on the lead / client (invitations sent, rescheduled, cancelled, and an
+    // attendee's answer) show as quiet system lines, like 'lead created'. They are the only meeting events shown here: the
+    // meeting's own row below carries its facts, but it cannot say who answered or when invitations went out.
+    if (m.engine === true) {
+      rows.push({ ...base, kind: 'system', system: true,
+        description: `${e.action}${e.subject ? ` "${e.subject}"` : ''}${e.detail ? ` — ${e.detail}` : ''}`,
+        outcome: '', files: [], followUp: '', overdue: false })
+      continue
+    }
     const taskId = m.followupTaskId
     if (taskId) referenced.add(taskId)
     const linkedTask = taskId ? taskById.get(taskId) : null

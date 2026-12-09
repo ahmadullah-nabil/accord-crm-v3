@@ -67,7 +67,7 @@ export const useMeetingsStore = create((set, get) => ({
   //     relatedType:  'Lead',
   //     relatedId:    lead.id,
   //     relatedLabel: `${lead.name} — ${lead.company}`,
-  //     participants: [lead.name],
+  //     attendees:    [{ kind: 'external', email: lead.email, name: lead.name }],   // step116: items; `participants` is no longer used
   //     title:        `Meeting — ${lead.company}`,
   //   })
   openAddModalWithPrefill: (data) =>

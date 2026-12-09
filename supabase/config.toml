@@ -66,3 +66,16 @@ verify_jwt = true          # Admin only
 
 [functions.clear-must-change]
 verify_jwt = true          # the signed-in person, for their own account only
+
+# ── step116 Batch 2: meeting invitations ─────────────────────────────────────────
+[functions.send-meeting-invites]
+verify_jwt = true          # a signed-in member who can see the meeting (re-checked inside, with the caller's own row level security)
+
+[functions.mail-test]
+verify_jwt = true          # TEMPORARY. Admin only, sends one test email to the caller's own address. Removed in Batch 4.
+
+# ── step116 Batch 3: answer links ────────────────────────────────────────────────
+[functions.meeting-rsvp]
+# MUST be false: the person answering from an email has no account and no session. Authenticity is the
+# hashed, per-send token; failed lookups are limited per IP; only the confirm button's POST records anything.
+verify_jwt = false

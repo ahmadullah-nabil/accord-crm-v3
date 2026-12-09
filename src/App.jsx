@@ -14,6 +14,7 @@ import { LoginPage }              from './pages/auth/LoginPage.jsx'
 import { ForgotPasswordPage }      from './pages/auth/ForgotPasswordPage.jsx'
 import { ResetPasswordPage }       from './pages/auth/ResetPasswordPage.jsx'
 import { AcceptInvitePage }        from './pages/auth/AcceptInvitePage.jsx'
+import { MeetingRsvpPage }        from './pages/MeetingRsvpPage.jsx'
 import { EmailVerificationPage }   from './pages/auth/EmailVerificationPage.jsx'
 
 import { DashboardPage } from './pages/DashboardPage.jsx'
@@ -81,6 +82,8 @@ export default function App() {
             GuestRoute. */}
         <Route path="/signup" element={<Navigate to="/login" replace state={{ notice: 'Access is by invitation. Ask your admin for a link.' }} />} />
         <Route path="/accept-invite" element={<AcceptInvitePage />} />
+        {/* step116: answer link from a meeting email. Public (no sign-in): confirm-to-record page. */}
+        <Route path="/meeting-rsvp" element={<MeetingRsvpPage />} />
 
         {/* Protected app routes */}
         <Route

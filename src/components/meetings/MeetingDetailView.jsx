@@ -3,20 +3,29 @@
 // header card (date tile, title, chips, time, place, Join / Reschedule / Cancel), then two columns:
 // Agenda, Outcome notes and Follow-up tasks on the left; Attendees and Related record on the right.
 //
-// LEFT OUT ON PURPOSE (Step 116, not built yet): the Yes / Maybe / No / No reply chips and counts, the per-person
-// answer chip, "Resend", the "Answers come from…" line and the Reminders card (it promises invitation behaviour).
-// Attendees are a plain list.
+// Step 116 Batch 3 added the answer chips (Yes / Maybe / No / No reply), the count summary and the "Answers come from…" line.
+// They show only for people who CAN answer (a stored attendee with an email who was sent an invitation); the organizer is not
+// an attendee row, so no answer is drawn or counted for them (the design draws a Yes for the organizer; there is no data behind it).
+// STILL LEFT OUT (Batch 4): the Reminders card (it promises a 30-minute notification that does not exist yet).
 // KEPT THOUGH NOT DRAWN, because they are real and permission-gated today: Delete (a quiet link under the buttons)
-// and the calendar sync card (the only control that adds the event to a calendar).
+// and the calendar sync card (the only control that adds the event to a calendar). Step 116: the card is hidden on a meeting
+// whose attendees are managed by the meetings engine (it would send a second invitation to the same people).
 import React from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
 import { Avatar } from '../ui/Avatar.jsx'
 import { CalendarSyncCard } from './CalendarSyncCard.jsx'
+import { attendeesToShow, isEngineManaged, answerCounts } from '../../lib/meetingAttendees.js'
 import { daysFromToday } from '../../lib/meetingsData.js'
 import { parseLocalDate } from '../../lib/dates.js'
 
 const CHIP = 'badge leading-[1.45]'
+// The design's answer chips: Yes green, Maybe amber, No red, No reply grey. The words carry the meaning, never colour alone.
+const ANSWER_CHIP = {
+  yes: 'bg-chip-green-bg text-chip-green', maybe: 'bg-chip-amber-bg text-chip-amber',
+  no: 'bg-chip-red-bg text-chip-red', pending: 'bg-chip-grey-bg text-chip-grey',
+}
+const ANSWER_WORD = { yes: 'Yes', maybe: 'Maybe', no: 'No', pending: 'No reply' }
 const CARD = 'bg-white border border-gray-200 rounded-3xl p-[22px] flex flex-col'
 
 // Words carry the status; the colours are the design's chips (a status is never colour alone).
@@ -62,10 +71,22 @@ export function joinLabel(location) {
 
 const relatedHref = (type, id) => (type === 'Lead' && id ? `/leads/${id}` : null)
 
-/** People for the plain list: the emailed attendees, or the older participants (names only). */
-export function attendeeList(meeting) {
-  if (meeting.attendees?.length) return meeting.attendees.map((a) => ({ name: a.name || a.email, sub: a.name ? a.email : '' }))
-  return (meeting.participants ?? []).map((p) => ({ name: p, sub: '' }))
+/**
+ * People for the plain list (step116): the rows of meeting_attendees, or - for a meeting made before that table - what was
+ * stored in the older columns. A name-only person is shown with "No email on file" (nothing is sent to them).
+ */
+export function attendeeList(meeting, rows) {
+  return attendeesToShow(meeting, rows).map((a) => ({
+    id: a.id ?? null,
+    name: a.name || a.email,
+    sub: a.legacy ? 'No email on file' : a.name ? a.email : '',
+    // step116 Batch 2: only a stored attendee with an email can be (re)sent an invitation.
+    canSend: Boolean(a.id && !a.legacy && a.email),
+    sent: Boolean(a.lastInvitedAt),
+    error: a.lastSendError ?? '',
+    rsvp: a.rsvp ?? 'pending',
+    canAnswer: Boolean(a.id && !a.legacy && a.email && a.lastInvitedAt),
+  }))
 }
 
 function DateTile({ date }) {
@@ -81,14 +102,15 @@ function DateTile({ date }) {
 }
 
 export function MeetingDetailView({
-  meeting, organizerRole, perms = {}, tasks = [], onReschedule, onCancel, onComplete, onDelete, onCreateFollowUp, busy,
+  meeting, attendeeRows, onResend, resendingId, organizerRole, perms = {}, tasks = [], onReschedule, onCancel, onComplete, onDelete, onCreateFollowUp, busy,
 }) {
   const navigate = useNavigate()
   const open = meeting.status === 'Scheduled' || meeting.status === 'Rescheduled'
   const when = whenLine(meeting)
   const note = whenNote(meeting)
   const place = [meeting.location, (meeting.locationUrl || '').replace(/^https?:\/\//, '')].filter(Boolean).join(', ')
-  const people = attendeeList(meeting)
+  const people = attendeeList(meeting, attendeeRows)
+  const counts = answerCounts(people)
   const href = meeting.relatedType && meeting.relatedType !== 'None' ? relatedHref(meeting.relatedType, meeting.relatedId) : null
   const hasRelated = meeting.relatedType && meeting.relatedType !== 'None'
 
@@ -173,6 +195,13 @@ export function MeetingDetailView({
         <div className="w-[390px] flex-none flex flex-col gap-4">
           <div className={`${CARD} gap-4`}>
             <div className="text-ds-15 font-bold">Attendees</div>
+            {counts.total > 0 && (
+              <div className="flex gap-2 flex-wrap" aria-label="Answers so far">
+                {['yes', 'maybe', 'no', 'pending'].map((k) => (
+                  <span key={k} className={`px-2.5 py-1 rounded-full text-ds-12.5 font-semibold ${ANSWER_CHIP[k]}`}>{ANSWER_WORD[k]} {counts[k]}</span>
+                ))}
+              </div>
+            )}
             <div className="flex flex-col gap-3.5">
               {meeting.organizer && (
                 <div className="flex items-center gap-3">
@@ -190,10 +219,30 @@ export function MeetingDetailView({
                     <div className="font-semibold">{p.name}</div>
                     {p.sub && <div className="text-ds-12.5 text-gray-500 truncate">{p.sub}</div>}
                   </div>
+                  {/* Resend is drawn. "Not sent - Retry" is the failure state the engine adds: a person never invited, or whose last email failed. */}
+                  {p.canSend && open && perms.canEdit && onResend && (
+                    <>
+                      {(!p.sent || p.error) && (
+                        <span title={p.error || 'No invitation has been sent to this person yet.'}
+                              className="px-2.5 py-[3px] rounded-full text-ds-12 font-semibold bg-chip-red-bg text-chip-red">Not sent</span>
+                      )}
+                      {/* The design draws Resend only for a person who has not answered; someone who said Yes / Maybe / No has no Resend. */}
+                      {(!p.sent || p.error || p.rsvp === 'pending') && (
+                        <button type="button" disabled={resendingId === p.id} onClick={() => onResend(p.id)}
+                                className="text-ds-12.5 font-semibold text-teal-700 hover:underline mr-1.5 disabled:opacity-50">
+                          {!p.sent || p.error ? 'Retry' : 'Resend'}
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {p.canAnswer && (
+                    <span className={`px-2.5 py-[3px] rounded-full text-ds-12 font-semibold ${ANSWER_CHIP[p.rsvp] ?? ANSWER_CHIP.pending}`}>{ANSWER_WORD[p.rsvp] ?? ANSWER_WORD.pending}</span>
+                  )}
                 </div>
               ))}
               {!meeting.organizer && people.length === 0 && <div className="text-sm text-gray-500">No attendees.</div>}
             </div>
+            {counts.total > 0 && <div className="text-ds-12.5 text-gray-500">Answers come from the Yes, No and Maybe buttons in each invitation email.</div>}
           </div>
 
           {hasRelated && (
@@ -206,7 +255,8 @@ export function MeetingDetailView({
             </div>
           )}
 
-          <CalendarSyncCard meeting={meeting} />
+          {/* step116: invitations for a meeting with attendees are handled by the meetings engine, so the old calendar-sync card is hidden for it. */}
+          {attendeeRows !== undefined && !isEngineManaged(attendeeRows) && <CalendarSyncCard meeting={meeting} />}
         </div>
       </div>
     </>

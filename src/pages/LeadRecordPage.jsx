@@ -179,7 +179,8 @@ export function LeadRecordPage() {
   const newMeeting = () => openMeetingWithPrefill({
     relatedType: 'Lead', relatedId: lead.id,
     relatedLabel: `${lead.name || ''}${lead.name && lead.company ? ' — ' : ''}${lead.company || ''}`,
-    participants: lead.name ? [lead.name] : [],
+    // step116: the lead is invited only if we have their email; a name alone cannot receive an invitation.
+    attendees: hasValue(lead.email) ? [{ kind: 'external', email: lead.email, name: lead.name || '' }] : [],
     title: `Meeting — ${lead.company || lead.name}`,
   })
 

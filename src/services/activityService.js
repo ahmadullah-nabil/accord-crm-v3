@@ -58,6 +58,7 @@ export async function logActivity({
   entityType = null,
   entityId = null,
   entityLabel = null,
+  metadata = null,        // step116: optional JSON (the meetings engine marks its History lines with { engine: true })
 }) {
   try {
     await supabase.from('activities').insert({
@@ -70,6 +71,7 @@ export async function logActivity({
       entity_type:  entityType,
       entity_id:    entityId   ? String(entityId) : null,
       entity_label: entityLabel,
+      ...(metadata ? { metadata } : {}),
     })
   } catch {
     // Intentionally silent — activity logging must never break primary flows
