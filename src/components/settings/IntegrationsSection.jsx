@@ -1,21 +1,44 @@
+// ─── IntegrationsSection ──────────────────────────────────────────────────────
+// step115b Batch 5: design-reference/settings-integrations.html - ONE card "Integrations" with ONE row per provider (44px letter tile, bold name,
+// muted line) and two small lines inside it, Mail and Calendar, each with its own status chip and Connect / Disconnect button (they stay
+// separate connections; connecting only one is a real choice). Behaviour is unchanged: same hooks and Edge Functions, grouping is in lib/integrationsView.js.
+// Providers shown are the ones the code knows today (server catalogue, else LOCAL_CATALOGUE).
 import React, { useState } from 'react'
-import {
-  Mail, Calendar, Check, Loader2, AlertCircle, Plug, Unplug, Info,
-} from 'lucide-react'
+import { Check, AlertCircle, Info } from 'lucide-react'
 import {
   useIntegrations, useConnectIntegration, useDisconnectIntegration, useOAuthCallbackResult,
 } from '../../hooks/useIntegrations.js'
 import { PROVIDER_META, ERROR_MESSAGES, LOCAL_CATALOGUE } from '../../services/integrationsService.js'
-import { SettingCard, StoredPreferenceNote } from './SettingsShared.jsx'
+import { SettingCard } from './SettingsShared.jsx'
 import { Skeleton } from '../ui/Skeleton.jsx'
+import { providerRows } from '../../lib/integrationsView.js'
 
-const CAPABILITY_ICON = { email: Mail, calendar: Calendar }
-
+// status chip: text always says the state (never colour alone)
 const STATUS_STYLE = {
-  connected:       { label: 'Connected',        cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  reauth_required: { label: 'Reconnect needed', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-  revoked:         { label: 'Revoked',          cls: 'bg-gray-50 text-gray-600 border-gray-200' },
-  error:           { label: 'Error',            cls: 'bg-red-50 text-red-600 border-red-200' },
+  connected:       { label: 'Connected',        cls: 'bg-chip-green-bg text-chip-green' },
+  reauth_required: { label: 'Reconnect needed', cls: 'bg-chip-amber-bg text-chip-amber' },
+  revoked:         { label: 'Revoked',          cls: 'bg-chip-grey-bg text-chip-grey' },
+  error:           { label: 'Error',            cls: 'bg-chip-red-bg text-chip-red' },
+}
+const NOT_CONNECTED = { label: 'Not connected', cls: 'bg-chip-grey-bg text-chip-grey' }
+
+const CAPABILITY_LINE = {
+  email:    'Sends email from the CRM as you. Send-only.',
+  calendar: 'Adds your meetings to this calendar.',
+}
+
+function Notice({ tone, icon: Icon, children }) {
+  const cls = {
+    ok:    'border-[#CBE6D3] bg-chip-green-bg text-chip-green',
+    warn:  'border-[#F0D9A8] bg-[#FFF8EC] text-chip-amber',
+    error: 'border-[#F4C7C3] bg-chip-red-bg text-chip-red',
+  }[tone]
+  return (
+    <div role={tone === 'error' ? 'alert' : 'status'} className={`flex items-start gap-2 rounded-[10px] border px-3.5 py-2.5 ${cls}`}>
+      <Icon size={14} className="mt-0.5 flex-shrink-0" />
+      <div className="text-ds-13 min-w-0">{children}</div>
+    </div>
+  )
 }
 
 export function IntegrationsSection() {
@@ -31,241 +54,109 @@ export function IntegrationsSection() {
 
   const accounts = data?.accounts ?? []
 
-  // The server catalogue is authoritative when reachable. When it is not — the
-  // Edge Functions are not deployed, or the network failed — fall back to the
-  // locally known providers so the page still renders something truthful.
-  // Previously this was `data?.catalogue ?? []`, which produced an empty card.
+  // The server catalogue is authoritative when reachable; otherwise the locally known providers, so the page is never an empty card.
   const catalogue = data?.catalogue?.length ? data.catalogue : LOCAL_CATALOGUE
 
-  // Connecting requires the backend. When it is unavailable the cards still
-  // render, but every Connect button is disabled rather than failing on click.
+  // Connecting needs the backend; when it is unavailable every Connect is disabled instead of failing on click.
   const backendUnavailable = isError || error?.code === 'not_deployed'
-
-  const accountsFor = (provider) => accounts.filter((a) => a.provider === provider)
+  const notDeployed = error?.code === 'not_deployed'
 
   const handleConnect = (provider, capability) => {
     setNote(null)
     setPending(`${provider}:${capability}`)
-    connectMutation.mutate({ provider, capability }, {
-      onError: () => setPending(null),
-    })
+    connectMutation.mutate({ provider, capability }, { onError: () => setPending(null) })
   }
 
   const handleDisconnect = (account) => {
     setNote(null)
-    disconnectMutation.mutate(account.id, {
-      onSuccess: (res) => { if (res.note) setNote(res.note) },
-    })
+    disconnectMutation.mutate(account.id, { onSuccess: (res) => { if (res.note) setNote(res.note) } })
   }
 
   return (
-    <div className="space-y-4">
-      {/* Result of the OAuth round trip. A failed authorization NEVER renders
-          as connected — the callback function only writes 'connected' after
-          both the token exchange and the identity fetch have succeeded. */}
+    <SettingCard
+      title="Integrations"
+      description="Each person connects their own account. Emails and calendar entries are sent as you."
+    >
+      {/* Result of the OAuth round trip. A failed authorization NEVER renders as connected. */}
       {callback?.status === 'connected' && (
-        <div className="card p-3 flex items-start gap-2 border-emerald-200 bg-emerald-50/40">
-          <Check size={14} className="text-emerald-600 mt-0.5 flex-shrink-0" />
-          <p className="text-xs text-emerald-800">
-            {PROVIDER_META[callback.provider]?.label ?? callback.provider} connected successfully.
-          </p>
-        </div>
+        <Notice tone="ok" icon={Check}>{PROVIDER_META[callback.provider]?.label ?? callback.provider} connected successfully.</Notice>
       )}
       {callback?.status === 'error' && (
-        <div className="card p-3 flex items-start gap-2 border-red-200 bg-red-50/40">
-          <AlertCircle size={14} className="text-red-500 mt-0.5 flex-shrink-0" />
-          <p className="text-xs text-red-700">
-            {ERROR_MESSAGES[callback.reason] ?? ERROR_MESSAGES.provider_error}
-          </p>
-        </div>
+        <Notice tone="error" icon={AlertCircle}>{ERROR_MESSAGES[callback.reason] ?? ERROR_MESSAGES.provider_error}</Notice>
       )}
-      {note && (
-        <div className="card p-3 flex items-start gap-2 border-amber-200 bg-amber-50/40">
-          <Info size={14} className="text-amber-600 mt-0.5 flex-shrink-0" />
-          <p className="text-xs text-amber-800">{note}</p>
-        </div>
-      )}
+      {note && <Notice tone="warn" icon={Info}>{note}</Notice>}
       {isError && (
-        <div className={`card p-3 flex items-start gap-2 ${
-          error?.code === 'not_deployed'
-            ? 'border-amber-200 bg-amber-50/40'   // setup step, not a fault
-            : 'border-red-200 bg-red-50/40'
-        }`}>
-          <AlertCircle
-            size={14}
-            className={`mt-0.5 flex-shrink-0 ${
-              error?.code === 'not_deployed' ? 'text-amber-600' : 'text-red-500'
-            }`}
-          />
-          <div className="min-w-0">
-            <p className={`text-xs ${
-              error?.code === 'not_deployed' ? 'text-amber-800' : 'text-red-700'
-            }`}>
-              {ERROR_MESSAGES[error?.code] ?? 'Could not load your integrations.'}
+        <Notice tone={notDeployed ? 'warn' : 'error'} icon={AlertCircle}>
+          <p>{ERROR_MESSAGES[error?.code] ?? 'Could not load your integrations.'}</p>
+          {notDeployed && (
+            <p className="mt-1">
+              Deploy them with <code className="font-mono">supabase functions deploy</code> and run{' '}
+              <code className="font-mono">017_integrations.sql</code>. The providers below are shown for reference and cannot be connected yet.
             </p>
-            {error?.code === 'not_deployed' && (
-              <p className="text-xs text-amber-700/80 mt-1">
-                Deploy them with{' '}
-                <code className="font-mono bg-amber-100/70 rounded px-1 py-0.5">
-                  supabase functions deploy
-                </code>{' '}
-                and run <code className="font-mono bg-amber-100/70 rounded px-1 py-0.5">017_integrations.sql</code>.
-                The providers below are shown for reference and cannot be connected yet.
-              </p>
-            )}
-          </div>
-        </div>
+          )}
+        </Notice>
       )}
 
-      <SettingCard
-        title="Email & Calendar"
-        description="Connect an external account so Accord CRM can send email and manage calendar events on your behalf."
-      >
-        <StoredPreferenceNote>
-          Email and calendar are <strong>separate permissions</strong> — connect
-          either one without the other. Accord CRM requests <strong>send-only</strong>{' '}
-          email access and never requests permission to read your inbox.
-        </StoredPreferenceNote>
-
-        <div className="space-y-3">
-          {catalogue.map((provider) => (
-            <ProviderCard
-              key={provider.id}
-              provider={provider}
-              accounts={accountsFor(provider.id)}
-              pending={pending}
-              isDisconnecting={disconnectMutation.isPending}
-              disabled={backendUnavailable}
-              onConnect={handleConnect}
-              onDisconnect={handleDisconnect}
-            />
-          ))}
-        </div>
-      </SettingCard>
-
-      {/* Placeholder only — deliberately non-functional this phase. */}
-      <SettingCard
-        title="Other providers"
-        description="Additional mail and calendar servers will be supported in a future release."
-      >
-        <div className="flex items-center justify-between gap-4 rounded-xl border border-dashed border-gray-200 px-4 py-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Plug size={16} className="text-gray-300 flex-shrink-0" />
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-gray-500">IMAP / SMTP · CalDAV · Exchange</p>
-              <p className="text-xs text-gray-400 mt-0.5">
-                The integration layer is provider-agnostic, so these plug in without schema changes.
-              </p>
+      <div>
+        {providerRows(catalogue, accounts, PROVIDER_META).map((row) => (
+          <div key={row.id} className="flex gap-4 items-start py-4 border-t border-gray-200">
+            <div aria-hidden="true" className="w-11 h-11 rounded-[10px] bg-gray-50 flex items-center justify-center font-bold text-gray-600 flex-none">
+              {row.label.charAt(0)}
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="font-bold">{row.label}</div>
+              {row.description && <div className="text-ds-13 text-gray-500">{row.description}</div>}
+              <div className="mt-2.5 flex flex-col gap-2">
+                {row.lines.map((ln) => {
+                  const { account } = ln
+                  const isPending = pending === `${row.id}:${ln.capability}`
+                  const status = account ? (STATUS_STYLE[account.status] ?? STATUS_STYLE.error) : NOT_CONNECTED
+                  return (
+                    <div key={ln.capability} className="flex items-center gap-3">
+                      <div className="flex-1 min-w-0 text-ds-13">
+                        <span className="font-semibold text-gray-900">{ln.label}</span>
+                        <span className="text-gray-500">
+                          {account ? `: connected as ${account.account_email || account.account_name || 'your account'}` : ': ' + CAPABILITY_LINE[ln.capability]}
+                        </span>
+                        {account && account.status !== 'connected' && account.last_error && (
+                          <div className="text-ds-12.5 text-chip-amber truncate">{account.last_error}</div>
+                        )}
+                      </div>
+                      <span className={`badge ${status.cls}`}>{status.label}</span>
+                      {account ? (
+                        <button type="button" className="btn-secondary !min-h-9 !px-3 text-ds-13" onClick={() => handleDisconnect(account)} disabled={disconnectMutation.isPending}
+                                aria-label={`Disconnect ${row.label} ${ln.label}`}>
+                          Disconnect
+                        </button>
+                      ) : (
+                        <button type="button" className="btn-primary !min-h-9 !px-3 text-ds-13" onClick={() => handleConnect(row.id, ln.capability)}
+                                disabled={isPending || backendUnavailable} aria-label={`Connect ${row.label} ${ln.label}`}
+                                title={backendUnavailable ? 'Integration service is not deployed yet' : undefined}>
+                          {isPending ? 'Opening…' : 'Connect'}
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
             </div>
           </div>
-          <span className="text-xs font-bold uppercase tracking-wider text-gray-400
-                           bg-gray-50 border border-gray-200 rounded-full px-2.5 py-1 flex-shrink-0">
-            Coming later
-          </span>
-        </div>
-      </SettingCard>
-    </div>
-  )
-}
-
-// ── Provider card ─────────────────────────────────────────────────────────────
-function ProviderCard({ provider, accounts, pending, isDisconnecting, disabled, onConnect, onDisconnect }) {
-  const meta = PROVIDER_META[provider.id] ?? { label: provider.id, capabilityLabels: {} }
-
-  return (
-    <div className="rounded-xl border border-gray-100 overflow-hidden">
-      <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-gray-50/60 border-b border-gray-100">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-gray-900">{meta.label}</p>
-          {meta.note && <p className="text-xs text-gray-500 mt-0.5">{meta.note}</p>}
-        </div>
+        ))}
       </div>
-
-      <div className="divide-y divide-gray-50">
-        {provider.capabilities.map((capability) => {
-          const Icon = CAPABILITY_ICON[capability] ?? Plug
-          // A capability is connected when some account for this provider holds it.
-          const account = accounts.find((a) => (a.capabilities ?? []).includes(capability))
-          const isPending = pending === `${provider.id}:${capability}`
-          const status = account ? (STATUS_STYLE[account.status] ?? STATUS_STYLE.error) : null
-
-          return (
-            <div key={capability} className="flex items-center justify-between gap-3 px-4 py-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <Icon size={15} className="text-gray-400 flex-shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-gray-900">
-                    {meta.capabilityLabels?.[capability]
-                      ?? capability.charAt(0).toUpperCase() + capability.slice(1)}
-                  </p>
-                  {account ? (
-                    <p className="text-xs text-gray-500 truncate">
-                      {account.account_email || account.account_name || 'Connected account'}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-gray-400">Not connected</p>
-                  )}
-                  {account?.status !== 'connected' && account?.last_error && (
-                    <p className="text-xs text-amber-600 mt-0.5 truncate">{account.last_error}</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 flex-shrink-0">
-                {status && (
-                  <span className={`text-xs font-bold uppercase tracking-wider
-                                    border rounded-full px-2 py-0.5 ${status.cls}`}>
-                    {status.label}
-                  </span>
-                )}
-
-                {account ? (
-                  <button
-                    type="button"
-                    onClick={() => onDisconnect(account)}
-                    disabled={isDisconnecting}
-                    className="btn-secondary py-1.5 px-3 text-xs gap-1.5"
-                  >
-                    {isDisconnecting
-                      ? <Loader2 size={12} className="animate-spin" />
-                      : <Unplug size={12} />}
-                    Disconnect
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onConnect(provider.id, capability)}
-                    disabled={isPending || disabled}
-                    title={disabled ? 'Integration service is not deployed yet' : undefined}
-                    className="btn-primary py-1.5 px-3 text-xs gap-1.5 min-w-[92px]"
-                  >
-                    {isPending
-                      ? <><Loader2 size={12} className="animate-spin" /> Opening…</>
-                      : 'Connect'}
-                  </button>
-                )}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-    </div>
+    </SettingCard>
   )
 }
 
 function IntegrationsSkeleton() {
   return (
-    <div className="space-y-4">
-      <div className="card p-6 space-y-4">
-        <Skeleton className="h-4 w-40" />
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="rounded-xl border border-gray-100 p-4 space-y-3">
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-10 w-full rounded-xl" />
-            <Skeleton className="h-10 w-full rounded-xl" />
-          </div>
-        ))}
-      </div>
+    <div className="bg-white border border-gray-200 rounded-3xl p-[22px] flex flex-col gap-4" aria-busy="true" aria-label="Loading integrations">
+      <Skeleton className="h-4 w-40" />
+      {Array.from({ length: 3 }).map((_, i) => (
+        <div key={i} className="flex items-center gap-4 py-2">
+          <Skeleton className="w-11 h-11 rounded-[10px]" />
+          <div className="flex-1 space-y-2"><Skeleton className="h-3 w-24" /><Skeleton className="h-3 w-3/4" /></div>
+        </div>
+      ))}
     </div>
   )
 }

@@ -1,228 +1,114 @@
-import React from 'react'
-import { MoreHorizontal, Eye, EyeOff, Pin, Trash2, Bell } from 'lucide-react'
-import { useNotificationsStore }                from '../../stores/notificationsStore.js'
-import {
-  useMarkAsRead, useMarkAsUnread,
-  useClearNotification, useTogglePin,
-} from '../../hooks/useNotifications.js'
-import { CATEGORY_CONFIG, formatNotifTime }     from '../../lib/notificationsData.js'
-import { NotifTypeIcon }                        from './NotifTypeIcon.jsx'
-import { Skeleton }                             from '../ui/Skeleton.jsx'
-import { EmptyState }                           from '../ui/EmptyState.jsx'
+// ─── NotificationsList ────────────────────────────────────────────────────────
+// step115b: the grouped card of design-reference/notifications.html. Group header (13px / 700 on #F7F8FA), then rows: 8px unread
+// dot, 40px letter tile (T / M / C / L / S: the letter says what it is), title (700 unread, 600 read) + second line, inline buttons,
+// time. The row also keeps the small menu the old list had (Mark as unread / Pin / Dismiss): it shows on hover and is not drawn.
+import React, { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { MoreHorizontal } from 'lucide-react'
+import { useNotificationsStore } from '../../stores/notificationsStore.js'
+import { useTasksStore } from '../../stores/tasksStore.js'
+import { useMarkAsRead, useMarkAsUnread, useClearNotification, useTogglePin } from '../../hooks/useNotifications.js'
+import { useToggleTaskComplete } from '../../hooks/useTasks.js'
+import { groupByDay, rowText, tileFor, actionsFor, timeLabel } from '../../lib/notificationsView.js'
+import { EmptyCard, LoadingCard } from '../ui/StateCards.jsx'
 
-export function NotificationsList({ notifications, isLoading }) {
-  const { openDetail } = useNotificationsStore()
-
-  if (isLoading) return <ListSkeleton />
-
+export function NotificationsList({ notifications, isLoading, today }) {
+  if (isLoading) return <LoadingCard rows={5} />
   if (!notifications.length) {
-    return (
-      <div className="card">
-        <EmptyState
-          icon={Bell}
-          title="No notifications"
-          description="You're all caught up! Check back later for updates."
-        />
-      </div>
-    )
+    return <EmptyCard title="No notifications" description="You are all caught up. New activity shows up here." />
   }
-
-  // Separate pinned from others, then sort by date
-  const pinned  = notifications.filter((n) => n.isPinned)
-  const regular = notifications.filter((n) => !n.isPinned)
-
+  const groups = groupByDay(notifications, today)
+  const nowMs = Date.now()
   return (
-    <div className="space-y-3">
-      {/* Pinned section */}
-      {pinned.length > 0 && (
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-2 px-1 flex items-center gap-1.5">
-            <Pin size={10} /> Pinned
-          </p>
-          <div className="card overflow-hidden divide-y divide-gray-50">
-            {pinned.map((n) => (
-              <NotificationRow
-                key={n.id}
-                notification={n}
-                onOpen={() => openDetail(n.id)}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Regular notifications */}
-      {regular.length > 0 && (
-        <div>
-          {pinned.length > 0 && (
-            <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-2 px-1">
-              All Notifications
-            </p>
-          )}
-          <div className="card overflow-hidden divide-y divide-gray-50">
-            {regular.map((n) => (
-              <NotificationRow
-                key={n.id}
-                notification={n}
-                onOpen={() => openDetail(n.id)}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ── Row ───────────────────────────────────────────────────────────────────────
-function NotificationRow({ notification: n, onOpen }) {
-  const [menuOpen, setMenuOpen] = React.useState(false)
-  const readMutation    = useMarkAsRead()
-  const unreadMutation  = useMarkAsUnread()
-  const clearMutation   = useClearNotification()
-  const pinMutation     = useTogglePin()
-
-  const catCfg = CATEGORY_CONFIG[n.category] || CATEGORY_CONFIG['System']
-
-  const handleRowClick = () => {
-    if (!n.isRead) readMutation.mutate(n.id)
-    onOpen()
-  }
-
-  return (
-    <div
-      className={`flex items-start gap-4 px-4 py-3.5 transition-colors duration-100 cursor-pointer group relative
-        ${!n.isRead ? 'bg-teal-50/30 hover:bg-teal-50/50' : 'hover:bg-gray-50/60'}`}
-      onClick={handleRowClick}
-    >
-      {/* Unread dot */}
-      {!n.isRead && (
-        <div className="absolute left-2 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-teal-500 flex-shrink-0" />
-      )}
-
-      {/* Type icon */}
-      <div className="mt-0.5 flex-shrink-0">
-        <NotifTypeIcon type={n.type} size={16} />
-      </div>
-
-      {/* Content */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-start justify-between gap-2">
-          <p className={`text-sm leading-tight ${n.isRead ? 'font-medium text-gray-700' : 'font-semibold text-gray-900'}`}>
-            {n.title}
-          </p>
-
-          <div className="flex items-center gap-2 flex-shrink-0">
-            {/* Category badge */}
-            <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full flex-shrink-0 hidden sm:inline
-              ${catCfg.color}`}>
-              {n.category}
-            </span>
-            <span className="text-xs text-gray-400 whitespace-nowrap">
-              {formatNotifTime(n.createdAt)}
-            </span>
-          </div>
-        </div>
-
-        <p className="text-xs text-gray-500 mt-0.5 line-clamp-2 leading-relaxed">
-          {n.body}
-        </p>
-
-        {n.actor && n.actor !== 'System' && (
-          <p className="text-xs text-gray-400 mt-1">by {n.actor}</p>
-        )}
-      </div>
-
-      {/* Actions menu */}
-      <div className="flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-        <button
-          onClick={() => setMenuOpen((v) => !v)}
-          className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100
-            transition-colors opacity-0 group-hover:opacity-100"
-         aria-label="More actions" title="More actions">
-          <MoreHorizontal size={14} />
-        </button>
-
-        {menuOpen && (
-          <RowMenu
-            isRead={n.isRead}
-            isPinned={n.isPinned}
-            onToggleRead={() => {
-              if (n.isRead) unreadMutation.mutate(n.id)
-              else readMutation.mutate(n.id)
-              setMenuOpen(false)
-            }}
-            onTogglePin={() => { pinMutation.mutate(n.id); setMenuOpen(false) }}
-            onClear={() => { clearMutation.mutate(n.id); setMenuOpen(false) }}
-            onClose={() => setMenuOpen(false)}
-          />
-        )}
-      </div>
-    </div>
-  )
-}
-
-// ── Row dropdown menu ─────────────────────────────────────────────────────────
-function RowMenu({ isRead, isPinned, onToggleRead, onTogglePin, onClear, onClose }) {
-  React.useEffect(() => {
-    const handler = () => onClose()
-    document.addEventListener('click', handler, true)
-    return () => document.removeEventListener('click', handler, true)
-  }, [onClose])
-
-  return (
-    <div className="absolute right-4 top-10 z-20 bg-white rounded-xl shadow-card-lg border
-      border-gray-100 py-1 min-w-[160px] animate-fade-in">
-      <MenuItem
-        icon={isRead ? EyeOff : Eye}
-        label={isRead ? 'Mark as unread' : 'Mark as read'}
-        onClick={onToggleRead}
-      />
-      <MenuItem
-        icon={Pin}
-        label={isPinned ? 'Unpin' : 'Pin'}
-        onClick={onTogglePin}
-      />
-      <MenuItem
-        icon={Trash2}
-        label="Dismiss"
-        onClick={onClear}
-        danger
-      />
-    </div>
-  )
-}
-
-function MenuItem({ icon: Icon, label, onClick, danger }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium transition-colors
-        ${danger ? 'text-red-500 hover:bg-red-50' : 'text-gray-700 hover:bg-gray-50'}`}
-    >
-      <Icon size={13} />
-      {label}
-    </button>
-  )
-}
-
-// ── Skeleton ──────────────────────────────────────────────────────────────────
-function ListSkeleton() {
-  return (
-    <div className="card overflow-hidden divide-y divide-gray-50">
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="flex items-start gap-4 px-4 py-3.5">
-          <Skeleton className="w-9 h-9 rounded-xl flex-shrink-0" />
-          <div className="flex-1 space-y-2">
-            <div className="flex justify-between gap-4">
-              <Skeleton className="h-3.5 w-48" />
-              <Skeleton className="h-3 w-16" />
-            </div>
-            <Skeleton className="h-3 w-full" />
-            <Skeleton className="h-3 w-3/4" />
-          </div>
-        </div>
+    <div className="bg-white border border-gray-200 rounded-3xl overflow-hidden">
+      {groups.map((g) => (
+        <section key={g.label} aria-label={g.label}>
+          <div className="px-5 py-2.5 bg-gray-50 border-t border-gray-200 first:border-t-0 font-bold text-[13px]">{g.label}</div>
+          {g.items.map((n) => <Row key={n.id} n={n} today={today} nowMs={nowMs} />)}
+        </section>
       ))}
     </div>
   )
 }
+
+function Row({ n, today, nowMs }) {
+  const navigate = useNavigate()
+  const [menu, setMenu] = useState(false)
+  const read = useMarkAsRead()
+  const unread = useMarkAsUnread()
+  const clear = useClearNotification()
+  const pin = useTogglePin()
+  const toggleDone = useToggleTaskComplete()
+  const openEdit = useTasksStore((s) => s.openEditModal)
+
+  const ids = n.dupeIds || [n.id]
+  const tile = tileFor(n)
+  const text = rowText(n, today)
+  const actions = actionsFor(n)
+  const markRead = () => { if (!n.isRead) ids.forEach((id) => read.mutate(id)) }
+
+  const run = (a) => {
+    markRead()
+    if (a.kind === 'open') navigate(a.to)
+    else if (a.kind === 'reschedule') openEdit(n.entityId)
+    else if (a.kind === 'done') toggleDone.mutate({ id: n.task.id, currentStatus: n.task.status })
+  }
+  const openRow = (e) => {
+    if (e.target.closest('button, a')) return
+    markRead()
+    if (actions[0]?.kind === 'open') navigate(actions[0].to)
+  }
+
+  return (
+    <div onClick={openRow}
+         className={`group relative flex gap-3.5 items-center px-5 py-4 border-t border-gray-200 ${n.isRead ? 'bg-white' : 'bg-[#FAFEFD]'} ${actions[0] ? 'cursor-pointer' : ''}`}>
+      {n.isRead ? <div className="w-2 flex-none" /> : <div className="w-2 h-2 rounded-full bg-teal-600 flex-none" aria-label="Unread" role="img" />}
+      <div className={`w-10 h-10 rounded-[10px] flex items-center justify-center font-bold text-xs flex-none ${tile.cls}`} title={tile.word} aria-label={tile.word}>
+        {tile.letter}
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className={`${n.isRead ? 'font-semibold' : 'font-bold'} text-[14.5px] truncate`}>{text.title}</div>
+        {text.sub && <div className="text-[13px] text-gray-500 truncate">{text.sub}</div>}
+      </div>
+      {actions.length > 0 && (
+        <div className="flex gap-2 flex-none">
+          {actions.map((a) => (
+            <button key={a.kind} type="button" onClick={() => run(a)}
+                    className="min-h-9 px-3 rounded-xl border border-gray-300 bg-white text-gray-900 font-semibold text-[13px] hover:bg-gray-50">
+              {a.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="w-[70px] text-right text-[12.5px] text-gray-500 flex-none">{timeLabel(n.createdAt, nowMs, today)}</div>
+
+      <div className="absolute right-1 top-1" onClick={(e) => e.stopPropagation()}>
+        <button type="button" aria-label="More actions" title="More actions" onClick={() => setMenu((v) => !v)}
+                className="p-1 rounded text-gray-500 hover:text-gray-900 hover:bg-gray-100 opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
+          <MoreHorizontal size={14} />
+        </button>
+        {menu && <RowMenu n={n} ids={ids} onClose={() => setMenu(false)} unread={unread} read={read} pin={pin} clear={clear} />}
+      </div>
+    </div>
+  )
+}
+
+function RowMenu({ n, ids, onClose, unread, read, pin, clear }) {
+  React.useEffect(() => {
+    const h = () => onClose()
+    document.addEventListener('click', h, true)
+    return () => document.removeEventListener('click', h, true)
+  }, [onClose])
+  const item = 'w-full text-left px-3 py-1.5 text-[13px] hover:bg-gray-50'
+  return (
+    <div role="menu" className="absolute right-0 top-7 z-20 min-w-[150px] py-1 bg-white border border-gray-200 rounded-lg shadow-card-lg">
+      <button type="button" role="menuitem" className={item} onClick={() => { ids.forEach((id) => (n.isRead ? unread.mutate(id) : read.mutate(id))); onClose() }}>
+        {n.isRead ? 'Mark as unread' : 'Mark as read'}
+      </button>
+      <button type="button" role="menuitem" className={item} onClick={() => { pin.mutate(n.id); onClose() }}>{n.isPinned ? 'Unpin' : 'Pin'}</button>
+      <button type="button" role="menuitem" className={`${item} text-chip-red`} onClick={() => { ids.forEach((id) => clear.mutate(id)); onClose() }}>Dismiss</button>
+    </div>
+  )
+}
+
+export default NotificationsList

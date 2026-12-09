@@ -5,7 +5,6 @@
 // clears the flag only if that password really works); 3. refresh the session; 4. dashboard.
 // A failure at any step leaves the flag on.
 import React, { useState } from 'react'
-import { ArrowRight } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient.js'
 import { useAuthStore } from '../../stores/authStore.js'
 import { clearMustChange } from '../../services/accountAdminService.js'
@@ -22,6 +21,7 @@ export function ForcePasswordChangePage() {
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const firstName = String(user?.name ?? "").trim().split(' ')[0] || ""
 
   const submit = async (e) => {
     e.preventDefault()
@@ -51,18 +51,20 @@ export function ForcePasswordChangePage() {
 
   return (
     <AuthLayout>
-      <h1 className="font-display font-semibold text-gray-900 text-h1 text-center mb-1">Set your new password</h1>
-      <p className="text-sm text-gray-500 text-center mb-6">You signed in with a temporary password. Choose your own to continue.</p>
-      <form onSubmit={submit} className="space-y-4" noValidate>
-        <PasswordField label="New password" id="new-password" value={password} autoComplete="new-password"
+      <div>
+        <h1 className="m-0 text-2xl font-bold text-gray-900">Choose a new password</h1>
+        <p className="text-ds-13.5 text-gray-500 mt-1">{firstName ? `Welcome, ${firstName}. ` : ''}Set a password of your own to finish. You will use it from now on.</p>
+      </div>
+      <form onSubmit={submit} className="flex flex-col gap-[18px]" noValidate>
+        <PasswordField label="New password" id="new-password" placeholder="New password" value={password} autoComplete="new-password"
           onChange={(e) => { setPassword(e.target.value); setError('') }} disabled={busy} inputClassName="min-h-11" toggleTabbable />
+        <PasswordField label="Confirm password" id="confirm-password" placeholder="Confirm password" value={confirm} autoComplete="new-password"
+          onChange={(e) => { setConfirm(e.target.value); setError('') }} disabled={busy} inputClassName="min-h-11" showToggle={false} />
         <PasswordRuleList password={password} email={user?.email} name={user?.name} />
-        <PasswordField label="Confirm new password" id="confirm-password" value={confirm} autoComplete="new-password"
-          onChange={(e) => { setConfirm(e.target.value); setError('') }} disabled={busy} inputClassName="min-h-11" toggleTabbable />
-        <div aria-live="polite">{error && <AuthAlert type="error" message={error} />}</div>
-        <AuthSubmitButton isLoading={busy} label="Save password" loadingLabel="Saving…" icon={ArrowRight} className="min-h-12" />
+        <div aria-live="polite" className="contents">{error && <AuthAlert type="error" message={error} />}</div>
+        <AuthSubmitButton isLoading={busy} label="Save password and continue" loadingLabel="Saving…" className="min-h-12" />
       </form>
-      <p className="text-sm text-center mt-6">
+      <p className="text-sm text-center">
         <button type="button" onClick={() => logout()} className="text-gray-500 hover:text-gray-900 underline">Sign out</button>
       </p>
     </AuthLayout>

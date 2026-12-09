@@ -1,236 +1,135 @@
-import React, { useState, useEffect } from 'react'
-import { Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react'
-import { useSecuritySettings, useUpdateSecurity, useChangePassword } from '../../hooks/useSettings.js'
-import { Skeleton } from '../ui/Skeleton.jsx'
-import {
-  SettingCard, Field, ToggleRow, SaveBar, InfoRow, StoredPreferenceNote,
-  SectionDivider, DangerCard,
-} from './SettingsShared.jsx'
-import { SESSION_TIMEOUTS } from '../../lib/settingsData.js'
+// ─── SecuritySection ──────────────────────────────────────────────────────────
+// step115b Batch 5: design-reference/settings-security.html - "Change password" (current / new / confirm, Show toggles, the live
+// rule list), "This device" (Sign out), and one bar at the bottom (Cancel, Update password).
+//
+// SAME SERVICE: changePasswordService (re-verifies the current password, then updates it). The RULES for the new password are the
+// shared ones in lib/passwordRules.js (10 characters, not your email, not your name, not a very common password) plus the rule the
+// service already enforces ("different from your current password"). Before this step the form only checked for 8 characters.
+//
+// NOT SHOWN (the design draws none of it and none of it did anything real): the stored-only preferences (two-factor "planned",
+// login notification emails "planned", preferred auto logout - saved to the profile, never enforced), the "Sign out everywhere"
+// and "Delete account" buttons (both were window.alert placeholders). The saved values are left untouched in the database.
+import React, { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useChangePassword } from '../../hooks/useSettings.js'
+import { useAuthStore } from '../../stores/authStore.js'
+import { toast } from '../../stores/toastStore.js'
+import { validatePasswordChange } from '../../lib/passwordChange.js'
+import { SettingCard, Field } from './SettingsShared.jsx'
+
+const EMPTY = { current: '', next: '', confirm: '' }
+
+function RuleList({ rules, typed }) {
+  return (
+    <ul className="flex flex-col gap-2 text-ds-13.5 m-0 p-0 list-none" aria-label="Password rules">
+      {rules.map((r) => {
+        const met = typed && r.ok
+        return (
+          <li key={r.id} className={`flex gap-2.5 items-center ${met ? 'text-chip-green' : 'text-gray-600'}`}>
+            <span aria-hidden="true" className={`flex-shrink-0 w-[18px] h-[18px] rounded-full inline-flex items-center justify-center text-[11px] font-bold ${met ? 'bg-chip-green-bg' : 'bg-chip-grey-bg'}`}>
+              {met ? '✓' : ''}
+            </span>
+            <span className="sr-only">{met ? 'Met: ' : 'Not met: '}</span>
+            {r.label}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function PasswordInput({ value, onChange, show, onToggle, placeholder, autoComplete, withToggle = true }) {
+  return (
+    <div className="relative">
+      <input
+        type={show ? 'text' : 'password'}
+        className={`input-base ${withToggle ? 'pr-16' : ''}`}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+      />
+      {withToggle && (
+        <button type="button" onClick={onToggle} aria-pressed={show}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-ds-13 font-semibold text-teal-600 hover:text-teal-700">
+          {show ? 'Hide' : 'Show'}
+        </button>
+      )}
+    </div>
+  )
+}
 
 export function SecuritySection() {
-  const { data: security, isLoading } = useSecuritySettings()
-  const updateMutation   = useUpdateSecurity()
   const passwordMutation = useChangePassword()
+  const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const signOut = useAuthStore((s) => s.logout)
 
-  const [form, setForm]       = useState(null)
-  const [dirty, setDirty]     = useState(false)
-  const [pwForm, setPwForm]   = useState({ current: '', next: '', confirm: '' })
-  const [showPw, setShowPw]   = useState({ current: false, next: false, confirm: false })
-  const [pwError, setPwError] = useState('')
-  const [pwSuccess, setPwSuccess] = useState(false)
+  const [pw, setPw] = useState(EMPTY)
+  const [show, setShow] = useState({ current: false, next: false })
+  const [tried, setTried] = useState(false)
+  const [serverError, setServerError] = useState({})   // { current?, form? }
 
-  useEffect(() => {
-    if (security && !form) setForm({ ...security })
-  }, [security])
+  const { errors, rules } = validatePasswordChange(pw, { email: user?.email, name: user?.name })
+  const shown = (field) => (tried ? errors[field] : undefined) || serverError[field]
+  const set = (field) => (e) => { setPw((p) => ({ ...p, [field]: e.target.value })); setServerError({}) }
 
-  if (isLoading || !form) return <SecuritySkeleton />
-
-  const toggle = (field) => (val) => {
-    setForm((f) => ({ ...f, [field]: val }))
-    setDirty(true)
-  }
-
-  const setSelect = (field) => (e) => {
-    setForm((f) => ({ ...f, [field]: e.target.value }))
-    setDirty(true)
-  }
-
-  const handleSave = async () => {
-    await updateMutation.mutateAsync(form)
-    setDirty(false)
-  }
-
-  const handleCancelSettings = () => {
-    setForm({ ...security })
-    setDirty(false)
-  }
-
-  const handlePasswordChange = async (e) => {
-    e.preventDefault()
-    setPwError('')
-    setPwSuccess(false)
-
-    if (!pwForm.current) { setPwError('Current password is required.'); return }
-    if (!pwForm.next)    { setPwError('New password is required.'); return }
-    if (pwForm.next.length < 8) { setPwError('Password must be at least 8 characters.'); return }
-    if (pwForm.next !== pwForm.confirm) { setPwError('New passwords do not match.'); return }
-
+  const submit = async (e) => {
+    e?.preventDefault()
+    setTried(true)
+    setServerError({})
+    if (Object.keys(errors).length) return
     try {
-      await passwordMutation.mutateAsync({
-        currentPassword: pwForm.current,
-        newPassword:     pwForm.next,
-      })
-      setPwSuccess(true)
-      setPwForm({ current: '', next: '', confirm: '' })
-      setTimeout(() => setPwSuccess(false), 3000)
+      await passwordMutation.mutateAsync({ currentPassword: pw.current, newPassword: pw.next })
+      toast.success('Password updated')
+      setPw(EMPTY)
+      setTried(false)
     } catch (err) {
-      setPwError(err.message || 'Failed to change password.')
+      const msg = err?.message || 'Could not update the password. Try again.'
+      if (/current password is incorrect/i.test(msg)) setServerError({ current: 'That is not your current password.' })
+      else setServerError({ form: msg })
     }
   }
 
-  const toggleShow = (field) =>
-    setShowPw((s) => ({ ...s, [field]: !s[field] }))
+  const cancel = () => { setPw(EMPTY); setTried(false); setServerError({}) }
+  const dirty = Boolean(pw.current || pw.next || pw.confirm)
 
   return (
-    <div className="space-y-4">
-      {/* Security overview */}
-      <SettingCard title="Security Overview">
-        {/* Honest state: the account is protected by email + password today.
-            The 2FA toggle below records an intent, it does not enable MFA, so
-            this panel must not report the account as secured by it. */}
-        <div className="flex items-center gap-3 p-4 rounded-xl bg-gray-50 mb-4">
-          <ShieldCheck size={24} className="text-teal-500 flex-shrink-0" />
-          <div>
-            <p className="text-sm font-semibold text-gray-900">
-              Signed in with email &amp; password
-            </p>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Managed by Supabase Auth. Two-factor authentication is not yet
-              available on this workspace.
-            </p>
-          </div>
-        </div>
-
-        <InfoRow
-          label="Last password change"
-          value={form.lastPasswordChange || 'Not recorded yet'}
-        />
-        <InfoRow
-          label="This device"
-          value="Current session"
-        />
-      </SettingCard>
-
-      {/* Access settings */}
-      <SettingCard
-        title="Access & Authentication"
-        description="Your preferences for future account-security features."
-      >
-        <StoredPreferenceNote>
-          The three settings below are <strong>saved to your profile but not yet
-          enforced</strong>. They record how you want your account protected once
-          multi-factor authentication and session policies are enabled for this
-          workspace. Changing them does not currently alter how you sign in.
-        </StoredPreferenceNote>
-
-        <ToggleRow
-          label="Two-factor authentication (planned)"
-          description="Preference only — MFA is not active on this workspace yet"
-          checked={form.twoFactorEnabled}
-          onChange={toggle('twoFactorEnabled')}
-        />
-        <ToggleRow
-          label="Login notification emails (planned)"
-          description="Preference only — no email is sent on new device sign-in yet"
-          checked={form.loginNotification}
-          onChange={toggle('loginNotification')}
-        />
-
-        <SectionDivider label="Session" />
-
-        <Field
-          label="Preferred auto logout"
-          hint="Saved as a preference. Session length is currently governed by Supabase Auth, not by this value."
-        >
-          <select className="input-base" value={form.sessionTimeout} onChange={setSelect('sessionTimeout')}>
-            {SESSION_TIMEOUTS.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
+    <form onSubmit={submit} noValidate className="contents">
+      <SettingCard title="Change password">
+        <Field label="Current password" required error={shown('current')}>
+          <PasswordInput value={pw.current} onChange={set('current')} show={show.current}
+                         onToggle={() => setShow((s) => ({ ...s, current: !s.current }))}
+                         placeholder="Current password" autoComplete="current-password" />
         </Field>
-
-        <SaveBar
-          onSave={handleSave}
-          onCancel={handleCancelSettings}
-          isPending={updateMutation.isPending}
-          isDirty={dirty}
-        />
+        <Field label="New password" required error={shown('next')}>
+          <PasswordInput value={pw.next} onChange={set('next')} show={show.next}
+                         onToggle={() => setShow((s) => ({ ...s, next: !s.next }))}
+                         placeholder="New password" autoComplete="new-password" />
+        </Field>
+        <Field label="Confirm new password" required error={shown('confirm')}>
+          <PasswordInput value={pw.confirm} onChange={set('confirm')} show={show.next} withToggle={false}
+                         placeholder="Confirm new password" autoComplete="new-password" />
+        </Field>
+        <RuleList rules={rules} typed={pw.next.length > 0} />
+        {serverError.form && <p role="alert" className="text-ds-13 text-chip-red">{serverError.form}</p>}
       </SettingCard>
 
-      {/* Password change */}
-      <SettingCard
-        title="Change Password"
-        description="Use a strong password with at least 8 characters."
-      >
-        <form onSubmit={handlePasswordChange} className="space-y-4">
-          {(['current', 'next', 'confirm']).map((field) => {
-            const labels = { current: 'Current Password', next: 'New Password', confirm: 'Confirm New Password' }
-            return (
-              <div key={field}>
-                <label className="label-base">{labels[field]}</label>
-                <div className="relative">
-                  <input
-                    type={showPw[field] ? 'text' : 'password'}
-                    className="input-base pr-10"
-                    value={pwForm[field]}
-                    onChange={(e) => setPwForm((p) => ({ ...p, [field]: e.target.value }))}
-                    placeholder="••••••••"
-                    autoComplete={field === 'current' ? 'current-password' : 'new-password'}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => toggleShow(field)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPw[field] ? <EyeOff size={15} /> : <Eye size={15} />}
-                  </button>
-                </div>
-              </div>
-            )
-          })}
-
-          {pwError && (
-            <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{pwError}</p>
-          )}
-          {pwSuccess && (
-            <p className="text-xs text-emerald-600 bg-emerald-50 rounded-lg px-3 py-2 font-medium">
-              ✓ Password changed successfully.
-            </p>
-          )}
-
-          <div className="flex justify-end pt-1">
-            <button
-              type="submit"
-              className="btn-primary py-2 text-sm"
-              disabled={passwordMutation.isPending}
-            >
-              {passwordMutation.isPending
-                ? <><Loader2 size={14} className="animate-spin" /> Updating…</>
-                : 'Update password'
-              }
-            </button>
-          </div>
-        </form>
-      </SettingCard>
-
-      {/* Danger zone */}
-      <div className="space-y-3">
-        <DangerCard
-          title="Sign out of all devices"
-          description="This will end all active sessions except your current one."
-          buttonLabel="Sign out everywhere"
-          onAction={() => window.alert('This would sign out all other sessions.')}
-        />
-        <DangerCard
-          title="Delete account"
-          description="Permanently delete your account and all associated data. This cannot be undone."
-          buttonLabel="Delete account"
-          onAction={() => window.alert('Account deletion would require confirmation via email.')}
-        />
-      </div>
-    </div>
-  )
-}
-
-function SecuritySkeleton() {
-  return (
-    <div className="card p-6 space-y-4">
-      <Skeleton className="h-16 w-full rounded-xl mb-4" />
-      {Array.from({ length: 3 }).map((_, i) => (
-        <div key={i} className="flex items-center justify-between py-3 border-b border-gray-50">
-          <div className="space-y-1.5"><Skeleton className="h-3.5 w-40" /><Skeleton className="h-3 w-56" /></div>
-          <Skeleton className="w-9 h-5 rounded-full flex-shrink-0" />
+      <SettingCard title="This device">
+        <div className="flex justify-between items-center gap-4">
+          <div className="text-sm">Sign out of Accord CRM on this browser.</div>
+          <button type="button" className="btn-secondary" onClick={() => { signOut?.(); navigate('/login') }}>Sign out</button>
         </div>
-      ))}
-    </div>
+      </SettingCard>
+
+      <div className="flex justify-end items-center gap-2.5 pt-3.5 pb-1.5">
+        <button type="button" className="btn-secondary" onClick={cancel} disabled={passwordMutation.isPending}>Cancel</button>
+        <button type="submit" className="btn-primary" disabled={passwordMutation.isPending}>
+          {passwordMutation.isPending ? 'Updating…' : 'Update password'}
+        </button>
+      </div>
+    </form>
   )
 }
+
+export default SecuritySection

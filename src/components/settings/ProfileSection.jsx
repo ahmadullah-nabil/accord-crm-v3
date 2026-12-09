@@ -1,15 +1,19 @@
+// ─── ProfileSection ───────────────────────────────────────────────────────────
+// step115b Batch 5: design-reference/settings-profile.html. Two cards (Profile; Locale and formatting) and ONE save bar
+// under them ("All changes saved" - Cancel - Save changes). The save logic is the same as before (one form, one mutation).
+// "Change photo" is drawn but there is no photo upload in the app (no storage field, no service), so it is not shown.
 import React, { useState, useEffect } from 'react'
 import { useProfileSettings, useUpdateProfile } from '../../hooks/useSettings.js'
 import { useAuthStore }    from '../../stores/authStore.js'
-import { Avatar }          from '../ui/Avatar.jsx'
+import { initials }        from '../../lib/initials.js'
 import { Skeleton }        from '../ui/Skeleton.jsx'
-import {
-  SettingCard, Field, FieldGrid, SaveBar, SectionDivider,
-} from './SettingsShared.jsx'
+import { SelectControl }   from '../ui/FormKit.jsx'
+import { ErrorCard }       from '../ui/StateCards.jsx'
+import { SettingCard, Field, FieldGrid, SaveBar } from './SettingsShared.jsx'
 import { TIMEZONES, LANGUAGES, DATE_FORMATS } from '../../lib/settingsData.js'
 
 export function ProfileSection() {
-  const { data: profile, isLoading } = useProfileSettings()
+  const { data: profile, isLoading, isError, refetch } = useProfileSettings()
   const updateMutation = useUpdateProfile()
   const { updateUser } = useAuthStore()
 
@@ -23,6 +27,7 @@ export function ProfileSection() {
     }
   }, [profile])
 
+  if (isError && !form) return <ErrorCard title="We could not load your profile" onRetry={() => refetch()} />
   if (isLoading || !form) return <ProfileSkeleton />
 
   const set = (field) => (e) => {
@@ -43,102 +48,88 @@ export function ProfileSection() {
   }
 
   return (
-    <div className="space-y-4">
-      {/* Avatar + name preview */}
-      <SettingCard title="Profile Information" description="Update your personal details and contact information.">
-        <div className="flex items-center gap-4 mb-6">
-          <Avatar name={form.name} size="2xl" />
-          <div>
-            <p className="font-semibold text-gray-900 text-base">{form.name}</p>
-            <p className="text-sm text-gray-500">{form.title} · {form.department}</p>
-            <button className="text-xs text-teal-600 hover:text-teal-700 font-medium mt-1.5 transition-colors">
-              Change avatar
-            </button>
-          </div>
+    <>
+      <SettingCard title="Profile">
+        <div className="flex gap-4 items-center">
+          <div className="w-16 h-16 rounded-full bg-teal-50 text-teal-800 font-bold text-sm flex items-center justify-center flex-none select-none" aria-hidden="true">{initials(form.name)}</div>
         </div>
 
         <FieldGrid cols={2}>
-          <Field label="Full Name" required>
+          <Field label="Full name">
             <input className="input-base" value={form.name} onChange={set('name')} placeholder="Your name" />
           </Field>
-          <Field label="Email Address" hint="Managed by Supabase Auth — contact admin to change.">
-            <input type="email" className="input-base bg-gray-50 text-gray-500 cursor-not-allowed" value={form.email} readOnly />
-          </Field>
-          <Field label="Phone Number">
-            <input type="tel" className="input-base" value={form.phone} onChange={set('phone')} placeholder="+880…" />
-          </Field>
-          <Field label="Role">
-            <input className="input-base bg-gray-50 text-gray-500 cursor-not-allowed" value={form.title} readOnly title="Role is managed by your administrator" />
-          </Field>
-          <Field label="Department">
-            <input className="input-base" value={form.department} onChange={set('department')} placeholder="Sales, Engineering…" />
+          <Field label="Email" hint="Sign-in email. Ask an Admin to change it.">
+            <input type="email" className="input-base" value={form.email} readOnly />
           </Field>
         </FieldGrid>
 
-        <SectionDivider label="About" />
+        <FieldGrid cols={2}>
+          <Field label="Phone">
+            <input type="tel" className="input-base" value={form.phone} onChange={set('phone')} placeholder="+880 1XXX XXXXXX" />
+          </Field>
+          <Field label="Role" hint="Set by an Admin.">
+            <input className="input-base" value={form.title} readOnly title="Role is managed by your administrator" />
+          </Field>
+        </FieldGrid>
 
-        <Field label="Bio" hint="Brief description shown on your profile.">
+        <Field label="Department">
+          <input className="input-base" value={form.department} onChange={set('department')} placeholder="Sales, Engineering..." />
+        </Field>
+
+        <Field label="Bio">
           <textarea
-            className="input-base resize-none"
+            className="input-base resize-none min-h-[90px]"
             rows={3}
             value={form.bio}
             onChange={set('bio')}
-            placeholder="Tell us a little about yourself…"
+            placeholder="Tell us a little about yourself..."
           />
         </Field>
-
-        <SaveBar
-          onSave={handleSave}
-          onCancel={handleCancel}
-          isPending={updateMutation.isPending}
-          isDirty={dirty}
-        />
       </SettingCard>
 
-      {/* Locale */}
-      <SettingCard title="Locale & Formatting" description="Control how dates, times, and language appear across the CRM.">
-        <FieldGrid cols={3}>
+      <SettingCard title="Locale and formatting">
+        <FieldGrid cols={2}>
           <Field label="Language">
-            <select className="input-base" value={form.language} onChange={set('language')}>
+            <SelectControl value={form.language} onChange={set('language')}>
               {LANGUAGES.map((l) => <option key={l}>{l}</option>)}
-            </select>
+            </SelectControl>
           </Field>
           <Field label="Timezone">
-            <select className="input-base" value={form.timezone} onChange={set('timezone')}>
+            <SelectControl value={form.timezone} onChange={set('timezone')}>
               {TIMEZONES.map((t) => <option key={t}>{t}</option>)}
-            </select>
-          </Field>
-          <Field label="Date Format">
-            <select className="input-base" value={form.dateFormat} onChange={set('dateFormat')}>
-              {DATE_FORMATS.map((f) => <option key={f}>{f}</option>)}
-            </select>
+            </SelectControl>
           </Field>
         </FieldGrid>
-
-        <SaveBar
-          onSave={handleSave}
-          onCancel={handleCancel}
-          isPending={updateMutation.isPending}
-          isDirty={dirty}
-        />
+        <div className="w-1/2">
+          <Field label="Date format">
+            <SelectControl value={form.dateFormat} onChange={set('dateFormat')}>
+              {DATE_FORMATS.map((f) => <option key={f}>{f}</option>)}
+            </SelectControl>
+          </Field>
+        </div>
       </SettingCard>
-    </div>
+
+      <SaveBar
+        onSave={handleSave}
+        onCancel={handleCancel}
+        isPending={updateMutation.isPending}
+        isDirty={dirty}
+      />
+    </>
   )
 }
 
 function ProfileSkeleton() {
   return (
-    <div className="space-y-4">
-      <div className="card p-6 space-y-5">
-        <div className="flex items-center gap-4">
-          <Skeleton className="w-20 h-20 rounded-full flex-shrink-0" />
-          <div className="space-y-2"><Skeleton className="h-4 w-32" /><Skeleton className="h-3 w-24" /></div>
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="space-y-1.5"><Skeleton className="h-3 w-20" /><Skeleton className="h-10 w-full rounded-xl" /></div>
-          ))}
-        </div>
+    <div className="bg-white border border-gray-200 rounded-3xl p-[22px] flex flex-col gap-4" aria-busy="true" aria-label="Loading profile">
+      <div className="flex items-center gap-4">
+        <Skeleton className="w-16 h-16 rounded-full flex-shrink-0" />
+        <div className="space-y-2"><Skeleton className="h-4 w-32" /><Skeleton className="h-3 w-24" /></div>
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="space-y-1.5"><Skeleton className="h-3 w-20" /><Skeleton className="h-11 w-full rounded-xl" /></div>
+        ))}
       </div>
     </div>
   )

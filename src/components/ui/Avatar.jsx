@@ -1,40 +1,24 @@
 import React from 'react'
 import { initials as makeInitials } from '../../lib/initials.js'
+import { avatarTone } from '../../lib/avatarTone.js'
 
+// step115b: one look for every avatar, as drawn in design-reference: soft teal fill, soft-teal text, weight 700.
+// (The old rotating colour palette is gone: no purple / pink / blue avatars.)
 const sizeClasses = {
-  xs: 'w-6 h-6 text-xs',
-  sm: 'w-8 h-8 text-xs',
-  md: 'w-9 h-9 text-sm',
-  lg: 'w-11 h-11 text-base',
+  xs: 'w-6 h-6 text-[10px]',
+  row: 'w-8 h-8 text-xs',
+  mini: 'w-[26px] h-[26px] text-xs',
+  tick: 'w-7 h-7 text-xs',
+  sm: 'w-[34px] h-[34px] text-xs',
+  md: 'w-9 h-9 text-xs',
+  lg: 'w-11 h-11 text-sm',
   xl: 'w-14 h-14 text-lg',
   '2xl': 'w-20 h-20 text-2xl',
 }
 
-const colorPalette = [
-  'bg-teal-500',
-  'bg-blue-500',
-  'bg-purple-500',
-  'bg-amber-500',
-  'bg-pink-500',
-  'bg-indigo-500',
-  'bg-emerald-500',
-  'bg-orange-500',
-]
-
-// step090: initials come from the one shared helper.
-
-function getColor(name = '') {
-  let hash = 0
-  for (let i = 0; i < name.length; i++) {
-    hash = name.charCodeAt(i) + ((hash << 5) - hash)
-  }
-  return colorPalette[Math.abs(hash) % colorPalette.length]
-}
-
-export function Avatar({ src, name = '', size = 'md', className = '', status = null }) {
-  const sizeClass  = sizeClasses[size] || sizeClasses.md
-  const initials   = makeInitials(name)
-  const colorClass = getColor(name)
+export function Avatar({ src, name = '', size = 'md', className = '', status = null, tinted = false }) {
+  const sizeClass = sizeClasses[size] || sizeClasses.md
+  const initials  = makeInitials(name)
 
   const statusColors = {
     online:  'bg-emerald-400',
@@ -46,14 +30,11 @@ export function Avatar({ src, name = '', size = 'md', className = '', status = n
   return (
     <div className={`relative inline-flex flex-shrink-0 ${className}`}>
       {src ? (
-        <img
-          src={src}
-          alt={name}
-          className={`${sizeClass} rounded-full object-cover ring-2 ring-white`}
-        />
+        <img src={src} alt={name} className={`${sizeClass} rounded-full object-cover`} />
       ) : (
         <div
-          className={`${sizeClass} ${colorClass} rounded-full flex items-center justify-center text-white font-semibold ring-2 ring-white select-none`}
+          className={`${sizeClass} ${tinted ? '' : 'bg-teal-50 text-teal-800'} rounded-full flex items-center justify-center font-bold select-none`}
+          style={tinted ? { background: avatarTone(name).bg, color: avatarTone(name).fg } : undefined}
         >
           {initials}
         </div>

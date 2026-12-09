@@ -27,7 +27,7 @@
 
 import React from 'react'
 import { useTasksStore }                   from '../../stores/tasksStore.js'
-import { TASK_STATUSES, STATUS_CONFIG }    from '../../lib/tasksData.js'
+import { TASK_STATUSES }                    from '../../lib/tasksData.js'
 import { isTaskOverdue, isDueToday }       from '../../lib/dates.js'
 import { FacetChips }                      from '../ui/FacetChips.jsx'
 
@@ -46,14 +46,14 @@ export function TasksSummaryBar({ tasks = [] }) {
       count:    status === 'Overdue'
         ? overdue                                             // DERIVED
         : tasks.filter((t) => t.status === status).length,    // stored
-      dotClass: STATUS_CONFIG[status]?.dot,
+      tone:     status === 'Overdue' ? 'danger' : undefined,
     })),
   ]
 
   return (
     <div className="flex items-center gap-3 flex-wrap">
-      <FacetChips items={items} value={statusFilter} onChange={setStatusFilter} />
-      {total > 0 && (
+      <FacetChips exclusive label="Task status" items={items} value={statusFilter} onChange={setStatusFilter} />
+      {false && total > 0 && (
         <span className="text-xs text-gray-400 flex-shrink-0">
           <span className={`tnum font-medium ${dueToday > 0 ? 'text-amber-600' : 'text-gray-500'}`}>
             {dueToday}

@@ -65,7 +65,7 @@ export function LeadsChart({ data = [], isLoading = false }) {
             <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#94a3b8', fontFamily: 'DM Sans, sans-serif' }} axisLine={false} tickLine={false} dy={6} />
             <YAxis tick={{ fontSize: 12, fill: '#94a3b8', fontFamily: 'DM Sans, sans-serif' }} axisLine={false} tickLine={false} width={28} />
             <Tooltip content={<CustomTooltip />} cursor={{ fill: '#f8fafc', radius: 4 }} />
-            <Bar dataKey="new"  name="New"  fill="#6366f1" radius={[3, 3, 0, 0]} />
+            <Bar dataKey="new"  name="New"  fill="#0E7C6B" radius={[3, 3, 0, 0]} />
             <Bar dataKey="won"  name="Won"  fill="#14b8a6" radius={[3, 3, 0, 0]} />
             <Bar dataKey="lost" name="Lost" fill="#f87171" radius={[3, 3, 0, 0]} />
             <Legend iconType="square" iconSize={8} wrapperStyle={{ fontSize: 12, color: '#64748b', paddingTop: 12 }} />

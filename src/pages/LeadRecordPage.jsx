@@ -1,85 +1,78 @@
 // ─── LeadRecordPage ───────────────────────────────────────────────────────────
 //
-// step079. /leads/:id as a full-page master-detail view:
+// step115b Batch 3. /leads/:id as the FULL PAGE drawn in design-reference/lead-detail.html:
+//   breadcrumb · header card (name, chips, actions, Prospect → Lead → Client stepper) ·
+//   three columns: About | next follow-up + History | Offer, Proposal, Status.
+// (step079's rail + table layout is gone; the rail's lead list, prev/next and the History tabs are not drawn.)
 //
-//   ┌ rail (280px, collapsible) ┬ header (fixed) ─────────────────────────────┐
-//   │ search · New · lead list  │ one scroll container:                        │
-//   │ prev / next               │   next follow-up line · details · History    │
-//   └───────────────────────────┴──────────────────────────────────────────────┘
-//
-// Clicking a lead in the table (or search / command menu) lands here; the side
-// panel is no longer used for leads. Browser back returns to the table, whose
-// filters live in leadsStore and whose scroll position LeadsPage restores.
-//
-// DATA: the store is the source (as in step042). The rail reads the same
-// filtered array the table shows, so changing lead refetches nothing. Timeline,
-// meetings, tasks, emails and files come from the existing React Query hooks.
-//
-// Hook order: every hook is above the early returns below.
+// DATA is unchanged: the store (cold arrival initialises it), a direct fetch by id for a lead the list hides
+// (a converted lead), and the same timeline / meetings / tasks / emails hooks. Back = the breadcrumb link or the
+// browser Back button; the list's tab, filters and search live in leadsStore and are still there.
+// Every hook is above the early returns.
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { Target, RefreshCw, ArrowLeft, Mail, Phone, Pencil, Trash2, TrendingUp, Plus, BadgeCheck } from 'lucide-react'
+import { Pencil, Trash2, Mail } from 'lucide-react'
 
-import { useLeadsStore }         from '../stores/leadsStore.js'
-import { useLeadPermissions }    from '../hooks/usePermissions.js'
-import { useTimeline }           from '../hooks/useTimeline.js'
-import { useLeadMeetings }       from '../hooks/useMeetings.js'
-import { useLeadTasks }          from '../hooks/useTasks.js'
-import { useAttachments }        from '../hooks/useAttachments.js'
-import { useSentEmails }         from '../hooks/useEmail.js'
+import { useLeadsStore }          from '../stores/leadsStore.js'
+import { useLeadPermissions }     from '../hooks/usePermissions.js'
+import { useTimeline }            from '../hooks/useTimeline.js'
+import { useLeadMeetings }        from '../hooks/useMeetings.js'
+import { useLeadTasks }           from '../hooks/useTasks.js'
+import { useSentEmails }          from '../hooks/useEmail.js'
 import { useLeadActivityActions } from '../hooks/useLeadActivity.js'
-import { useLeadPageKeys }       from '../hooks/useLeadPageKeys.js'
-import { buildHistoryRows, nextFollowUp } from '../lib/leadActivity.js'
-import { todayLocal }            from '../lib/dates.js'
-import { hasValue }              from '../lib/hasValue.js'
-import { sourceText }            from '../lib/leadValue.js'
-import { PRIORITY_COLORS }       from '../stores/leadsStore.js'
-import { LeadStatusChip, LeadStatusMenu } from '../components/leads/LeadStatus.jsx'
-import { statusOf } from '../lib/leadStatus.js'
-import { EmailComposer }         from '../components/email/EmailComposer.jsx'
-import { getLeadById } from '../services/leadsService.js'
-import { isConvertedLead } from '../lib/leadScope.js'
-import { useClients } from '../hooks/useClients.js'
-import { ConvertToClientButton } from '../components/clients/ConvertToClientButton.jsx'
-import { LeadRail }              from '../components/leads/LeadRail.jsx'
-import { LeadInfoBlock }         from '../components/leads/LeadInfoBlock.jsx'
-import { NextFollowUpLine }      from '../components/leads/NextFollowUpLine.jsx'
-import { LeadHistory }           from '../components/leads/LeadHistory.jsx'
-import { AddActivityDialog }     from '../components/leads/AddActivityDialog.jsx'
-import { OverflowMenu }          from '../components/ui/OverflowMenu.jsx'
+import { useLeadPageKeys }        from '../hooks/useLeadPageKeys.js'
+import { useOrgModules }          from '../hooks/useOrgModules.js'
+import { useMeetingsStore }       from '../stores/meetingsStore.js'
+import { buildHistoryRows, nextFollowUp, formatShortDate } from '../lib/leadActivity.js'
+import {
+  historyRowsForPage, followUpHeadline, offerFields, companySubline, proposalVersionText, stepperSteps, PRIORITY_CHIP,
+} from '../lib/leadDetail.js'
+import { todayLocal }             from '../lib/dates.js'
+import { hasValue, hasAmount }    from '../lib/hasValue.js'
+import { sourceText }             from '../lib/leadValue.js'
+import { statusOf, leadStatusLabel, leadStatusChip, LOST_REASONS } from '../lib/leadStatus.js'
+import { getLeadById }            from '../services/leadsService.js'
+import { isConvertedLead }        from '../lib/leadScope.js'
+import { ConvertToClientButton }  from '../components/clients/ConvertToClientButton.jsx'
+import { LeadTimeline }           from '../components/leads/LeadTimeline.jsx'
+import { LeadStatusCard }         from '../components/leads/LeadStatusCard.jsx'
+import { AddActivityDialog }      from '../components/leads/AddActivityDialog.jsx'
+import { EmailComposer }          from '../components/email/EmailComposer.jsx'
+import { OverflowMenu }           from '../components/ui/OverflowMenu.jsx'
+import { DetailPage }             from '../components/ui/DetailPage.jsx'
+import { LoadingCard, ErrorCard, NotFoundCard } from '../components/ui/StateCards.jsx'
+import { ErrorBoundary }          from '../components/ui/ErrorBoundary.jsx'
 
-// Modals live here too: row edit opens the task / meeting modals, and the rail's
-// "New" opens the lead form. A modal whose page never mounted it does not appear.
-import { LeadFormModal }      from '../components/leads/LeadFormModal.jsx'
-import { MeetingFormModal }   from '../components/meetings/MeetingFormModal.jsx'
-import { MeetingDetailPanel } from '../components/meetings/MeetingDetailPanel.jsx'
-import { TaskFormModal }      from '../components/tasks/TaskFormModal.jsx'
-import { TaskDetailPanel }    from '../components/tasks/TaskDetailPanel.jsx'
-import { ErrorBoundary } from '../components/ui/ErrorBoundary.jsx'
+// Modals live here too: Edit opens the lead form, New meeting the meeting form. A modal whose page never
+// mounted it does not appear.
+import { MeetingFormModal } from '../components/meetings/MeetingFormModal.jsx'
+import { TaskFormModal }    from '../components/tasks/TaskFormModal.jsx'
 
-const HIDE_KEY = 'accord.leadHistory.hideSystem'
+const CRUMB = { label: 'Leads', to: '/leads' }
+const LABEL = 'text-ds-12.5 text-gray-500'
+const LINK = 'text-[13px] font-semibold text-teal-700 underline hover:text-teal-800'
+const CARD = 'bg-white border border-gray-200 rounded-3xl p-[22px] flex flex-col'
 
-function IconBtn({ onClick, href, label, danger, children }) {
-  const cls = `p-2 rounded-md text-gray-500 transition-colors duration-120
-               ${danger ? 'hover:text-red-500 hover:bg-red-50' : 'hover:text-teal-600 hover:bg-teal-50'}`
-  return href !== undefined
-    ? <a href={href} aria-label={label} title={label} className={cls}>{children}</a>
-    : <button type="button" onClick={onClick} aria-label={label} title={label} className={cls}>{children}</button>
+function Field({ label, children }) {
+  return (
+    <div className="min-w-0">
+      <div className={LABEL}>{label}</div>
+      <div className="font-semibold break-words">{children}</div>
+    </div>
+  )
 }
 
 export function LeadRecordPage() {
   const { id } = useParams()
   const navigate = useNavigate()
 
-  const { leads, isLoading, error, initialize, openEditModal, openAddModal, deleteLead, getFilteredLeads, setLeadStatus } = useLeadsStore()
+  const { leads, isLoading, error, initialize, deleteLead, setLeadStatus } = useLeadsStore()
 
-  // Cold arrival (pasted link, new tab): the store may be empty. When it already
-  // holds leads (we came from the table) there is nothing to fetch.
+  // Cold arrival (pasted link, refresh): the store may be empty.
   useEffect(() => { if (useLeadsStore.getState().leads.length === 0) initialize() }, [initialize])
 
-  // step113: a converted lead is no longer in the store (the Leads section hides it),
-  // but its own page still opens by direct link — fetched by id, never filtered.
+  // A converted lead is not in the store (the Leads list hides it) but its own page opens by direct link.
   const storeLead = leads.find((l) => l.id === id) ?? null
   const [direct, setDirect] = useState({ id: null, lead: null, done: false })
   useEffect(() => {
@@ -92,53 +85,31 @@ export function LeadRecordPage() {
   }, [id, storeLead, isLoading])
   const directLead = direct.id === id ? direct.lead : null
   const directDone = direct.id === id && direct.done
-  const lead  = storeLead ?? directLead
+  const lead = storeLead ?? directLead
   const converted = isConvertedLead(lead)
-  const { data: allClients = [] } = useClients()
-  const convertedClient = converted ? (allClients.find((c) => c.id === lead.convertedClientId) ?? null) : null
   const basePerms = useLeadPermissions(lead)
   // A converted lead is read-only: no edit, no status change, no convert.
   const perms = converted ? { ...basePerms, canEdit: false, canConvert: false } : basePerms
 
   const [composerOpen, setComposerOpen] = useState(false)
-  const [dialogOpen, setDialogOpen]     = useState(false)
+  const [dialogKind, setDialogKind]     = useState(null)     // null | 'Note' | 'Call'
   const [highlightId, setHighlightId]   = useState(null)
-  const [hideSystem, setHideSystem]     = useState(() => {
-    try { return localStorage.getItem(HIDE_KEY) === '1' } catch { return false }
-  })
-  const setHide = (v) => {
-    setHideSystem(v)
-    try { localStorage.setItem(HIDE_KEY, v ? '1' : '0') } catch { /* private mode */ }
-  }
 
-  // History sources — all existing hooks, all cheap when the id is null.
   const { data: events = [] }   = useTimeline('lead', lead?.id ?? null)
   const { data: meetings = [] } = useLeadMeetings(lead?.id ?? null)
   const { data: tasks = [] }    = useLeadTasks(lead?.id ?? null)
-  const { data: files = [] }    = useAttachments('lead', lead?.id ?? null)
   const { data: emails = [] }   = useSentEmails('lead', lead?.id ?? null)
   const actions = useLeadActivityActions(lead)
+  const openMeetingWithPrefill = useMeetingsStore((s) => s.openAddModalWithPrefill)
+  const { splitModules } = useOrgModules()
 
   const today = todayLocal()
-  const rows = useMemo(
-    () => buildHistoryRows({ events, meetings, tasks, emails, today }),
-    [events, meetings, tasks, emails, today],
-  )
+  const rows = useMemo(() => buildHistoryRows({ events, meetings, tasks, emails, today }), [events, meetings, tasks, emails, today])
   const next = useMemo(() => nextFollowUp(tasks, today), [tasks, today])
+  const pageRows = useMemo(() => historyRowsForPage(rows, next?.id ?? null), [rows, next])
 
-  // Same filtered, sorted array the table shows.
-  const ordered = getFilteredLeads()
-  const index = ordered.findIndex((l) => l.id === id)
-  const goto = (to) => navigate(`/leads/${to}`)
-  const onPrev = index > 0 ? () => goto(ordered[index - 1].id) : undefined
-  const onNext = index >= 0 && index < ordered.length - 1 ? () => goto(ordered[index + 1].id) : undefined
+  useLeadPageKeys({ active: Boolean(lead) && !composerOpen && !dialogKind, onBack: () => navigate('/leads') })
 
-  useLeadPageKeys({
-    active: Boolean(lead) && !composerOpen,
-    onBack: () => navigate('/leads'), onPrev, onNext,
-  })
-
-  // The brief "new row" highlight.
   const timer = useRef(null)
   useEffect(() => () => clearTimeout(timer.current), [])
   const flash = (rowId) => {
@@ -148,161 +119,246 @@ export function LeadRecordPage() {
     timer.current = setTimeout(() => setHighlightId(null), 2500)
   }
 
-
   const handleDelete = () => {
     if (!lead) return
     if (window.confirm(`Delete lead "${lead.company || lead.name}"?`)) {
-      const after = onNext ? ordered[index + 1].id : onPrev ? ordered[index - 1].id : null
       const done = deleteLead(lead.id)
-      navigate(after ? `/leads/${after}` : '/leads')
-      // step100: a refused delete used to vanish silently; now it says why and returns to the lead.
+      navigate('/leads')
+      // A refused delete says why and returns to the lead.
       done.then((res) => {
         if (res && !res.ok) { window.alert(`The lead was not deleted: ${res.message}`); navigate(`/leads/${lead.id}`) }
       })
     }
   }
 
-  if (error && !isLoading) {
-    return <CentredState title="Failed to load lead" detail={error} actionLabel="Retry" onAction={() => initialize()} />
+  // ── States (states.html) ──
+  if (error && !isLoading && !lead) {
+    return (
+      <DetailPage crumb={CRUMB} name="Lead">
+        <ErrorCard title="We could not load this lead" onRetry={() => initialize()} />
+      </DetailPage>
+    )
   }
   if (!lead && !isLoading && directDone) {
     return (
-      <CentredState title="Lead not found"
-        detail="It may have been deleted, or you may not have access to it."
-        actionLabel="Back to leads" onAction={() => navigate('/leads')} />
+      <DetailPage crumb={CRUMB} name="Lead">
+        <NotFoundCard title="This lead was not found" actionLabel="Back to leads" onAction={() => navigate('/leads')} />
+      </DetailPage>
+    )
+  }
+  if (!lead) {
+    return (
+      <DetailPage crumb={CRUMB} name="Lead">
+        <LoadingCard />
+      </DetailPage>
     )
   }
 
-  const sub = [lead?.name, lead?.designation].filter(hasValue)
-  const src = lead ? sourceText(lead) : ''
+  const title = lead.company || lead.name || 'Unnamed lead'
+  const status = statusOf(lead)
+  const src = sourceText(lead)
+  const manager = lead.assignedManagerName || lead.assignee
+  const meta = [hasValue(src) && `Source: ${src}`, hasValue(manager) && `Assigned manager: ${manager}`].filter(Boolean).join(' · ')
+  const pri = PRIORITY_CHIP[lead.priority]
+  const steps = stepperSteps(converted)
+
+  const { known, custom } = splitModules(lead.modules ?? [])
+  const interested = [...known, ...custom]
+  const scope = hasValue(lead.scopeOfCustomization) ? lead.scopeOfCustomization.trim() : ''
+  const sub = companySubline(lead)
+  const hasContact = [lead.name, lead.designation, lead.phone, lead.email].some(hasValue)
+  const offer = offerFields(lead)
+  const version = proposalVersionText(lead.proposalVersion)
+  const sent = formatShortDate(lead.proposalSentDate)
+
+  const lostReason = (LOST_REASONS.find(([v]) => v === lead.lostReason) ?? [])[1]
+  const lostLine = (status === 'lost' || status === 'unlikely') && (lostReason || hasValue(lead.lostReasonNote))
+    ? `Reason: ${[lostReason, hasValue(lead.lostReasonNote) && lead.lostReasonNote].filter(Boolean).join(', ')}`
+    : ''
+
+  const newMeeting = () => openMeetingWithPrefill({
+    relatedType: 'Lead', relatedId: lead.id,
+    relatedLabel: `${lead.name || ''}${lead.name && lead.company ? ' — ' : ''}${lead.company || ''}`,
+    participants: lead.name ? [lead.name] : [],
+    title: `Meeting — ${lead.company || lead.name}`,
+  })
+
+  const menu = [
+    perms.canEdit && { label: 'Edit lead', icon: Pencil, onClick: () => navigate(`/leads/${lead.id}/edit`) },
+    hasValue(lead.email) && { label: 'Email lead', icon: Mail, onClick: () => setComposerOpen(true) },
+    perms.canDelete && { label: 'Delete lead', icon: Trash2, danger: true, onClick: handleDelete },
+  ]
 
   return (
     <>
-      <div className="flex h-full min-h-[28rem] bg-white border border-gray-200 rounded-xl overflow-hidden">
-        <LeadRail
-          leads={ordered} selectedId={id} onSelect={goto} onNew={openAddModal}
-          onPrev={onPrev} onNext={onNext} canPrev={Boolean(onPrev)} canNext={Boolean(onNext)}
-        />
-
-        <section className="flex-1 min-w-0 flex flex-col min-h-0">
-          {lead ? (
-            <>
-              {/* Header — fixed */}
-              <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3 border-b border-gray-100 flex-shrink-0">
-                <div className="flex items-start gap-2 min-w-0">
-                  <IconBtn onClick={() => navigate('/leads')} label="Back to leads"><ArrowLeft size={16} /></IconBtn>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <h1 className="font-display font-semibold text-gray-900 text-h2 truncate max-w-full">
-                        {lead.company || lead.name || 'Unnamed lead'}
-                      </h1>
-                      {hasValue(lead.priority) && (
-                        <span className={`badge ${PRIORITY_COLORS[lead.priority] || 'bg-gray-100 text-gray-600'}`}>{lead.priority}</span>
-                      )}
-                      {/* step099: status chip; one click opens the five-status menu (no confirmation). */}
-                      {perms.canEdit
-                        ? <LeadStatusMenu current={statusOf(lead)} onPick={(k) => setLeadStatus(lead.id, k)} />
-                        : <LeadStatusChip status={statusOf(lead)} />}
-                      {hasValue(src) && <span className="badge bg-gray-100 text-gray-600 max-w-[18rem] truncate" title={src}>{src}</span>}
-                    </div>
-                    {sub.length > 0 && <p className="text-sm text-gray-500 truncate">{sub.join(' · ')}</p>}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1 justify-end">
-                  {perms.canEdit && <IconBtn onClick={() => openEditModal(lead.id)} label="Edit lead"><Pencil size={16} /></IconBtn>}
-                  {hasValue(lead.email) && <IconBtn onClick={() => setComposerOpen(true)} label={`Email ${lead.name || lead.company}`}><Mail size={16} /></IconBtn>}
-                  {hasValue(lead.phone) && <IconBtn href={`tel:${lead.phone}`} label={`Call ${lead.phone}`}><Phone size={16} /></IconBtn>}
-                  {perms.canConvert && !converted && <ConvertToClientButton lead={lead} />}
-                  {/* step091: rarely used / destructive actions live in the "…" menu, with words. */}
-                  <OverflowMenu items={[
-                    perms.canDelete && { label: 'Delete lead', icon: Trash2, danger: true, onClick: handleDelete },
-                  ]} />
-                  <button type="button" onClick={() => setDialogOpen(true)} className="btn-primary min-h-10 ml-1">
-                    <Plus size={15} /> Add activity
-                  </button>
-                </div>
-              </header>
-
-              {converted && (
-                <div className="flex flex-wrap items-center gap-2 px-4 py-2 bg-emerald-50 border-b border-emerald-100 text-sm text-emerald-800 flex-shrink-0" role="status">
-                  <BadgeCheck size={14} />
-                  <span>
-                    Converted to client{' '}
-                    <strong className="font-semibold">{convertedClient?.name || 'this client'}</strong>
-                  </span>
-                  <button type="button" onClick={() => navigate(`/clients/${lead.convertedClientId}`)}
-                          className="underline font-medium hover:text-emerald-900 min-h-9 px-1">
-                    Open client
-                  </button>
-                </div>
-              )}
-
-              {/* One scroll container for everything below the header */}
-              <div className="flex-1 min-h-0 overflow-y-auto">
-                <NextFollowUpLine
-                  next={next} canEdit={Boolean(perms.canSchedule)}
-                  onDone={async () => { await actions.markDone(next) }}
-                  onReschedule={(d) => actions.reschedule(next, d)}
-                />
-                <LeadInfoBlock lead={lead} />
-                <ErrorBoundary name="lead-history" compact title="The history could not be shown.">
-                <LeadHistory
-                  lead={lead} rows={rows} fileCount={files.length}
-                  hideSystem={hideSystem} onToggleSystem={setHide}
-                  highlightId={highlightId} onAdd={() => setDialogOpen(true)}
-                />
-                </ErrorBoundary>
+      <DetailPage crumb={CRUMB} name={title}>
+        {/* Header card */}
+        <div className="bg-white border border-gray-200 rounded-[14px] px-7 py-6 flex flex-col gap-[22px]">
+          <div className="flex justify-between items-center gap-6">
+            <div className="flex flex-col gap-2 min-w-0">
+              <h1 className="m-0 text-[28px] leading-[1.2] font-bold break-words">{title}</h1>
+              <div className="flex gap-2 items-center flex-wrap">
+                <span className={`badge leading-[1.45] ${leadStatusChip(status)}`}>{leadStatusLabel(status)}</span>
+                {pri && <span className={`badge leading-[1.45] ${pri.cls}`}>{pri.text}</span>}
+                {meta && <span className="text-[13px] text-gray-500">{meta}</span>}
               </div>
-            </>
-          ) : (
-            <div className="flex-1 p-4 space-y-2">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="h-4 bg-gray-100 rounded animate-pulse" style={{ width: `${60 + (i % 3) * 12}%` }} />
-              ))}
             </div>
-          )}
-        </section>
-      </div>
+            <div className="flex gap-2.5 flex-none items-center">
+              {perms.canSchedule && (
+                <button type="button" className="btn-secondary" onClick={() => setDialogKind('Call')}>Log follow-up</button>
+              )}
+              <button type="button" className="btn-secondary" onClick={newMeeting}>New meeting</button>
+              {converted
+                ? lead.convertedClientId && (
+                  <button type="button" className="btn-primary px-5" onClick={() => navigate(`/clients/${lead.convertedClientId}`)}>Open client</button>
+                )
+                : perms.canConvert && <ConvertToClientButton lead={lead} plain className="btn-primary px-5" />}
+              {menu.some(Boolean) && <OverflowMenu items={menu} />}
+            </div>
+          </div>
 
-      {dialogOpen && lead && (
+          <div className="flex items-center" aria-label="Progress">
+            {steps.map((s, i) => (
+              <React.Fragment key={s.n}>
+                {i > 0 && <div className={`flex-1 h-0.5 mx-3.5 ${s.state === 'todo' ? 'bg-gray-200' : 'bg-teal-600'}`} />}
+                <div className="flex items-center gap-2.5">
+                  {/* the design's bordered circles are 28px PLUS a 2px border (content-box), so 32px outside */}
+                  <div className={`rounded-full font-bold text-[13px] flex items-center justify-center
+                    ${s.state === 'done' ? 'w-7 h-7 bg-teal-600 text-white'
+                      : s.state === 'here' ? 'w-8 h-8 bg-white border-2 border-teal-600 text-teal-600'
+                      : 'w-8 h-8 bg-white border-2 border-gray-300 text-gray-500'}`}>{s.n}</div>
+                  <div className={`${s.state === 'here' ? 'font-bold' : 'font-semibold'} ${s.state === 'todo' ? 'text-gray-500' : ''}`}>{s.name}</div>
+                  <div className="text-ds-12.5 text-gray-500">{s.hint}</div>
+                </div>
+              </React.Fragment>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex gap-5 items-start">
+          {/* About */}
+          <div className={`${CARD} w-[300px] flex-none gap-5`}>
+            <div className="text-[15px] font-bold">About</div>
+            {(hasValue(lead.company) || sub) && (
+              <div>
+                <div className={LABEL}>Company</div>
+                <div className="font-semibold break-words">{lead.company}</div>
+                {sub && <div className="text-[13px] text-gray-500">{sub}</div>}
+              </div>
+            )}
+            {hasAmount(lead.headcount) && (
+              <div>
+                <div className={LABEL}>Headcount</div>
+                <div className="font-semibold">{Number(lead.headcount).toLocaleString('en-US')} employees</div>
+              </div>
+            )}
+            {hasContact && (
+              <div className="border-t border-gray-200 pt-[18px]">
+                <div className={LABEL}>Contact</div>
+                {hasValue(lead.name) && <div className="font-semibold break-words">{lead.name}</div>}
+                {hasValue(lead.designation) && <div className="text-[13px] text-gray-500">{lead.designation}</div>}
+                {hasValue(lead.phone) && <div className="text-[13px] mt-1.5"><a href={`tel:${lead.phone}`}>{lead.phone}</a></div>}
+                {hasValue(lead.email) && <div className="text-[13px] break-all"><a href={`mailto:${lead.email}`}>{lead.email}</a></div>}
+              </div>
+            )}
+            {(interested.length > 0 || scope) && (
+              <div className="border-t border-gray-200 pt-[18px]">
+                <div className={LABEL}>Interested in</div>
+                {interested.length > 0 && (
+                  <div className="flex gap-1.5 flex-wrap mt-1.5">
+                    {known.map((m) => <span key={m} className="inline-block px-[9px] py-[3px] rounded-full text-xs font-semibold bg-chip-grey-bg text-chip-grey">{m}</span>)}
+                    {custom.map((m) => (
+                      <span key={m} title="Not a standard module"
+                            className="inline-block px-[9px] py-[3px] rounded-full text-xs font-semibold bg-chip-grey-bg text-chip-grey">{m}</span>
+                    ))}
+                  </div>
+                )}
+                {scope && <div className="text-[13px] text-gray-500 mt-2 whitespace-pre-wrap break-words">Scope of customization: {scope}</div>}
+              </div>
+            )}
+          </div>
+
+          {/* Middle */}
+          <div className="flex-1 min-w-0 flex flex-col gap-4">
+            {next && (
+              <div className={`rounded-3xl px-5 py-4 flex justify-between items-center gap-4 border
+                ${next.overdue ? 'bg-[#FFF8F7] border-[#F3C7C2]' : 'bg-white border-gray-200'}`}>
+                <div className="min-w-0">
+                  <div className={`text-ds-12.5 font-semibold ${next.overdue ? 'text-chip-red' : 'text-gray-500'}`}>{followUpHeadline(next, today)}</div>
+                  <div className="font-semibold text-[15px] break-words">{next.task.title}</div>
+                  <div className="text-ds-12.5 text-gray-500">Due {formatShortDate(next.due)}</div>
+                </div>
+                <button type="button" className="btn-secondary flex-none min-h-10 px-3.5 text-[13px]" onClick={() => navigate(`/tasks/${next.id}`)}>Open task</button>
+              </div>
+            )}
+
+            <div className={`${CARD} gap-4`}>
+              <div className="flex justify-between items-center">
+                <div className="text-[15px] font-bold">History</div>
+                <div className="flex gap-4">
+                  <button type="button" className={LINK} onClick={() => setDialogKind('Note')}>Add note</button>
+                  {perms.canSchedule && <button type="button" className={LINK} onClick={() => setDialogKind('Call')}>Log follow-up</button>}
+                </div>
+              </div>
+              <button type="button" onClick={() => setDialogKind('Note')}
+                      className="border border-gray-300 rounded-[10px] px-4 py-3.5 text-gray-500 text-left bg-white">
+                Write a note about this lead
+              </button>
+              <ErrorBoundary name="lead-history" compact title="The history could not be shown.">
+                {pageRows.length > 0
+                  ? <LeadTimeline rows={pageRows} highlightId={highlightId} />
+                  : <p className="text-ds-13.5 text-gray-500">Nothing has happened with this lead yet.</p>}
+              </ErrorBoundary>
+            </div>
+          </div>
+
+          {/* Right */}
+          <div className="w-[340px] flex-none flex flex-col gap-4">
+            <div className={`${CARD} gap-3.5`}>
+              <div className="flex justify-between items-center">
+                <div className="text-[15px] font-bold">Offer</div>
+                {perms.canEdit && <button type="button" className={LINK} onClick={() => navigate(`/leads/${lead.id}/edit`)}>Edit</button>}
+              </div>
+              {offer.length > 0 ? (
+                <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
+                  {offer.map(([k, v]) => <Field key={k} label={k}>{v}</Field>)}
+                </div>
+              ) : <div className="text-ds-13.5 text-gray-500">No offer details yet.</div>}
+            </div>
+
+            <div className={`${CARD} gap-3`}>
+              <div className="text-[15px] font-bold">Proposal</div>
+              {version || sent ? (
+                <div className="flex justify-between">
+                  <Field label="Version">{version || '—'}</Field>
+                  <Field label="Sent">{sent || '—'}</Field>
+                </div>
+              ) : <div className="text-ds-13.5 text-gray-500">No proposal recorded yet.</div>}
+              {perms.canEdit && (
+                <button type="button" className={`${LINK} text-left`} onClick={() => navigate(`/leads/${lead.id}/edit`)}>Record a new version</button>
+              )}
+            </div>
+
+            <LeadStatusCard current={status} canEdit={Boolean(perms.canEdit)} lostLine={lostLine}
+                            onPick={(k, extra) => setLeadStatus(lead.id, k, extra)} />
+          </div>
+        </div>
+      </DetailPage>
+
+      {dialogKind && (
         <AddActivityDialog
+          initialKind={dialogKind}
           canFollowUp={Boolean(perms.canSchedule)}
           onSave={actions.saveActivity}
-          onClose={(entryId) => { setDialogOpen(false); flash(entryId) }}
+          onClose={(entryId) => { setDialogKind(null); flash(entryId) }}
         />
       )}
 
-      <EmailComposer
-        open={composerOpen && Boolean(lead)}
-        onClose={() => setComposerOpen(false)}
-        record={lead}
-        relatedType="lead"
-      />
+      <EmailComposer open={composerOpen} onClose={() => setComposerOpen(false)} record={lead} relatedType="lead" />
 
-      <LeadFormModal />
       <MeetingFormModal />
-      <MeetingDetailPanel />
       <TaskFormModal />
-      <TaskDetailPanel />
     </>
-  )
-}
-
-function CentredState({ title, detail, actionLabel, onAction }) {
-  return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] text-center gap-3">
-      <div className="w-10 h-10 bg-red-500/10 rounded-lg flex items-center justify-center">
-        <Target size={18} className="text-red-500" />
-      </div>
-      <div>
-        <p className="text-sm font-medium text-gray-900 mb-0.5">{title}</p>
-        <p className="text-xs text-gray-500 max-w-xs">{detail}</p>
-      </div>
-      <button onClick={onAction} className="btn-secondary">
-        <RefreshCw size={13} /> {actionLabel}
-      </button>
-    </div>
   )
 }
 

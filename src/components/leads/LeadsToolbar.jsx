@@ -27,7 +27,8 @@
 // one up would claim otherwise.
 
 import React, { useState } from 'react'
-import { Plus, Upload, LayoutList, Kanban, User } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { LayoutList, Kanban } from 'lucide-react'
 import { useLeadsStore, STAGES, PRIORITIES, SOURCES } from '../../stores/leadsStore.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { useAuthStore }  from '../../stores/authStore.js'
@@ -43,9 +44,17 @@ import { LEAD_COLUMNS } from '../../lib/leadColumns.jsx'
 import { useImportRequest } from '../ui/ListEmpty.jsx'
 import { Segmented, SegButton } from '../ui/Segmented.jsx'
 import { LEADS_STAGE_ENABLED } from '../../lib/leadsConfig.js'
-import { LEAD_STATUSES, searchWidensStatus } from '../../lib/leadStatus.js'
+import { countByStatus, searchWidensStatus } from '../../lib/leadStatus.js'
+import { FacetChips } from '../ui/FacetChips.jsx'
+
+// step115: status tabs, in the design's order. Onboarded is conversion-only and converted leads are hidden, so no tab.
+const TAB_ORDER = [['active', 'Active'], ['paused', 'Paused'], ['unlikely', 'Unlikely'], ['lost', 'Lost']]
+
+// The tab that is lit: the status actually in force (an untouched default is Active).
+const widenedStatus = (f) => (f === 'All' ? 'All' : f)
 
 export function LeadsToolbar({ total, filtered }) {
+  const navigate = useNavigate()
   const {
     searchQuery, setSearchQuery,
     stageFilter, setStageFilter,
@@ -54,7 +63,7 @@ export function LeadsToolbar({ total, filtered }) {
     assigneeFilter, setAssigneeFilter,
     statusFilter, statusChosen, setStatusFilter, resetStatusFilter,
     viewMode, setViewMode,
-    openAddModal, clearFilters, getFilteredLeads,
+    clearFilters, getFilteredLeads, leads: allLeads,
   } = useLeadsStore()
 
   const { columns, toggleColumn, resetColumns } = useLeadColumnsStore()
@@ -65,6 +74,12 @@ export function LeadsToolbar({ total, filtered }) {
   const { afterImport, onClosed: onImportClosed } = useImportRefresh('leads')
 
   const { names: assigneeNames } = useAssignableMembers()
+  const statusCounts = Object.fromEntries(countByStatus(allLeads).map((c) => [c.key, c.count]))
+  const tabItems = [
+    ...TAB_ORDER.map(([key, label]) => ({ key, label, count: statusCounts[key] ?? 0 })),
+    { key: 'All', label: 'All', count: allLeads.length },
+  ]
+  const activeTab = widenedStatus(statusFilter)
 
   const isMineActive =
     assigneeFilter === (user?.name ?? '') &&
@@ -84,9 +99,9 @@ export function LeadsToolbar({ total, filtered }) {
   return (
     <>
       <ViewHeader
-        title={isMineActive ? 'My leads' : 'All leads'}
-        count={filtered}
-        total={total}
+        title={isMineActive ? 'My leads' : 'Leads'}
+        subtitle={`${statusCounts.active ?? 0} active of ${allLeads.length}`}
+        tabs={<FacetChips exclusive label="Lead status" items={tabItems} value={activeTab} onChange={setStatusFilter} />}
         leading={
           <>
             <Segmented>
@@ -97,7 +112,7 @@ export function LeadsToolbar({ total, filtered }) {
                 active={isMineActive}
                 onClick={() => { resetView(); setAssigneeFilter(user?.name ?? 'All') }}
               >
-                <User size={11} /> Mine
+                Mine
               </SegButton>
             </Segmented>
 
@@ -126,10 +141,8 @@ export function LeadsToolbar({ total, filtered }) {
           { label: 'Priority', value: priorityFilter, onChange: setPriorityFilter, options: PRIORITIES },
           // step099/105: Lead Status. Reads "Status: Active" so it is plain why some leads are hidden;
           // the idle option is "All statuses" (an explicit choice, kept while you stay in the app).
-          { label: 'Status', allLabel: 'All statuses', value: statusFilter, onChange: setStatusFilter,
-            options: LEAD_STATUSES.map((s) => ({ value: s.key, label: `Status: ${s.label}` })) },
           { label: 'Source',   value: sourceFilter,   onChange: setSourceFilter,   options: SOURCES },
-          { label: 'Assignee', value: assigneeFilter, onChange: setAssigneeFilter, options: assigneeNames },
+          { label: 'Assigned manager', wide: true, value: assigneeFilter, onChange: setAssigneeFilter, options: assigneeNames },
         ]}
         hasFilters={hasFilters}
         onClearFilters={clearFilters}
@@ -142,12 +155,12 @@ export function LeadsToolbar({ total, filtered }) {
                 className="btn-secondary"
                 title="Import leads from CSV"
               >
-                <Upload size={14} /> Import
+                Import
               </button>
             )}
             <ExportButton entityType="lead" records={getFilteredLeads()} />
-            <button onClick={openAddModal} className="btn-primary">
-              <Plus size={14} /> New lead
+            <button onClick={() => navigate('/leads/new')} className="btn-primary">
+              New lead
             </button>
           </>
         }

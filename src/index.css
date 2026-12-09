@@ -48,16 +48,16 @@
      the product from the blue-grey default every Tailwind admin panel ships
      with. Surfaces are 50/100, borders 200/300, text 500→900. */
   --c-white:    255 255 255;   /* card / input / dropdown surface */
-  --c-gray-50:  250 250 249;   /* page background                 */
-  --c-gray-100: 244 244 242;   /* hairline dividers               */
-  --c-gray-200: 231 231 228;   /* borders                         */
-  --c-gray-300: 214 214 210;
-  --c-gray-400: 108 108 105;   /* placeholder, secondary (step070: 4.78:1 on gray-100, was 2.30:1) */
-  --c-gray-500: 92 92 89;      /* secondary text (step070: 6.09:1 on gray-100, was 4.32:1) */
-  --c-gray-600: 80 80 76;
-  --c-gray-700: 64 64 61;      /* body text                       */
-  --c-gray-800: 41 41 39;
-  --c-gray-900: 24 24 23;      /* primary text, headings          */
+  --c-gray-50:  244 246 247;   /* page background #F4F6F7        */
+  --c-gray-100: 238 241 244;   /* hairline dividers / grey chip   */
+  --c-gray-200: 228 231 235;   /* borders #E4E7EB                 */
+  --c-gray-300: 203 210 217;   /* #CBD2D9 control border (design token) */
+  --c-gray-400: 100 110 122;   /* placeholder, secondary (step070: 4.78:1 on gray-100, was 2.30:1) */
+  --c-gray-500: 91 102 114;      /* secondary text (step070: 6.09:1 on gray-100, was 4.32:1) */
+  --c-gray-600: 67 80 92;
+  --c-gray-700: 52 64 76;      /* body text                       */
+  --c-gray-800: 34 46 58;
+  --c-gray-900: 22 32 42;      /* primary text, headings          */
   --c-gray-950: 12 12 11;
 
   /* ── Sidebar — deliberately dark in BOTH themes (Accord brand rail) ────
@@ -96,15 +96,20 @@
   /* step070 — sidebar width, ONE token pair. Sidebar.jsx is the only consumer
      (AppLayout is a flex row with no content offset). rem, so it follows the
      Display size setting. */
-  --sidebar-w: 12.5rem;          /* 200px at 16px root (step082: was 15rem / 240px) */
+  --sidebar-w: 14rem;          /* 200px at 16px root (step082: was 15rem / 240px) */
   --sidebar-w-collapsed: 4rem;   /* 64px at 16px root  */
 
   /* ── Table density ─────────────────────────────────────────────────────
      Horizontal padding is now tokenised too. The old rule set only py, so
      rows got shorter while staying as wide as before — half a density
      control. */
-  --table-cell-py: 0.5rem;
+  --table-cell-py: 0.75rem;
   --table-cell-px: 0.75rem;
+
+  /* step115b: design tokens that are not on the gray ramp (design-reference/README.md). */
+  --c-faint: 154 165 177;      /* #9AA5B1 faint text */
+  --ds-overlay-shadow: 0 12px 40px rgba(22,32,42,.25);   /* menus, search, dialogs */
+  --ds-dialog-shadow: 0 12px 40px rgba(22,32,42,.2);
 
   /* ── Semantic ramps (step063) ──────────────────────────────────────────
      Tailwind's own red / amber / emerald / blue / purple / orange values,
@@ -328,15 +333,15 @@ html.dark {
 
 :root,
 html[data-accent="teal"] {
-  --c-accent-50:  240 253 250;
-  --c-accent-100: 204 251 241;
-  --c-accent-200: 153 246 228;
-  --c-accent-300: 94 234 212;
-  --c-accent-400: 45 212 191;
-  --c-accent-500: 20 184 166;
-  --c-accent-600: 13 148 136;
-  --c-accent-700: 15 118 110;
-  --c-accent-800: 17 94 89;
+  --c-accent-50:  227 243 240;   /* soft #E3F3F0 */
+  --c-accent-100: 207 235 230;
+  --c-accent-200: 168 218 210;
+  --c-accent-300: 112 190 178;
+  --c-accent-400: 52 155 138;
+  --c-accent-500: 14 124 107;    /* accent #0E7C6B */
+  --c-accent-600: 14 124 107;
+  --c-accent-700: 9 90 77;       /* hover #095A4D */
+  --c-accent-800: 11 101 86;     /* soft text #0B6556 */
   --c-accent-900: 19 78 74;
   --c-accent-950: 4 47 46;
 }
@@ -408,7 +413,7 @@ html[data-font-size="large"]  { --app-font-size: 18px; }
    "comfortable", a row lands near 34px — dense enough to see a working set of
    leads without scrolling, loose enough to hit a row on a laptop trackpad. */
 html[data-density="compact"]     { --table-cell-py: 0.375rem;  --table-cell-px: 0.75rem;  }
-html[data-density="comfortable"] { --table-cell-py: 0.5625rem; --table-cell-px: 0.875rem; }
+html[data-density="comfortable"] { --table-cell-py: 0.5625rem; --table-cell-px: 1rem;     }
 html[data-density="spacious"]    { --table-cell-py: 0.9375rem; --table-cell-px: 1rem;     }
 
 html[data-density] table th,
@@ -472,7 +477,7 @@ html[data-animations="off"] *:not(.animate-spin)::after {
   }
 
   body {
-    @apply bg-gray-50 text-gray-900 font-sans;
+    @apply bg-gray-50 text-gray-900 font-sans text-sm;   /* step115b: body 14px, line-height 1.45 (tailwind scale) */
     font-feature-settings: "rlig" 1, "calt" 1;
     transition: background-color 0.12s ease, color 0.12s ease;
   }
@@ -521,7 +526,7 @@ html[data-animations="off"] *:not(.animate-spin)::after {
      change that most moves the app away from the floating-panel look:
      `.card` is used across every module, so all of them flatten together. */
   .card {
-    @apply bg-white rounded-xl border border-gray-200 shadow-card;
+    @apply bg-white rounded-3xl border border-gray-200 shadow-card;
   }
 
   /* `.card-hover` was also defined here and also used by nothing — the six
@@ -538,21 +543,21 @@ html[data-animations="off"] *:not(.animate-spin)::after {
      Tighter radius, no active scale bounce, no glow. Height comes from the
      rem cascade, so these shrink with the font-size setting. */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-3 py-1.5 bg-teal-600 min-h-9 hover:bg-teal-700
-           text-white font-medium text-sm rounded-lg transition-colors duration-120
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 bg-teal-600 min-h-11 hover:bg-teal-700
+           text-white font-semibold text-sm rounded-xl transition-colors duration-120 whitespace-nowrap
            disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-teal-600;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-3 py-1.5 bg-white min-h-9 hover:bg-gray-100
-           text-gray-700 font-medium text-sm rounded-lg border border-gray-200
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 bg-white min-h-11 hover:bg-gray-100
+           text-gray-900 font-semibold text-sm rounded-xl border border-gray-300 whitespace-nowrap
            transition-colors duration-120
            disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 px-2.5 py-1.5 text-gray-600 min-h-9
-           hover:text-gray-900 hover:bg-gray-100 font-medium text-sm rounded-lg
+    @apply inline-flex items-center justify-center gap-2 px-3 py-2 text-gray-600 min-h-11
+           hover:text-gray-900 hover:bg-gray-100 font-semibold text-sm rounded-xl
            transition-colors duration-120;
   }
 
@@ -561,22 +566,22 @@ html[data-animations="off"] *:not(.animate-spin)::after {
      global focus outline. Two focus treatments stacked on one field read as
      a halo. */
   .input-base {
-    @apply w-full px-2.5 py-1.5 bg-white border min-h-9 border-gray-200 rounded-lg text-sm
-           text-gray-900 placeholder-gray-400 outline-none
+    @apply w-full px-3.5 py-2.5 bg-white border min-h-11 border-gray-300 rounded-xl text-sm
+           text-gray-900 placeholder-gray-500 outline-none
            transition-colors duration-120
-           focus:border-teal-500
+           focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20
            disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed;
   }
 
   .label-base {
-    @apply block text-xs font-medium text-gray-500 mb-1;
+    @apply block text-ds-13 font-semibold text-gray-900 mb-1.5;
   }
 
   /* ── Badges ────────────────────────────────────────────────────────────
      Squared off from a pill to a chip. Pills read as marketing; chips read as
      data, and they sit correctly inside a dense table cell. */
   .badge {
-    @apply inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs font-medium;
+    @apply inline-flex items-center gap-1 px-2.5 py-[3px] rounded-full text-xs font-semibold whitespace-nowrap leading-[1.2];
   }
 
   /* ── Sidebar navigation ────────────────────────────────────────────────

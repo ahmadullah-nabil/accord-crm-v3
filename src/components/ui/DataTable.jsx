@@ -39,7 +39,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ChevronUp, ChevronDown, ChevronsUpDown, MoreHorizontal, Plus,
+  ChevronUp, ChevronDown, MoreHorizontal, Plus,
 } from 'lucide-react'
 import { Skeleton }   from './Skeleton.jsx'
 import { EmptyState } from './EmptyState.jsx'
@@ -66,6 +66,10 @@ export function DataTable({
   aggregates,           // [{ label, value }] — the footer strip
   empty = {},           // { icon, title, description }
   skeletonRows = 8,
+  fixed = false,        // table-layout: fixed, so percentage widths are honoured exactly
+  rowPadY,
+  headNowrap,           // keep header labels on one line even on a fixed table
+  // rowPadY above: body row vertical padding in px (design: 9 on leads, 12 on clients)
 }) {
   const [selected, setSelected] = useState(() => new Set())
 
@@ -106,7 +110,7 @@ export function DataTable({
 
   if (rows.length === 0) {
     return (
-      <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+      <div className="bg-white border border-gray-200 rounded-3xl overflow-hidden">
         {/* step091: a page may hand over its whole empty state (ListEmpty). */}
         {empty.node ?? (
           <EmptyState
@@ -121,17 +125,17 @@ export function DataTable({
   }
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <div className="bg-white border border-gray-200 rounded-3xl overflow-hidden">
       {selectionBar && selected.size > 0 && selectionBar({
         ids: [...selected], rows: rows.filter((r) => selected.has(getRowId(r))), clear: () => setSelected(new Set()),
         keepOnly: (keep) => setSelected(new Set(keep)),   // step099: failed rows stay selected
       })}
       <div className="overflow-x-auto">
-        <table className="w-full text-sm border-collapse">
+        <table className={`w-full text-sm border-collapse ${fixed ? 'table-fixed' : ''}`}>
           <thead>
-            <tr className="bg-gray-50 border-b border-gray-200">
+            <tr className="bg-gray-50">
               {selectable && (
-                <th className="w-[36px] sticky top-0 bg-gray-50 border-r border-gray-100 px-2">
+                <th className="w-[40px] sticky top-0 bg-gray-50" style={{ paddingTop: 12, paddingBottom: 12 }}>
                   <Checkbox checked={allSelected} onChange={toggleAll} label="Select all rows" />
                 </th>
               )}
@@ -141,25 +145,21 @@ export function DataTable({
                 return (
                   <th
                     key={col.key}
-                    style={col.width ? { width: col.width } : undefined}
+                    style={{ paddingTop: 12, paddingBottom: 12, ...(col.width ? { width: col.width } : null), ...col.cellStyle }}
                     onClick={col.sortable && onSort ? () => onSort(col.key) : undefined}
                     className={`
-                      sticky top-0 bg-gray-50 px-3 py-1.5
-                      text-left font-medium text-gray-500 whitespace-nowrap
-                      border-r border-gray-100 last:border-r-0
+                      sticky top-0 bg-gray-50
+                      text-left font-semibold text-ds-12.5 text-gray-500 ${fixed && !headNowrap ? "" : "whitespace-nowrap"}
                       ${col.align === 'right' ? 'text-right' : ''}
                       ${col.sortable && onSort ? 'cursor-pointer select-none hover:text-gray-900 group' : ''}
                     `}
                   >
                     <span className={`flex items-center gap-1.5 ${col.align === 'right' ? 'justify-end' : ''}`}>
-                      {col.icon && <col.icon size={13} className="text-gray-400 flex-shrink-0" />}
                       {col.label}
-                      {col.sortable && onSort && (
-                        active
-                          ? sort.dir === 'asc'
-                            ? <ChevronUp size={12} className="text-teal-600" />
-                            : <ChevronDown size={12} className="text-teal-600" />
-                          : <ChevronsUpDown size={11} className="text-gray-300 group-hover:text-gray-400" />
+                      {col.sortable && onSort && active && (
+                        sort.dir === 'asc'
+                          ? <ChevronUp size={12} className="text-teal-600" />
+                          : <ChevronDown size={12} className="text-teal-600" />
                       )}
                     </span>
                   </th>
@@ -193,8 +193,10 @@ export function DataTable({
                 <tr
                   key={id}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  onKeyDown={onRowClick ? (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onRowClick(row) } } : undefined}
+                  tabIndex={onRowClick ? 0 : undefined}
                   className={`
-                    border-b border-gray-100 group
+                    border-t border-gray-200 group
                     transition-colors duration-120
                     ${onRowClick ? 'cursor-pointer' : ''}
                     ${isSelected ? 'bg-teal-500/5' : 'hover:bg-gray-50'}
@@ -202,7 +204,8 @@ export function DataTable({
                 >
                   {selectable && (
                     <td
-                      className="border-r border-gray-100 px-2"
+                      className="w-[40px]"
+                      style={rowPadY ? { paddingTop: rowPadY, paddingBottom: rowPadY } : undefined}
                       onClick={(e) => e.stopPropagation()}
                     >
                       <Checkbox
@@ -216,10 +219,10 @@ export function DataTable({
                   {columns.map((col) => (
                     <td
                       key={col.key}
+                      style={{ ...(rowPadY ? { paddingTop: rowPadY, paddingBottom: rowPadY } : null), ...col.cellStyle }}
                       onClick={col.interactive ? (e) => { if (e.target.closest('button, a')) e.stopPropagation() } : undefined}
                       className={`
-                        px-3 py-1.5 text-gray-700
-                        border-r border-gray-100 last:border-r-0
+                        text-gray-900
                         ${col.align === 'right' ? 'text-right' : ''}
                       `}
                     >
@@ -289,14 +292,14 @@ export function DataTable({
 // A native input, styled with accent-color rather than replaced by a div. It
 // keeps keyboard behaviour, focus, and screen-reader semantics for free — all
 // of which a custom span would have to reimplement and usually doesn't.
-function Checkbox({ checked, onChange, label }) {
+export function Checkbox({ checked, onChange, label }) {
   return (
     <input
       type="checkbox"
       checked={checked}
       onChange={onChange}
       aria-label={label}
-      className="w-3.5 h-3.5 rounded-sm border-gray-300 cursor-pointer align-middle accent-teal-600"
+      className="appearance-none w-4 h-4 rounded border-[1.5px] border-faint bg-white cursor-pointer align-middle block checked:bg-teal-600 checked:border-teal-600 checked:bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><path d=%22M4 8.5l2.5 2.5L12 5.5%22 fill=%22none%22 stroke=%22white%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>')] focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500"
     />
   )
 }
@@ -360,7 +363,7 @@ export function RowActionsMenu({ actions, label = 'Row actions' }) {
 // Mirrors the real column count so the layout does not jump when data lands.
 function TableSkeleton({ columns, rows, selectable }) {
   return (
-    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <div className="bg-white border border-gray-200 rounded-3xl overflow-hidden">
       <div className="h-8 bg-gray-50 border-b border-gray-200" />
       {Array.from({ length: rows }).map((_, r) => (
         <div key={r} className="flex items-center gap-3 px-3 h-[34px] border-b border-gray-100">

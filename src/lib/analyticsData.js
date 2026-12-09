@@ -10,14 +10,13 @@
 
 import {
   getKpiSummary,
-  getRevenueTimeSeries,
+  getClientFigures,
+  getProspectTotal,
   getLeadStatuses,
   getLeadsBySource,
   getLeadStats,
   getTaskStats,
   getMeetingStats,
-  getTeamPerformance,
-  getRecentActivity,
 } from '../services/analyticsService.js'
 
 // ── Public fetch functions (same signatures as the previous mock versions) ────
@@ -26,8 +25,12 @@ export async function fetchKpiSummary(range) {
   return getKpiSummary(range)
 }
 
-export async function fetchRevenueTimeSeries(range) {
-  return getRevenueTimeSeries(range)
+export async function fetchClientFigures() {
+  return getClientFigures()
+}
+
+export async function fetchProspectTotal() {
+  return getProspectTotal()
 }
 
 export async function fetchLeadStatuses(range) {
@@ -48,14 +51,6 @@ export async function fetchTaskStats(range) {
 
 export async function fetchMeetingStats(range) {
   return getMeetingStats(range)
-}
-
-export async function fetchTeamPerformance(range) {
-  return getTeamPerformance(range)
-}
-
-export async function fetchRecentActivity(range) {
-  return getRecentActivity(range)
 }
 
 // ── Date Range Constants ──────────────────────────────────────────────────────

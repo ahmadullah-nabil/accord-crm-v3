@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, CheckCircle } from 'lucide-react'
 import { useAuthStore } from '../../stores/authStore.js'
 import {
   AuthField, AuthAlert, AuthSubmitButton,
@@ -40,23 +39,20 @@ export function ForgotPasswordPage() {
   // ── Success state ─────────────────────────────────────────────────────────
   if (submitted) {
     return (
-      <div>
-        <div className="w-10 h-10 rounded-lg border border-gray-200 flex items-center justify-center mb-4">
-          <CheckCircle size={18} className="text-emerald-600" />
-        </div>
-        <h1 className="font-display font-semibold text-gray-900 text-2xl leading-tight tracking-tight">
-          Check your inbox
-        </h1>
-        <p className="text-sm text-gray-500 mt-1.5 leading-relaxed">
+      <div className="flex flex-col gap-[18px]">
+        <div>
+        <h1 className="m-0 text-2xl font-bold text-gray-900">Check your inbox</h1>
+        <p className="text-ds-13.5 text-gray-500 mt-1">
           If an account exists for <span className="text-gray-900 font-medium">{email}</span>,
           a password reset link is on its way. It expires in one hour.
         </p>
-        <p className="text-xs text-gray-400 mt-3 leading-relaxed">
+        <p className="text-ds-13 text-gray-500 mt-3">
           Nothing after a few minutes? Check spam, and confirm the address is
           the one your workspace was set up with.
         </p>
+        </div>
 
-        <div className="space-y-2 mt-6">
+        <div className="flex flex-col gap-2.5">
           <Link to="/login" className="btn-primary inline-flex w-full justify-center">
             Back to sign in
           </Link>
@@ -75,23 +71,19 @@ export function ForgotPasswordPage() {
   const displayError = formError || error
 
   return (
-    <div>
+    <div className="flex flex-col gap-[18px]">
       {/* Heading */}
-      <div className="mb-6">
-        <h1 className="font-display font-semibold text-gray-900 text-2xl leading-tight tracking-tight">
-          Reset your password
-        </h1>
-        <p className="text-sm text-gray-500 mt-1.5">
-          Enter your work email and we&apos;ll send you a reset link.
+      <div>
+        <h1 className="m-0 text-2xl font-bold text-gray-900">Reset your password</h1>
+        <p className="text-ds-13.5 text-gray-500 mt-1">
+          Enter your work email and we will send you a reset link.
         </p>
       </div>
 
       {/* Error */}
-      {displayError && (
-        <AuthAlert type="error" message={displayError} className="mb-4" />
-      )}
+      {displayError && <AuthAlert type="error" message={displayError} />}
 
-      <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-[18px]" noValidate>
         <AuthField label="Email address" id="email">
           <input
             type="email"
@@ -111,15 +103,9 @@ export function ForgotPasswordPage() {
       </form>
 
       {/* Back link */}
-      <div className="mt-6">
-        <Link
-          to="/login"
-          className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-900 font-medium"
-        >
-          <ArrowLeft size={14} />
-          Back to sign in
-        </Link>
-      </div>
+      <Link to="/login" className="text-sm font-semibold text-teal-600 hover:text-teal-700">
+        ← Back to sign in
+      </Link>
     </div>
   )
 }

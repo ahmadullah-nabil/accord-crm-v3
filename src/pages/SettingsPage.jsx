@@ -85,24 +85,14 @@ export function SettingsPage() {
   const effectiveSection = visibleSections[activeSection] ? activeSection : 'profile'
   const ActiveComponent  = visibleSections[effectiveSection] || ProfileSection
 
-  // The label for the crumb comes from the same list the rail renders, so the
-  // two cannot disagree about what a section is called.
-  const activeLabel =
-    SETTINGS_SECTIONS.find((s) => s.id === effectiveSection)?.label || 'Profile'
 
   return (
-    <div className="h-full min-h-0 flex flex-col gap-2">
-      {/* ── Heading: where you are, on one line, never scrolling away ───── */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        <span className="text-sm text-gray-400">Settings</span>
-        <span className="text-sm text-gray-300">/</span>
-        <span className="text-sm font-medium text-gray-900">{activeLabel}</span>
-      </div>
-
-      {/* Mobile section selector — the rail is hidden below sm. */}
-      <div className="sm:hidden shrink-0">
+    <div className="flex flex-col gap-4">
+      {/* Mobile section selector: the rail is hidden below sm. */}
+      <div className="sm:hidden">
         <select
           className="input-base"
+          aria-label="Settings section"
           value={effectiveSection}
           onChange={(e) => setActiveSection(e.target.value)}
         >
@@ -115,20 +105,14 @@ export function SettingsPage() {
         </select>
       </div>
 
-      <div className="flex-1 min-h-0 flex gap-4">
-        {/* Rail: fixed width, full height, its own scroll if the list ever
-            outgrows the window. No card — one hairline, not a box. */}
-        <div className="hidden sm:block w-52 shrink-0 border-r border-gray-200 pr-3
-                        overflow-y-auto">
+      {/* step115b Batch 5 (settings-*.html): rail 220px + content (max 760px), 28px between, 16px between cards.
+          The page flows and <main> scrolls, as on every other page. */}
+      <div className="flex gap-7 items-start">
+        <div className="hidden sm:block w-[220px] flex-none">
           <SettingsSidebar visibleSections={Object.keys(visibleSections)} />
         </div>
-
-        {/* The one region that scrolls. `max-w` keeps a form readable on a wide
-            monitor; it is a line-length ceiling, not a layout height. */}
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <div className="max-w-[820px] pb-2">
-            <ActiveComponent />
-          </div>
+        <div className="flex-1 min-w-0 max-w-[760px] flex flex-col gap-4">
+          <ActiveComponent />
         </div>
       </div>
     </div>

@@ -69,6 +69,15 @@ export default {
         // red once you switched themes. `text-onfill` never remaps, the same
         // way `black` deliberately never remaps.
         onfill: '#ffffff',
+        faint: 'rgb(var(--c-faint) / <alpha-value>)',   // step115b #9AA5B1
+        // step115b chip + calendar colours from design-reference/README.md (fixed: not remapped in dark mode).
+        chip: {
+          green: '#1B6E3C', 'green-bg': '#E6F4EA',
+          amber: '#8A5300', 'amber-bg': '#FFF3DC',
+          red:   '#B42318', 'red-bg':   '#FDECEA',
+          grey:  '#43505C', 'grey-bg':  '#EEF1F4',
+          task:  '#1F4FB2', 'task-bg':  '#E8F0FE',
+        },
         // Neutral ramp — inverted wholesale in dark mode
         gray:  ramp('gray'),
         // Accent ramp — follows the user's accent preference
@@ -88,8 +97,16 @@ export default {
         red:     ramp('red'),
         amber:   ramp('amber'),
         emerald: ramp('emerald'),
-        blue:    ramp('blue'),
-        purple:  ramp('purple'),
+        // step115b: teal is the only accent. Blue / indigo / sky / cyan classes render as the teal accent ramp and
+        // purple / violet / fuchsia as neutral grey, so no screen can show a stray blue or purple. (The calendar's blue
+        // task chips use the fixed chip-task colours, and the ACE Advisory wordmark is an image.)
+        blue:    ramp('accent'),
+        indigo:  ramp('accent'),
+        sky:     ramp('accent'),
+        cyan:    ramp('accent'),
+        purple:  ramp('gray'),
+        violet:  ramp('gray'),
+        fuchsia: ramp('gray'),
         orange:  ramp('orange'),
         sidebar: {
           bg:     'rgb(var(--c-sidebar-bg) / <alpha-value>)',
@@ -133,22 +150,29 @@ export default {
       //   caption 12 | small 13 | body 14 | label 14 | h4 16 | h3 18 | h2 20
       //   h1 24 | stat 28
       fontSize: {
-        xs:      ['0.75rem',  { lineHeight: '1rem' }],
-        sm:      ['0.875rem', { lineHeight: '1.25rem' }],
-        base:    ['1rem',     { lineHeight: '1.5rem' }],
-        lg:      ['1.125rem', { lineHeight: '1.75rem' }],
-        xl:      ['1.25rem',  { lineHeight: '1.75rem' }],
-        '2xl':   ['1.5rem',   { lineHeight: '2rem' }],
-        '3xl':   ['1.75rem',  { lineHeight: '2.25rem' }],
-        caption: ['0.75rem',  { lineHeight: '1rem' }],
-        small:   ['0.8125rem',{ lineHeight: '1.125rem' }],
-        body:    ['0.875rem', { lineHeight: '1.25rem' }],
-        label:   ['0.875rem', { lineHeight: '1.25rem' }],
-        h4:      ['1rem',     { lineHeight: '1.5rem' }],
-        h3:      ['1.125rem', { lineHeight: '1.75rem' }],
-        h2:      ['1.25rem',  { lineHeight: '1.75rem' }],
-        h1:      ['1.5rem',   { lineHeight: '2rem' }],
-        stat:    ['1.75rem',  { lineHeight: '2.25rem' }],
+        // step115b: sizes the designs use that the scale lacked (rem, so Display size still scales them).
+        'ds-11':   ['0.6875rem', { lineHeight: '1.45' }],
+        'ds-11.5': ['0.71875rem', { lineHeight: '1.45' }],
+        'ds-12.5': ['0.78125rem', { lineHeight: '1.45' }],
+        'ds-13':   ['0.8125rem', { lineHeight: '1.45' }],
+        'ds-13.5': ['0.84375rem', { lineHeight: '1.45' }],
+        'ds-15':   ['0.9375rem', { lineHeight: '1.45' }],
+        xs:      ['0.75rem',  { lineHeight: '1.45' }],
+        sm:      ['0.875rem', { lineHeight: '1.45' }],
+        base:    ['1rem',     { lineHeight: '1.45' }],
+        lg:      ['1.125rem', { lineHeight: '1.45' }],
+        xl:      ['1.25rem',  { lineHeight: '1.45' }],
+        '2xl':   ['1.5rem',   { lineHeight: '1.45' }],
+        '3xl':   ['1.75rem',  { lineHeight: '1.45' }],
+        caption: ['0.75rem',  { lineHeight: '1.45' }],
+        small:   ['0.8125rem',{ lineHeight: '1.45' }],
+        body:    ['0.875rem', { lineHeight: '1.45' }],
+        label:   ['0.875rem', { lineHeight: '1.45' }],
+        h4:      ['1rem',     { lineHeight: '1.45' }],
+        h3:      ['1.125rem', { lineHeight: '1.45' }],
+        h2:      ['1.25rem',  { lineHeight: '1.45' }],
+        h1:      ['1.5rem',   { lineHeight: '1.45' }],
+        stat:    ['1.75rem',  { lineHeight: '1.45' }],
       },
       // Sidebar width tokens live in src/index.css (:root).
       width: {
@@ -166,6 +190,8 @@ export default {
         'card-md': 'var(--shadow-card-md)',
         'card-lg': 'var(--shadow-card-lg)',
         'glow-teal': 'var(--shadow-card)',
+        'overlay': 'var(--ds-overlay-shadow)',
+        'dialog':  'var(--ds-dialog-shadow)',
       },
       // ── Radius ─────────────────────────────────────────────────────────
       // The whole ladder, tightened and kept monotonic. `xl` is the workhorse

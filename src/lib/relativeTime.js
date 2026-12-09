@@ -26,3 +26,12 @@ export function exactDateTime(iso) {
   const p = (n) => String(n).padStart(2, '0')
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${p(d.getHours())}:${p(d.getMinutes())}`
 }
+
+/** "23 hours ago": the long form the prospect page draws. Older than a week falls back to the short date. */
+export function relativeTimeLong(iso, now = Date.now()) {
+  const short = relativeTime(iso, now)
+  const m = /^(\d+)([mhd]) ago$/.exec(short)
+  if (!m) return short
+  const n = Number(m[1]); const unit = { m: 'minute', h: 'hour', d: 'day' }[m[2]]
+  return `${n} ${unit}${n === 1 ? '' : 's'} ago`
+}

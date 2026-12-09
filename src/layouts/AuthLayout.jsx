@@ -7,17 +7,24 @@
 // keeps its own heading, form and logic and renders inside the card.
 
 import React from 'react'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import { AuthLogos } from '../components/auth/AuthLogos.jsx'
 
+// The designs centre the card in a 820 / 860 / 900 px tall frame (forgot / sign-in / set-password).
+const frameHeight = (p) => (p.startsWith('/forgot-password') ? 'min-h-[820px]' : p.startsWith('/login') ? 'min-h-[860px]' : 'min-h-[900px]')
+
 export function AuthLayout({ children }) {
+  const { pathname } = useLocation()
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-      <main className="w-full max-w-[26rem] bg-white border border-gray-200 rounded-3xl
-                       pt-10 px-6 pb-8 sm:px-9 sm:pb-9">
+    <div className={`${frameHeight(pathname)} box-border flex flex-col items-center justify-center gap-5 bg-gray-50 p-10`}>
+      {/* step115: 16px card, 48px controls and the quiet footer line from the design */}
+      <main className="w-full max-w-[27.5rem] box-border bg-white border border-gray-200 rounded-[1rem] p-6 sm:p-9
+                       flex flex-col gap-[18px]
+                       [&_.input-base]:min-h-12 [&_.input-base]:text-ds-15 [&_.input-base]:py-0 [&_.btn-primary]:min-h-12 [&_.btn-primary]:w-full [&_.btn-primary]:text-ds-15">
         <AuthLogos />
         {children ?? <Outlet />}
       </main>
+      <p className="text-ds-12.5 text-gray-500">Accord CRM</p>
     </div>
   )
 }

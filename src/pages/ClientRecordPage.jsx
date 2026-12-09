@@ -1,102 +1,104 @@
 // ─── ClientRecordPage ─────────────────────────────────────────────────────────
+// /clients/:id as the FULL PAGE drawn in design-reference/client-detail.html (step115b, Batch 3):
+//   breadcrumb + New meeting / Add note / Edit terms
+//   header card · four stat cards
+//   [ tabs: Overview · Terms · Billing · Commitments (n) · Documents (n) · History ] | [ right column cards ]
 //
-// step085. /clients/:id as a full-page master-detail view — the same pattern as
-// the lead page (LeadRecordPage), built from the same parts:
+// DATA: useClient(id) fetches this one row, so a pasted link or a refresh works without the list. "Not found"
+// comes from the database error (PGRST116), a deleted id and an id behind RLS therefore both end on the
+// plain not-found card with a link back to Clients. The tab is kept in the URL (?tab=) so a refresh
+// and a shared link land on the same tab; the Clients list keeps its own tab, filters and search in its store.
 //
-//   ┌ rail (280px, collapsible) ┬ header (fixed) ─────────────────────────────┐
-//   │ search · New · client list│ one scroll container:                        │
-//   │ prev / next               │   next follow-up line · details · History    │
-//   └───────────────────────────┴──────────────────────────────────────────────┘
+// WHAT STAYS FROM STEP 114 (same hooks, same permissions): commercial terms with the Without VAT / VAT / With VAT
+// totals, price increase, contacts, commitments, documents (upload + download), extras, notes, history,
+// assigned manager with Change. Edit client / Delete client moved to the Overview tab.
 //
-// Shared with the lead page: RecordRail, DetailsCard, Pair/ClampedRow,
-// NextFollowUpLine, LeadHistory (props: recordId / relatedType / noun),
-// AddActivityDialog, useRecordActivityActions, useLeadPageKeys.
+// Activities are readable by Admin/AGM only (RLS 013 has no 'client' branch), so "Add note" is offered to them only.
 //
-// DATA: useClients() is the source (the same cache the table reads); the rail
-// shows the table's filtered, sorted order from clientsStore, so changing client
-// refetches nothing. History comes from the existing hooks, keyed on 'client'.
-//
-// WHAT WORKS FOR A CLIENT WITHOUT A SCHEMA CHANGE (investigated in step085):
-//   tasks / meetings   related_type is free text → 'Client'. Works.
-//   attachments        related_type is free text → 'client'. Works.
-//   activities         entity_type is free text → 'client' is WRITTEN fine, but
-//                      the SELECT policy (013) has no 'client' branch, so only
-//                      Admin/AGM can read those rows back. Add-activity is
-//                      therefore offered to Admin/AGM only; nobody is asked to
-//                      write something they cannot see. (Needs an RLS change.)
-//   emails             email_messages.related_type CHECK allows lead / contact /
-//                      opportunity only → no client emails; the Emails tab shows
-//                      "Email" entries logged through Add activity.
-//
-// Hook order: every hook is above the early returns below.
+// Hook order: every hook is above the early returns; the part that needs a loaded client is its own component.
+import React, { useMemo, useState } from 'react'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
-import { BadgeCheck, RefreshCw, ArrowLeft, Pencil, Trash2, Plus, ExternalLink } from 'lucide-react'
-
-import { useClients, useDeleteClient } from '../hooks/useClients.js'
-import { useClientsStore }       from '../stores/clientsStore.js'
+import { useClient, useDeleteClient } from '../hooks/useClients.js'
+import { useMeetingsStore }      from '../stores/meetingsStore.js'
 import { useClientPermissions, useIsSuperUser } from '../hooks/usePermissions.js'
 import { useTimeline }           from '../hooks/useTimeline.js'
 import { useClientMeetings }     from '../hooks/useMeetings.js'
 import { useClientTasks }        from '../hooks/useTasks.js'
 import { useAttachments }        from '../hooks/useAttachments.js'
+import { useClientChildren, useClientDocuments } from '../hooks/useClientChildren.js'
 import { useRecordActivityActions } from '../hooks/useLeadActivity.js'
-import { useLeadPageKeys }       from '../hooks/useLeadPageKeys.js'
 import { buildHistoryRows, nextFollowUp } from '../lib/leadActivity.js'
-import { clientSubtitle }        from '../lib/clientDetails.js'
-import { statusColor, paymentStatusColor } from '../lib/clientsData.js'
+import { clientDetails }         from '../lib/clientDetails.js'
+import { statCards }             from '../lib/clientDetailView.js'
 import { todayLocal }            from '../lib/dates.js'
-import { hasValue }              from '../lib/hasValue.js'
-import { ClientRail }            from '../components/clients/ClientRail.jsx'
-import { ClientInfoBlock }       from '../components/clients/ClientInfoBlock.jsx'
-import { ErrorBoundary } from '../components/ui/ErrorBoundary.jsx'
-import { ClientTermsSection }    from '../components/clients/ClientTermsSection.jsx'
-import { ClientExtraSections }   from '../components/clients/ClientExtraSections.jsx'
+
+import { DetailPage }            from '../components/ui/DetailPage.jsx'
+import { ErrorBoundary }         from '../components/ui/ErrorBoundary.jsx'
+import { UnauthorizedState }     from '../components/ui/UnauthorizedState.jsx'
+import { LoadingCard, NotFoundCard, ErrorCard, ConfirmDialog } from '../components/ui/StateCards.jsx'
+import { HeaderCard, StatCards, ManagerCard, ModulesCard } from '../components/clients/ClientDetailParts.jsx'
+import { useClientTermsView, TermsTab, BillingTab } from '../components/clients/ClientTermsSection.jsx'
+import {
+  ContactsCard, OpenCommitmentsCard, CommitmentsTab, DocumentsTab, ExtrasSection, NotesSection,
+} from '../components/clients/ClientExtraSections.jsx'
 import { NextFollowUpLine }      from '../components/leads/NextFollowUpLine.jsx'
 import { LeadHistory }           from '../components/leads/LeadHistory.jsx'
 import { AddActivityDialog }     from '../components/leads/AddActivityDialog.jsx'
-import { OverflowMenu }          from '../components/ui/OverflowMenu.jsx'
-
-// Modals live here too: a task / meeting row opens its edit modal, and the
-// rail's "New" opens the client form.
-import { ClientFormModal }    from '../components/clients/ClientFormModal.jsx'
-import { MeetingFormModal }   from '../components/meetings/MeetingFormModal.jsx'
-import { MeetingDetailPanel } from '../components/meetings/MeetingDetailPanel.jsx'
-import { TaskFormModal }      from '../components/tasks/TaskFormModal.jsx'
-import { TaskDetailPanel }    from '../components/tasks/TaskDetailPanel.jsx'
+import { TermsModal }            from '../components/clients/TermsModal.jsx'
+import { ClientFormGate }        from '../components/clients/ClientFormGate.jsx'
+import { MeetingFormModal }      from '../components/meetings/MeetingFormModal.jsx'
+import { TaskFormModal }         from '../components/tasks/TaskFormModal.jsx'
 
 // Same key as the lead page: "hide system updates" is one preference.
 const HIDE_KEY = 'accord.leadHistory.hideSystem'
-
-function IconBtn({ onClick, href, label, danger, children }) {
-  const cls = `p-2 rounded-md text-gray-500 transition-colors duration-120
-               ${danger ? 'hover:text-red-500 hover:bg-red-50' : 'hover:text-teal-600 hover:bg-teal-50'}`
-  return href !== undefined
-    ? <a href={href} aria-label={label} title={label} className={cls}>{children}</a>
-    : <button type="button" onClick={onClick} aria-label={label} title={label} className={cls}>{children}</button>
-}
+const TAB_KEYS = ['overview', 'terms', 'billing', 'commitments', 'documents', 'history']
+const LINK = 'text-[13px] font-semibold text-teal-600 hover:text-[#095A4D] underline'
 
 export function ClientRecordPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { data: client, isLoading, isError, error, refetch } = useClient(id)
+  const back = () => navigate('/clients')
 
-  const { data: all = [], isLoading, isError, error, refetch } = useClients()
-  const openEditModal = useClientsStore((s) => s.openEditModal)
-  const openAddModal  = useClientsStore((s) => s.openAddModal)
-  const applyFilters  = useClientsStore((s) => s.applyFilters)
-  // Re-derive the rail when any filter or the sort changes.
-  useClientsStore((s) => [
-    s.searchQuery, s.statusFilter, s.groupFilter, s.pricingFilter, s.moduleFilter,
-    s.paymentFilter, s.assigneeFilter, s.reviewFilter, s.sortField, s.sortDir,
-  ].join('|'))
+  if (isError && error?.isUnauthorized) {
+    return <DetailPage crumb={{ label: 'Clients', to: '/clients' }} name="Client"><UnauthorizedState message={error.message} onRetry={refetch} /></DetailPage>
+  }
+  if (isError && error?.isNotFound) {
+    return (
+      <DetailPage crumb={{ label: 'Clients', to: '/clients' }} name="Not found">
+        <NotFoundCard className="max-w-[420px] mx-auto mt-10" title="This client was not found" actionLabel="Back to clients" onAction={back} />
+      </DetailPage>
+    )
+  }
+  if (isError) {
+    return (
+      <DetailPage crumb={{ label: 'Clients', to: '/clients' }} name="Client">
+        <ErrorCard className="max-w-[420px] mx-auto mt-10" title="We could not load this client" onRetry={() => refetch()} />
+      </DetailPage>
+    )
+  }
+  if (isLoading || !client) {
+    return <DetailPage crumb={{ label: 'Clients', to: '/clients' }} name="Loading…"><LoadingCard /></DetailPage>
+  }
+  return <ClientDetail client={client} />
+}
+
+function ClientDetail({ client }) {
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const tab = TAB_KEYS.includes(params.get('tab')) ? params.get('tab') : 'terms'     // the design opens on Terms
+  const setTab = (k) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', k); return n }, { replace: true })
+
+  const openMeeting   = useMeetingsStore((s) => s.openAddModalWithPrefill)
   const del = useDeleteClient()
-
-  const client = all.find((c) => c.id === id) ?? null
   const perms  = useClientPermissions(client)
-  const canLog = useIsSuperUser()      // see the header: activities are readable by Admin/AGM only
+  const canEdit = Boolean(perms.canEdit)
+  const canLog = useIsSuperUser()      // activities are readable by Admin/AGM only
 
+  const [termsOpen, setTermsOpen]     = useState(false)
   const [dialogOpen, setDialogOpen]   = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [highlightId, setHighlightId] = useState(null)
   const [hideSystem, setHideSystem]   = useState(() => {
     try { return localStorage.getItem(HIDE_KEY) === '1' } catch { return false }
@@ -106,178 +108,162 @@ export function ClientRecordPage() {
     try { localStorage.setItem(HIDE_KEY, v ? '1' : '0') } catch { /* private mode */ }
   }
 
-  // History sources — existing hooks, all cheap when the id is null.
-  const { data: events = [] }   = useTimeline('client', client?.id ?? null)
-  const { data: meetings = [] } = useClientMeetings(client?.id ?? null)
-  const { data: tasks = [] }    = useClientTasks(client?.id ?? null)
-  const { data: files = [] }    = useAttachments('client', client?.id ?? null)
-  const actions = useRecordActivityActions({
-    record:      client,
-    entityType:  'client',
-    relatedType: 'Client',
-    label:       client?.name || '',
-    shortName:   client?.name || 'client',
-    assignee:    client?.managerName || client?.assignee || '',
-  })
+  const tv = useClientTermsView(client)
+  const { data: commitments = [] } = useClientChildren('commitments', client.id)
+  const { data: documents = [] }   = useClientDocuments(client.id)
 
+  // History sources — existing hooks.
+  const { data: events = [] }   = useTimeline('client', client.id)
+  const { data: meetings = [] } = useClientMeetings(client.id)
+  const { data: tasks = [] }    = useClientTasks(client.id)
+  const { data: files = [] }    = useAttachments('client', client.id)
+  const actions = useRecordActivityActions({
+    record: client, entityType: 'client', relatedType: 'Client', label: client.name || '',
+    shortName: client.name || 'client', assignee: client.managerName || client.assignee || '',
+  })
   const today = todayLocal()
-  const rows = useMemo(
-    () => buildHistoryRows({ events, meetings, tasks, emails: [], today }),
-    [events, meetings, tasks, today],
-  )
+  const rows = useMemo(() => buildHistoryRows({ events, meetings, tasks, emails: [], today }), [events, meetings, tasks, today])
   const next = useMemo(() => nextFollowUp(tasks, today), [tasks, today])
 
-  // Same filtered, sorted array the table shows.
-  const ordered = applyFilters(all)
-  const index = ordered.findIndex((c) => c.id === id)
-  const goto = (to) => navigate(`/clients/${to}`)
-  const onPrev = index > 0 ? () => goto(ordered[index - 1].id) : undefined
-  const onNext = index >= 0 && index < ordered.length - 1 ? () => goto(ordered[index + 1].id) : undefined
+  const cards = useMemo(
+    () => statCards({ terms: tv.terms ?? null, calc: tv.calc, client, today }),
+    [tv.terms, tv.calc, client, today],
+  )
 
-  useLeadPageKeys({ active: Boolean(client), onBack: () => navigate('/clients'), onPrev, onNext })
-
-  // The brief "new row" highlight.
-  const timer = useRef(null)
-  useEffect(() => () => clearTimeout(timer.current), [])
   const flash = (rowId) => {
     if (!rowId) return
     setHighlightId(rowId)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => setHighlightId(null), 2500)
+    setTimeout(() => setHighlightId(null), 2500)
   }
+  const newMeeting = () => openMeeting({
+    relatedType: 'Client', relatedId: client.id, relatedLabel: client.name, title: `Meeting — ${client.name || 'client'}`,
+  })
+  const onDelete = () => del.mutate(client.id, { onSuccess: () => navigate('/clients') })
 
-  const handleDelete = () => {
-    if (!client) return
-    if (window.confirm(`Delete client "${client.name || 'Unnamed client'}"?`)) {
-      const after = onNext ? ordered[index + 1].id : onPrev ? ordered[index - 1].id : null
-      del.mutate(client.id)
-      navigate(after ? `/clients/${after}` : '/clients')
-    }
-  }
-
-  if (isError) {
-    return <CentredState title="Failed to load client" detail={error?.message} actionLabel="Retry" onAction={() => refetch()} />
-  }
-  if (!client && !isLoading) {
-    return (
-      <CentredState title="Client not found"
-        detail="It may have been deleted, or you may not have access to it."
-        actionLabel="Back to clients" onAction={() => navigate('/clients')} />
-    )
-  }
-
-  const sub = client ? clientSubtitle(client) : ''
+  const tabs = [
+    { key: 'overview', label: 'Overview' },
+    { key: 'terms', label: 'Terms' },
+    { key: 'billing', label: 'Billing' },
+    { key: 'commitments', label: `Commitments (${commitments.length})` },
+    { key: 'documents', label: `Documents (${documents.length})` },
+    { key: 'history', label: 'History' },
+  ]
 
   return (
     <>
-      <div className="flex h-full min-h-[28rem] bg-white border border-gray-200 rounded-xl overflow-hidden">
-        <ClientRail
-          clients={ordered} selectedId={id} onSelect={goto} onNew={openAddModal}
-          onPrev={onPrev} onNext={onNext} canPrev={Boolean(onPrev)} canNext={Boolean(onNext)}
-        />
+      <DetailPage
+        crumb={{ label: 'Clients', to: '/clients' }}
+        name={client.name || 'Unnamed client'}
+        actions={(
+          <div className="flex gap-2.5">
+            <button type="button" className="btn-secondary" onClick={newMeeting}>New meeting</button>
+            {canLog && <button type="button" className="btn-secondary" onClick={() => setDialogOpen(true)}>Add note</button>}
+            {canEdit && <button type="button" className="btn-primary" onClick={() => setTermsOpen(true)}>{tv.terms ? 'Edit terms' : 'Add terms'}</button>}
+          </div>
+        )}
+      >
+        <HeaderCard client={client} today={today} />
+        <StatCards cards={cards} />
 
-        <section className="flex-1 min-w-0 flex flex-col min-h-0">
-          {client ? (
-            <>
-              {/* Header — fixed */}
-              <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3 border-b border-gray-100 flex-shrink-0">
-                <div className="flex items-start gap-2 min-w-0">
-                  <IconBtn onClick={() => navigate('/clients')} label="Back to clients"><ArrowLeft size={16} /></IconBtn>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <h1 className="font-display font-semibold text-gray-900 text-h2 truncate max-w-full">
-                        {client.name || 'Unnamed client'}
-                      </h1>
-                      {hasValue(client.status) && <span className={`badge ${statusColor(client.status)}`}>{client.status}</span>}
-                      {hasValue(client.paymentStatus) && (
-                        <span className={`badge ${paymentStatusColor(client.paymentStatus)}`}>{client.paymentStatus}</span>
-                      )}
-                    </div>
-                    {sub && <p className="text-sm text-gray-500 truncate">{sub}</p>}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1 justify-end">
-                  {perms.canEdit && <IconBtn onClick={() => openEditModal(client.id)} label="Edit client"><Pencil size={16} /></IconBtn>}
-                  {client.leadId && (
-                    <button type="button" onClick={() => navigate(`/leads/${client.leadId}`)} title="Open the lead this client was converted from"
-                      className="flex items-center gap-1 px-2.5 min-h-9 rounded-md text-sm font-medium text-gray-600 hover:text-teal-700 hover:bg-teal-50 transition-colors duration-120">
-                      <ExternalLink size={14} /> Origin lead
-                    </button>
-                  )}
-                  <OverflowMenu items={[
-                    perms.canDelete && { label: 'Delete client', icon: Trash2, danger: true, onClick: handleDelete },
-                  ]} />
-                  {canLog && (
-                    <button type="button" onClick={() => setDialogOpen(true)} className="btn-primary min-h-10 ml-1">
-                      <Plus size={15} /> Add activity
-                    </button>
-                  )}
-                </div>
-              </header>
-
-              {/* One scroll container for everything below the header */}
-              <div className="flex-1 min-h-0 overflow-y-auto">
-                <NextFollowUpLine
-                  next={next} canEdit={Boolean(perms.canEdit)}
-                  onDone={async () => { await actions.markDone(next) }}
-                  onReschedule={(d) => actions.reschedule(next, d)}
-                />
-                <ClientInfoBlock client={client} />
-                <ErrorBoundary name="client-terms" compact title="The commercial terms could not be shown.">
-                  <ClientTermsSection client={client} canEdit={Boolean(perms.canEdit)} />
-                </ErrorBoundary>
-                <ErrorBoundary name="client-extras" compact title="Contacts, commitments and documents could not be shown.">
-                  <ClientExtraSections client={client} canEdit={Boolean(perms.canEdit)} canDelete={Boolean(perms.canDelete)} />
-                </ErrorBoundary>
-                <LeadHistory
-                  lead={client} recordId={client.id} relatedType="client" noun="client" canAdd={canLog}
-                  rows={rows} fileCount={files.length}
-                  hideSystem={hideSystem} onToggleSystem={setHide}
-                  highlightId={highlightId} onAdd={() => setDialogOpen(true)}
-                />
-              </div>
-            </>
-          ) : (
-            <div className="flex-1 p-4 space-y-2">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="h-4 bg-gray-100 rounded animate-pulse" style={{ width: `${60 + (i % 3) * 12}%` }} />
+        <div className="flex gap-5 items-start">
+          <div className="flex-1 min-w-0 bg-white border border-gray-200 rounded-3xl">
+            <div role="tablist" className="flex gap-7 px-6 border-b border-gray-200">
+              {tabs.map((t) => (
+                <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
+                        className={`bg-transparent py-4 text-sm leading-[normal] ${tab === t.key ? 'text-teal-600 font-semibold border-b-2 border-teal-600' : 'text-gray-500 font-medium hover:text-gray-900'}`}>
+                  {t.label}
+                </button>
               ))}
             </div>
-          )}
-        </section>
-      </div>
+            <div className="p-6" role="tabpanel">
+              <ErrorBoundary name={`client-${tab}`} compact title="This tab could not be shown.">
+                {tab === 'overview' && (
+                  <OverviewTab client={client} canEdit={canEdit} canDelete={Boolean(perms.canDelete)}
+                               onEdit={() => navigate(`/clients/${client.id}/edit`)} onDelete={() => setConfirmDelete(true)} onOpenLead={() => navigate(`/leads/${client.leadId}`)} />
+                )}
+                {tab === 'terms' && <TermsTab client={client} canEdit={canEdit} tv={tv} onEditTerms={() => setTermsOpen(true)} />}
+                {tab === 'billing' && <BillingTab canEdit={canEdit} tv={tv} onEditTerms={() => setTermsOpen(true)} />}
+                {tab === 'commitments' && <CommitmentsTab clientId={client.id} canEdit={canEdit} />}
+                {tab === 'documents' && <DocumentsTab clientId={client.id} canEdit={canEdit} canDelete={Boolean(perms.canDelete)} />}
+                {tab === 'history' && (
+                  <div className="-m-6">
+                    <NextFollowUpLine next={next} canEdit={canEdit}
+                      onDone={async () => { await actions.markDone(next) }} onReschedule={(d) => actions.reschedule(next, d)} />
+                    <LeadHistory
+                      lead={client} recordId={client.id} relatedType="client" noun="client" canAdd={canLog}
+                      rows={rows} fileCount={files.length} hideSystem={hideSystem} onToggleSystem={setHide}
+                      highlightId={highlightId} onAdd={() => setDialogOpen(true)}
+                    />
+                  </div>
+                )}
+              </ErrorBoundary>
+            </div>
+          </div>
 
-      {dialogOpen && client && (
+          <div className="w-[340px] flex flex-col gap-4 flex-none">
+            <ManagerCard client={client} canEdit={canEdit} />
+            <ErrorBoundary name="client-contacts" compact title="Contacts could not be shown."><ContactsCard clientId={client.id} canEdit={canEdit} /></ErrorBoundary>
+            <ModulesCard client={client} />
+            <OpenCommitmentsCard clientId={client.id} />
+          </div>
+        </div>
+      </DetailPage>
+
+      {termsOpen && <TermsModal open client={client} terms={tv.terms ?? null} onClose={() => setTermsOpen(false)} />}
+      {dialogOpen && (
         <AddActivityDialog
-          canFollowUp={Boolean(perms.canEdit)}
-          onSave={actions.saveActivity}
+          canFollowUp={canEdit} initialKind="Note" onSave={actions.saveActivity}
           onClose={(entryId) => { setDialogOpen(false); flash(entryId) }}
         />
       )}
-
-      <ClientFormModal />
+      <ConfirmDialog
+        open={confirmDelete} title={`Delete ${client.name || 'this client'}?`} confirmLabel="Delete client"
+        body="This removes the client, its terms, contacts, commitments and documents. The original lead returns to the Leads list. This cannot be undone."
+        busy={del.isPending} onCancel={() => setConfirmDelete(false)} onConfirm={onDelete}
+      />
+      <ClientFormGate />
       <MeetingFormModal />
-      <MeetingDetailPanel />
       <TaskFormModal />
-      <TaskDetailPanel />
     </>
   )
 }
 
-function CentredState({ title, detail, actionLabel, onAction }) {
+// Overview: nothing is drawn for this tab in the design. It holds what the old page showed above the terms: the client's
+// details (only fields that have a value), then extras and notes, then the Edit / Delete / origin-lead links.
+function OverviewTab({ client, canEdit, canDelete, onEdit, onDelete, onOpenLead }) {
+  const { groups } = clientDetails(client)
   return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] text-center gap-3">
-      <div className="w-10 h-10 bg-red-500/10 rounded-lg flex items-center justify-center">
-        <BadgeCheck size={18} className="text-red-500" />
-      </div>
-      <div>
-        <p className="text-sm font-medium text-gray-900 mb-0.5">{title}</p>
-        {detail && <p className="text-xs text-gray-500 max-w-xs">{detail}</p>}
-      </div>
-      <button onClick={onAction} className="btn-secondary">
-        <RefreshCw size={13} /> {actionLabel}
-      </button>
+    <div className="flex flex-col gap-[26px]">
+      <section className="flex flex-col gap-3.5" aria-label="Client details">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-base font-bold text-gray-900">Client details</h2>
+          <span className="flex gap-4">
+            {client.leadId && <button type="button" className={LINK} onClick={onOpenLead} title="Open the lead this client was converted from">Origin lead</button>}
+            {canEdit && <button type="button" className={LINK} onClick={onEdit}>Edit client</button>}
+          </span>
+        </div>
+        {groups.length === 0 && <p className="text-ds-13.5 text-gray-500">No details yet.</p>}
+        {groups.map((g) => (
+          <div key={g.key} className="flex flex-col gap-2.5">
+            <div className="text-[13px] font-bold">{g.title}</div>
+            <div className="grid grid-cols-2 gap-x-7 gap-y-4">
+              {g.items.map((it) => (
+                <div key={it.key}>
+                  <div className="text-ds-12.5 text-gray-500">{it.label}</div>
+                  <div className={`font-semibold ${it.mono ? 'tnum' : ''}`}>{it.value}{it.hint && <span className="text-ds-12.5 font-normal text-gray-500"> · {it.hint}</span>}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </section>
+      <ErrorBoundary name="client-extras" compact title="Extras could not be shown."><ExtrasSection clientId={client.id} canEdit={canEdit} /></ErrorBoundary>
+      <NotesSection client={client} canEdit={canEdit} />
+      {canDelete && (
+        <div className="border-t border-gray-200 pt-4">
+          <button type="button" className="text-[13px] font-semibold text-chip-red hover:underline" onClick={onDelete}>Delete client</button>
+        </div>
+      )}
     </div>
   )
 }

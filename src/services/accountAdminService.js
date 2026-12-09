@@ -30,7 +30,7 @@ export async function callFunction(name, body = {}) {
 }
 
 // ── Invite links ─────────────────────────────────────────────────────────────
-export const createInvite  = ({ email, fullName, role }) => callFunction('create-invite', { email, fullName, role })
+export const createInvite  = (body) => callFunction('create-invite', body)   // body: { email, fullName, role, department?, managerId? } (see lib/memberForm buildInvitePayload)
 export const reissueInvite = (id) => callFunction('create-invite', { reissueId: id })
 export const revokeInvite  = (id) => callFunction('revoke-invite', { id })
 export const previewInvite = (token) => callFunction('accept-invite', { action: 'preview', token })

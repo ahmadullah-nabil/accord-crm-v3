@@ -183,7 +183,7 @@ export function ProspectsPage() {
         </div>
         <div>
           <p className="text-sm font-medium text-gray-900 mb-0.5">Could not load prospects</p>
-          <p className="text-xs text-gray-500 max-w-xs">{error?.message ?? 'Something went wrong. Try again.'}</p>
+          <p className="text-sm text-gray-500 max-w-xs">Something went wrong while loading prospects. Check your connection and try again.</p>
         </div>
         <button onClick={() => refetch()} className="btn-secondary"><RefreshCw size={13} /> Try again</button>
       </div>
@@ -215,7 +215,7 @@ export function ProspectsPage() {
 
   return (
     <>
-      <div className="space-y-2">
+      <div className="flex flex-col gap-4">
         <ProspectsToolbar total={total} onImport={() => setImportOpen(true)} onManage={() => setCategoriesOpen(true)} />
         <ImportNotice module="prospects" visible={total} hasFilters={hasFilters} onClear={clearFilters} />
 
@@ -262,12 +262,15 @@ export function ProspectsPage() {
             onSelectedChange={setSelected}
             highlightId={highlightId}
             empty={empty}
+            footer={!isLoading && total > 0 ? (
+              <Pagination page={page} pageSize={pageSize} total={total} onPage={setPage} onPageSize={onPageSize} selectedCount={selected.size} />
+            ) : null}
           />
         </div>
 
-        {!isLoading && total > 0 && (
-          <Pagination page={page} pageSize={pageSize} total={total} onPage={setPage} onPageSize={onPageSize} selectedCount={selected.size} />
-        )}
+        <p className="text-ds-12.5 text-gray-500 m-0">
+          Make lead copies the company and its comments into a new lead and keeps the prospect record.
+        </p>
       </div>
 
       <BulkDeleteDialog

@@ -15,10 +15,10 @@ function BrandLogo({ slug, name }) {
   useEffect(() => { setIdx(0) }, [slug])
   const c = candidates[idx]
   const next = () => setIdx((i) => i + 1)
-  const img = 'block h-8 w-auto max-w-[7rem] sm:max-w-[9rem] object-contain select-none'
+  const img = 'block h-[42px] w-auto max-w-[7rem] sm:max-w-[9rem] object-contain select-none'
 
   return (
-    <div className="h-8 flex items-center min-w-0">
+    <div className="h-[42px] flex items-center min-w-0">
       {!c ? (
         <span className="text-sm font-semibold text-gray-700 leading-tight text-center">{name}</span>
       ) : (
@@ -37,10 +37,10 @@ function BrandLogo({ slug, name }) {
 
 export function AuthLogos() {
   return (
-    <div className="flex items-center justify-center gap-4 sm:gap-5 mb-8">
+    <div className="flex items-center justify-center gap-4 sm:gap-[18px] mb-2">
       {AUTH_BRANDS.map((b, i) => (
         <React.Fragment key={b.slug}>
-          {i > 0 && <span aria-hidden="true" className="w-px h-8 bg-gray-200 flex-shrink-0" />}
+          {i > 0 && <span aria-hidden="true" className="w-px h-[34px] bg-gray-300 flex-shrink-0" />}
           <BrandLogo slug={b.slug} name={b.name} />
         </React.Fragment>
       ))}

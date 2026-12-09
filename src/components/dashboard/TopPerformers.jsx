@@ -19,7 +19,7 @@ function QuotaBar({ value, color = '#14b8a6' }) {
   )
 }
 
-const QUOTA_COLORS = ['#14b8a6', '#3b82f6', '#8b5cf6', '#f59e0b', '#f97316']
+const QUOTA_COLORS = ['#0E7C6B', '#43505C', '#9AA5B1', '#8A5300', '#B42318']
 const RANK_MEDALS  = ['🥇', '🥈', '🥉']
 
 function fmtRevenue(v) {

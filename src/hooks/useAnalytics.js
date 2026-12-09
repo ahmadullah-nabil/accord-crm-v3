@@ -1,27 +1,25 @@
 import { useQuery } from '@tanstack/react-query'
 import {
   fetchKpiSummary,
-  fetchRevenueTimeSeries,
+  fetchClientFigures,
+  fetchProspectTotal,
   fetchLeadStatuses,
   fetchLeadsBySource,
   fetchLeadStats,
   fetchTaskStats,
   fetchMeetingStats,
-  fetchTeamPerformance,
-  fetchRecentActivity,
 } from '../lib/analyticsData.js'
 
 // ── Query keys ────────────────────────────────────────────────────────────────
 export const analyticsKeys = {
   kpi:      (range) => ['analytics', 'kpi',      range],
-  revenue:  (range) => ['analytics', 'revenue',  range],
+  clients:  ()      => ['analytics', 'clients'],
+  prospects: ()     => ['analytics', 'prospects'],
   statuses: (range) => ['analytics', 'statuses', range],
   sources:  (range) => ['analytics', 'sources',  range],
   leads:    (range) => ['analytics', 'leads',    range],
   tasks:    (range) => ['analytics', 'tasks',    range],
   meetings: (range) => ['analytics', 'meetings', range],
-  team:     (range) => ['analytics', 'team',     range],
-  activity: (range) => ['analytics', 'activity', range],
 }
 
 const STALE = 1000 * 60 * 3 // 3 minutes
@@ -49,10 +47,19 @@ export function useAnalyticsKpi(range, { enabled = true } = {}) {
   })
 }
 
-export function useAnalyticsRevenue(range, { enabled = true } = {}) {
+export function useAnalyticsClients({ enabled = true } = {}) {
   return useQuery({
-    queryKey: analyticsKeys.revenue(range),
-    queryFn:  () => fetchRevenueTimeSeries(range),
+    queryKey: analyticsKeys.clients(),
+    queryFn:  () => fetchClientFigures(),
+    staleTime: STALE,
+    enabled,
+  })
+}
+
+export function useAnalyticsProspects({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: analyticsKeys.prospects(),
+    queryFn:  () => fetchProspectTotal(),
     staleTime: STALE,
     enabled,
   })
@@ -103,20 +110,3 @@ export function useAnalyticsMeetings(range, { enabled = true } = {}) {
   })
 }
 
-export function useAnalyticsTeam(range, { enabled = true } = {}) {
-  return useQuery({
-    queryKey: analyticsKeys.team(range),
-    queryFn:  () => fetchTeamPerformance(range),
-    staleTime: STALE,
-    enabled,
-  })
-}
-
-export function useAnalyticsActivity(range, { enabled = true } = {}) {
-  return useQuery({
-    queryKey: analyticsKeys.activity(range),
-    queryFn:  () => fetchRecentActivity(range),
-    staleTime: STALE,
-    enabled,
-  })
-}

@@ -26,11 +26,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  Search, Loader2, AlertCircle, CornerDownLeft, Plus,
-  Target, Briefcase, Calendar, CheckSquare,
-  LayoutDashboard, BarChart2, Bell, Settings, UserCog, BadgeCheck, ListChecks,
-} from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useUiStore }       from '../../stores/uiStore.js'
 import { useGlobalSearch }  from '../../hooks/useGlobalSearch.js'
 import { MIN_QUERY_LENGTH } from '../../services/searchService.js'
@@ -40,25 +36,26 @@ import { useMeetingsStore }      from '../../stores/meetingsStore.js'
 import { useTasksStore }         from '../../stores/tasksStore.js'
 import { useClientsStore }       from '../../stores/clientsStore.js'
 
-// type → icon, existing route, and the store that owns its detail panel.
+// type → existing route, and the store that owns its detail panel.
 const ENTITY_UI = {
-  lead:        { icon: Target,      route: '/leads',         store: useLeadsStore },
-  prospect:    { icon: ListChecks,  route: '/prospects',     store: useProspectsStore, detailRoute: (id) => `/prospects/${id}` },
-  meeting:     { icon: Calendar,    route: '/meetings',      store: useMeetingsStore },
-  task:        { icon: CheckSquare, route: '/tasks',         store: useTasksStore },
+  lead:        { route: '/leads',         store: useLeadsStore },
+  client:      { route: '/clients',       store: useClientsStore, detailRoute: (id) => `/clients/${id}` },
+  prospect:    { route: '/prospects',     store: useProspectsStore, detailRoute: (id) => `/prospects/${id}` },
+  meeting:     { route: '/meetings',      store: useMeetingsStore },
+  task:        { route: '/tasks',         store: useTasksStore },
 }
 
 const NAV_COMMANDS = [
-  { label: 'Dashboard',     to: '/dashboard',     icon: LayoutDashboard },
-  { label: 'Leads',         to: '/leads',         icon: Target },
-  { label: 'Prospects',     to: '/prospects',     icon: ListChecks },
-  { label: 'Clients',       to: '/clients',       icon: BadgeCheck },
-  { label: 'Tasks',         to: '/tasks',         icon: CheckSquare },
-  { label: 'Meetings',      to: '/meetings',      icon: Calendar },
-  { label: 'Notifications', to: '/notifications', icon: Bell },
-  { label: 'Analytics',     to: '/analytics',     icon: BarChart2 },
-  { label: 'Members',       to: '/users',         icon: UserCog },
-  { label: 'Settings',      to: '/settings',      icon: Settings },
+  { label: 'Dashboard',     to: '/dashboard'  },
+  { label: 'Leads',         to: '/leads'  },
+  { label: 'Prospects',     to: '/prospects'  },
+  { label: 'Clients',       to: '/clients'  },
+  { label: 'Tasks',         to: '/tasks'  },
+  { label: 'Meetings',      to: '/meetings'  },
+  { label: 'Notifications', to: '/notifications' },
+  { label: 'Analytics',     to: '/analytics' },
+  { label: 'Members',       to: '/users'  },
+  { label: 'Settings',      to: '/settings'  },
 ]
 
 // step035. Create commands.
@@ -72,11 +69,11 @@ const NAV_COMMANDS = [
 // set-then-navigate sequence the record results use. Navigating first would
 // set the flag against a page that is still unmounting.
 const CREATE_COMMANDS = [
-  { label: 'New prospect',    route: '/prospects',     store: useProspectsStore,     icon: ListChecks },
-  { label: 'New lead',        route: '/leads',         store: useLeadsStore,         icon: Target },
-  { label: 'New client',      route: '/clients',       store: useClientsStore,       icon: BadgeCheck },
-  { label: 'New task',        route: '/tasks',         store: useTasksStore,         icon: CheckSquare },
-  { label: 'New meeting',     route: '/meetings',      store: useMeetingsStore,      icon: Calendar },
+  { label: 'New prospect',    route: '/prospects',     store: useProspectsStore  },
+  { label: 'New lead',        route: '/leads/new' },   // Batch 4: a full page, no modal
+  { label: 'New client',      route: '/clients/new' }, // Batch 4: a full page, no modal
+  { label: 'New task',        route: '/tasks',         store: useTasksStore  },
+  { label: 'New meeting',     route: '/meetings',      store: useMeetingsStore  },
 ]
 
 export function CommandMenu() {
@@ -146,7 +143,7 @@ export function CommandMenu() {
       return
     }
     if (entry.kind === 'create') {
-      entry.store.getState().openAddModal()
+      entry.store?.getState().openAddModal()
       navigate(entry.route)
       closeCommandMenu()
       return
@@ -178,91 +175,51 @@ export function CommandMenu() {
   // Index into `flat` as the list renders, so the highlight and the keyboard
   // walk cannot disagree.
   let index = -1
+  const hasTerm = term.trim().length > 0
 
+  // step115b: ported from design-reference/menus-search-bell-company.html ('Search, Ctrl+K'): 560px, radius 14,
+  // overlay shadow, search row + Esc badge, group labels (12px, 700, muted), text rows (label 600, detail 13px muted).
+  // No icons and no footer. Groups: the record groups, then 'Go to' (pages). 'Create' commands only appear when typed.
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-gray-950/30"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-[#D9DEE3]/70"
       onMouseDown={closeCommandMenu}
       role="presentation"
     >
       <div
-        className="w-full max-w-[560px] bg-white border border-gray-200 rounded-xl shadow-card-lg overflow-hidden animate-fade-in"
+        className="w-full max-w-[560px] bg-white rounded-[14px] shadow-overlay overflow-hidden animate-fade-in"
         onMouseDown={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="Command menu"
+        aria-label="Search"
       >
-        {/* ── Input ────────────────────────────────────────────────────── */}
-        <div className="flex items-center gap-2 px-3 h-11 border-b border-gray-100">
-          <Search size={16} className="text-gray-400 flex-shrink-0" />
+        <div className="flex items-center gap-3 px-[18px] py-4 border-b border-gray-200">
           <input
             ref={inputRef}
             value={term}
             onChange={(e) => setTerm(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Search records or jump to a page"
-            className="flex-1 bg-transparent outline-none text-sm text-gray-900 placeholder-gray-400 focus-custom"
+            placeholder="Search leads, clients, tasks, meetings..."
+            aria-label="Search leads, clients, tasks, meetings"
+            className="flex-1 min-w-0 bg-transparent outline-none text-ds-15 text-gray-900 placeholder-gray-500"
           />
-          {isSearching && <Loader2 size={15} className="text-gray-400 animate-spin flex-shrink-0" />}
+          {isSearching && <Loader2 size={15} className="text-gray-500 animate-spin flex-shrink-0" aria-label="Searching" />}
+          <kbd className="text-xs border border-gray-300 rounded-md px-2 py-0.5 text-gray-900 font-sans">Esc</kbd>
         </div>
 
-        {/* ── Results ──────────────────────────────────────────────────── */}
-        <div ref={listRef} className="max-h-[52vh] overflow-y-auto py-1">
-          {navMatches.length > 0 && (
-            <>
-              <GroupLabel>Jump to</GroupLabel>
-              {navMatches.map((c) => {
-                index += 1
-                return (
-                  <Row
-                    key={`nav-${c.to}`}
-                    index={index}
-                    active={index === cursor}
-                    icon={c.icon}
-                    title={c.label}
-                    onSelect={() => run({ kind: 'nav', ...c })}
-                    onHover={setCursor}
-                  />
-                )
-              })}
-            </>
-          )}
-
-          {createMatches.length > 0 && (
-            <>
-              <GroupLabel>Create</GroupLabel>
-              {createMatches.map((c) => {
-                index += 1
-                return (
-                  <Row
-                    key={`create-${c.route}`}
-                    index={index}
-                    active={index === cursor}
-                    icon={Plus}
-                    title={c.label}
-                    onSelect={() => run({ kind: 'create', ...c })}
-                    onHover={setCursor}
-                  />
-                )
-              })}
-            </>
-          )}
-
+        <div ref={listRef} className="max-h-[60vh] overflow-y-auto pb-1">
           {groups.map((g) => (
             <React.Fragment key={g.type}>
               <GroupLabel>{g.label}</GroupLabel>
               {g.items.map((item) => {
                 index += 1
-                const Icon = ENTITY_UI[item.type]?.icon ?? Search
                 return (
                   <Row
                     key={`${item.type}-${item.id}`}
                     index={index}
                     active={index === cursor}
-                    icon={Icon}
                     title={item.title}
-                    subtitle={item.subtitle}
-                    meta={item.meta}
+                    detail={item.detail ?? (item.meta || item.subtitle)}
                     onSelect={() => run({ kind: 'record', ...item })}
                     onHover={setCursor}
                   />
@@ -271,34 +228,39 @@ export function CommandMenu() {
             </React.Fragment>
           ))}
 
-          {/* Empty states say which case this is rather than one vague line. */}
-          {!isSearching && isTooShort && navMatches.length === 0 && createMatches.length === 0 && (
-            <p className="px-3 py-6 text-center text-sm text-gray-400">
-              Type at least {MIN_QUERY_LENGTH} characters to search records.
-            </p>
-          )}
-          {!isSearching && !isTooShort && total === 0 && navMatches.length === 0 && createMatches.length === 0 && (
-            <p className="px-3 py-6 text-center text-sm text-gray-400">
-              Nothing matches that.
-            </p>
+          {hasTerm && createMatches.length > 0 && (
+            <>
+              <GroupLabel>Create</GroupLabel>
+              {createMatches.map((c) => {
+                index += 1
+                return <Row key={`create-${c.route}`} index={index} active={index === cursor} title={c.label}
+                            onSelect={() => run({ kind: 'create', ...c })} onHover={setCursor} />
+              })}
+            </>
           )}
 
-          {/* Partial failure is reported, never hidden. searchService uses
-              allSettled precisely so one unreachable table still returns the
-              rest — saying nothing here would turn that into silent data loss. */}
+          {navMatches.length > 0 && (
+            <>
+              <GroupLabel>Go to</GroupLabel>
+              {navMatches.map((c) => {
+                index += 1
+                return <Row key={`nav-${c.to}`} index={index} active={index === cursor} title={c.label}
+                            onSelect={() => run({ kind: 'nav', ...c })} onHover={setCursor} />
+              })}
+            </>
+          )}
+
+          {!isSearching && hasTerm && isTooShort && (
+            <p className="px-[18px] py-3 text-ds-13 text-gray-500">Type at least {MIN_QUERY_LENGTH} characters to search records.</p>
+          )}
+          {!isSearching && !isTooShort && total === 0 && (
+            <p className="px-[18px] py-3 text-ds-13 text-gray-500">Nothing matches that.</p>
+          )}
           {errors.length > 0 && (
-            <div className="flex items-start gap-2 px-3 py-2 mt-1 border-t border-gray-100 text-xs text-gray-500">
-              <AlertCircle size={13} className="text-gray-400 mt-px flex-shrink-0" />
-              <span>Could not search: {errors.map((e) => e.entity || 'unknown').join(', ')}</span>
-            </div>
+            <p className="px-[18px] py-2 text-xs text-gray-500 border-t border-gray-200">
+              Some results could not be loaded: {errors.map((e) => e.entity || 'unknown').join(', ')}
+            </p>
           )}
-        </div>
-
-        {/* ── Footer ───────────────────────────────────────────────────── */}
-        <div className="flex items-center gap-3 px-3 h-8 border-t border-gray-100 bg-gray-50 text-xs text-gray-400">
-          <span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> move</span>
-          <span className="flex items-center gap-1"><Kbd><CornerDownLeft size={9} /></Kbd> open</span>
-          <span className="flex items-center gap-1"><Kbd>Esc</Kbd> close</span>
         </div>
       </div>
     </div>
@@ -306,41 +268,20 @@ export function CommandMenu() {
 }
 
 function GroupLabel({ children }) {
-  return (
-    <p className="px-3 pt-2 pb-1 text-xs font-medium text-gray-400 select-none">
-      {children}
-    </p>
-  )
+  return <p className="px-[18px] pt-2.5 pb-1 text-xs font-bold text-gray-500 select-none">{children}</p>
 }
 
-function Kbd({ children }) {
-  return (
-    <kbd className="inline-flex items-center justify-center min-w-5 h-5 px-1 border border-gray-200 rounded bg-white text-gray-500">
-      {children}
-    </kbd>
-  )
-}
-
-function Row({ index, active, icon: Icon, title, subtitle, meta, onSelect, onHover }) {
+function Row({ index, active, title, detail, onSelect, onHover }) {
   return (
     <button
+      type="button"
       data-index={index}
       onClick={onSelect}
       onMouseMove={() => onHover(index)}
-      className={`
-        w-full flex items-center gap-2.5 px-3 py-1.5 text-left
-        transition-colors duration-120 focus-custom
-        ${active ? 'bg-gray-100' : ''}
-      `}
+      className={`w-full flex items-center justify-between gap-3 px-[18px] py-2.5 text-left text-sm focus:outline-none focus-visible:bg-gray-50 ${active ? 'bg-[#F2FAF8]' : ''}`}
     >
-      <Icon size={15} className="text-gray-400 flex-shrink-0" />
-      <span className="text-sm text-gray-900 truncate">{title}</span>
-      {subtitle && (
-        <span className="text-xs text-gray-400 truncate min-w-0">{subtitle}</span>
-      )}
-      {meta && (
-        <span className="ml-auto text-xs text-gray-400 flex-shrink-0 pl-2">{meta}</span>
-      )}
+      <span className="font-semibold text-gray-900 truncate">{title}</span>
+      {detail && <span className="text-ds-13 text-gray-500 truncate flex-shrink-0 max-w-[45%]">{detail}</span>}
     </button>
   )
 }

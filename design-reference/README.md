@@ -1,4 +1,4 @@
-# Accord CRM design reference (final)
+# Accord CRM design reference (v2: 33 screens)
 
 Visual specification for the redesign. Each .html file is a static, self-contained mock: open it in a browser.
 They are NOT code to copy. Rebuild each screen with the app's own React components, Tailwind setup, hooks and data.
@@ -52,3 +52,28 @@ All names, amounts and dates are SAMPLE data. Logos are text placeholders: use t
 3. Detail views are full pages with their own route (for example /leads/:id), not drawers.
 4. Keep sample-data notes and design notes out of the product.
 5. Fields shown are the approved field lists. Do not add fields that are not in the mocks or the written spec.
+
+## Added in v2 (screens that had no design before)
+
+| File | App screen | Notes |
+|---|---|---|
+| members.html | /users, Team tab | row menu: change role, edit, reset password, deactivate |
+| members-invitations.html | /users, Invitations tab | resend, copy link, revoke |
+| add-member-dialog.html | Add member | invitation link OR temporary password (existing Edge Functions) |
+| modules.html | /modules | rename and remove keep the usage guard |
+| settings-profile.html, settings-security.html, settings-integrations.html | /settings | Notifications, Appearance, Preferences and Company keep their current content in the same layout |
+| prospect-detail.html | /prospects/:id full page | comments stay with the prospect |
+| prospect-dialogs.html | Add prospect, Manage categories | |
+| lead-form.html | /leads/new and /leads/:id/edit | full page form, not a modal |
+| client-form.html | /clients/new and edit client | full page form with live VAT totals |
+| convert-dialog.html | Convert to client | opens the terms dialog next |
+| terms-dialog.html | Edit commercial terms | |
+| task-form.html, meeting-form.html | Add and edit dialogs | meeting form is the slim agreed one |
+| menus-search-bell-company.html | Ctrl+K search, bell menu, company and user menu | switcher only for multi-company people |
+| import-dialog.html | CSV import for leads, prospects, clients | three steps, duplicate handling |
+| states.html | empty, loading, error, not found, delete confirm, toasts | use everywhere |
+
+Behaviour notes for v2: Members and Settings screens show SAMPLE people. The meeting form text "invitations" belongs to Step 116; until then the button says Save meeting.
+
+## Teal accent is mandatory
+Primary buttons, active sidebar item, tabs, links and focus rings use the teal tokens above. The current app still uses blue: replace it everywhere.

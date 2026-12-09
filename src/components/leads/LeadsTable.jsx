@@ -43,7 +43,7 @@ import { ListEmpty } from '../ui/ListEmpty.jsx'
 export function LeadsTable() {
   const {
     getFilteredLeads, sortField, sortDir, setSort,
-    openEditModal, openAddModal, deleteLead, updateStage,
+    deleteLead, updateStage,
   } = useLeadsStore()
   const navigate = useNavigate()
 
@@ -77,7 +77,8 @@ export function LeadsTable() {
 
   // The sort stays active even when its column is hidden: say so, never silently reset.
   const sortCol = LEAD_COLUMNS.find((c) => c.key === sortField)
-  const sortHidden = sortCol && !shown.some((c) => c.key === sortField)
+  // The note is for a sort the person chose; the untouched default (last activity) is not announced.
+  const sortHidden = sortCol && !shown.some((c) => c.key === sortField) && sortField !== 'lastActivity'
 
   return (
     <>
@@ -112,13 +113,12 @@ export function LeadsTable() {
       sort={{ field: sortField, dir: sortDir }}
       onSort={setSort}
       onRowClick={(l) => navigate(`/leads/${l.id}`)}
-      onAddNew={openAddModal}
       rowActions={(l) => {
         const perms = getPermissions(l)
         return [
           { label: 'Open', icon: Eye, onClick: () => navigate(`/leads/${l.id}`) },
           perms.canEdit && {
-            label: 'Edit', icon: Pencil, onClick: () => openEditModal(l.id),
+            label: 'Edit', icon: Pencil, onClick: () => navigate(`/leads/${l.id}/edit`),
           },
           perms.canSchedule && {
             label: 'Schedule meeting',
@@ -144,6 +144,9 @@ export function LeadsTable() {
       aggregates={leadAggregates(leads, shown.map((c) => c.key), { stageEnabled: LEADS_STAGE_ENABLED })}
       empty={{ node: <ListEmpty module="leads" /> }}
     />
+    <p className="text-ds-12.5 text-gray-500 m-0">
+      Leads you convert to clients leave this list and appear under Clients. Proposal date is an optional column.
+    </p>
     </>
   )
 }

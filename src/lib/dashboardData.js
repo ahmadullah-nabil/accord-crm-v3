@@ -22,9 +22,9 @@ export const KPI_DATA = [
     period: 'vs last month',
     icon: 'Target',
     color: 'blue',
-    bgColor: 'bg-blue-50',
-    iconColor: 'text-blue-600',
-    borderColor: 'border-blue-200',
+    bgColor: 'bg-teal-50',
+    iconColor: 'text-teal-700',
+    borderColor: 'border-teal-200',
   },
   {
     id: 'conversion',
@@ -72,8 +72,8 @@ export const REVENUE_DATA = [
 
 // ─── Pipeline Funnel Data ──────────────────────────────────────────────────────
 export const PIPELINE_DATA = [
-  { stage: 'New',          count: 384, value: 1920000, color: '#3b82f6', pct: 100 },
-  { stage: 'Contacted',   count: 271, value: 1355000, color: '#8b5cf6', pct: 71  },
+  { stage: 'New',          count: 384, value: 1920000, color: '#0E7C6B', pct: 100 },
+  { stage: 'Contacted',   count: 271, value: 1355000, color: '#43505C', pct: 71  },
   { stage: 'Qualified',   count: 189, value:  945000, color: '#14b8a6', pct: 49  },
   { stage: 'Proposal',    count: 124, value:  620000, color: '#f59e0b', pct: 32  },
   { stage: 'Negotiation', count:  87, value:  435000, color: '#f97316', pct: 23  },

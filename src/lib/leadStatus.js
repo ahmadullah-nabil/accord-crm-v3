@@ -9,11 +9,11 @@
 // five keys). Labels are display only.
 
 export const LEAD_STATUSES = [
-  { key: 'active',    label: 'Active',            chip: 'bg-emerald-50 text-emerald-700' },
-  { key: 'paused',    label: 'Paused',            chip: 'bg-amber-50 text-amber-700'     },
-  { key: 'onboarded', label: 'Onboarded',         chip: 'bg-blue-50 text-blue-700'       },
-  { key: 'unlikely',  label: 'Unlikely',          chip: 'bg-gray-100 text-gray-600'      },
-  { key: 'lost',      label: 'Cancelled / Lost',  chip: 'bg-red-50 text-red-700'         },
+  { key: 'active',    label: 'Active',            chip: 'bg-chip-green-bg text-chip-green' },
+  { key: 'paused',    label: 'Paused',            chip: 'bg-chip-amber-bg text-chip-amber' },
+  { key: 'onboarded', label: 'Onboarded',         chip: 'bg-teal-50 text-teal-800' },
+  { key: 'unlikely',  label: 'Unlikely',          chip: 'bg-chip-grey-bg text-chip-grey' },
+  { key: 'lost',      label: 'Cancelled / Lost',  chip: 'bg-chip-red-bg text-chip-red' },
 ]
 
 export const LEAD_STATUS_KEYS  = LEAD_STATUSES.map((s) => s.key)

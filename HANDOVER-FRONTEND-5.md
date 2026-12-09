@@ -1632,3 +1632,130 @@ ORDER BY has_active_terms DESC, c.name, k.due_date NULLS LAST, k.kind;
 
 ### Could not test
 Migration 052 and all RPCs (no database access; text checks and a read-through only); the backfill counts; the browser rendering of the new forms; the file upload in Documents. Step 115 (full redesign) is not started.
+
+## 47. Step 115: screens rebuilt from design-reference/ (PARTIAL: stopped at a clean boundary after the five lists)
+
+UI only. No SQL, RLS or RPC change. Nothing was committed or pushed.
+
+### Where README and the prompt disagreed
+`meetings-list.html` draws Yes / Maybe / No / No reply per meeting row (README "Behaviour changes"). There is no data behind those answers yet, and the prompt forbids drawing them (Step 116), so the Meetings list shows **no answer chips**. I followed the prompt. The Agenda in the dashboard likewise shows no "2 yes" text.
+
+### Done (builds, tests pass; NOT visually checked in the app, see "Could not test")
+1. **Foundation.** Tokens retuned in `src/index.css` (page #F4F6F7, borders, text ramp, accent teal #0E7C6B / hover #095A4D / soft #E3F3F0 / soft text #0B6556, 12px cards, 44px controls, 224px sidebar, 12px table cell padding). The existing theme mechanism was kept, so every screen picks the tokens up. Light sidebar with soft-teal active item, 56px top bar with org name and a "Notifications" label. Shared pieces restyled once: `ViewHeader` (title row, tabs slot, search and filters), `FacetChips` (pill tabs with counts), `Segmented`, `DataTable` (card, white header, keyboard-focusable rows).
+2. **Auth** (sign-in, forgot, reset, accept invite, forced password change all share `AuthLayout`): 16px card, 48px controls, "Show / Hide" text toggle, darker labels, circled rule ticks with a screen-reader "Met / Not met", "Accord CRM" footer. Auth logic untouched.
+3. **Dashboard**: calendar + Agenda only (`ActivityCalendar.jsx` rewritten, helpers in `src/lib/calendarView.js`). Chips in the cells (task blue, meeting teal, overdue red, "+N more"), legend and Pending / Completed / Overdue / Cancelled counts from real data, Agenda with today row and overdue-by-N-days headings. A task or meeting opens its full page.
+4. **Lists**
+   - Leads: status tabs (Active default, Paused, Unlikely, Lost, All) with counts from the real, non-converted lead list; Status dropdown removed; "Assigned manager" filter.
+   - Prospects: category pills moved into the header, sort select moved to the filter row, raw error text removed.
+   - Clients: tabs with counts; columns Client, Assigned manager, Modules, Headcount, Monthly ex VAT, Billing, Contract end, Price review, Status; Group, Payment and Signed columns and the Group / Payment / Pricing filters are gone; new Billing filter and a "No terms yet" price-review option; "N of M clients have no commercial terms yet" banner; row menu removed (Edit / Delete are on the client page, still gated by the same permissions). Monthly uses the active terms when there are any, else the old pricing fields.
+   - Tasks: grouped by due date, overdue on top, complete circle, related record, priority, due text ("3 Dec, 6 days overdue"), assignee. Row opens `/tasks/:id`.
+   - Meetings: Upcoming / Past / Cancelled tabs (kept in the store, so Back returns to the same tab), grouped by day, type chip, no answer chips.
+5. **Full pages instead of drawers.** `useDetailRedirects` (mounted once in AppLayout) turns every `openDetail(id)` on the task and meeting stores (calendar, search, command menu, related lists, notifications) into `/tasks/:id` or `/meetings/:id`. `TaskDetailPanel` and `MeetingDetailPanel` are no longer mounted on any page. Lead and client rows already navigated to `/leads/:id` and `/clients/:id`; filters live in stores and scroll is restored on Back for Leads and Clients.
+
+### NOT done (remaining, in this order)
+- **Detail page layouts** (lead-detail, client-detail, task-detail, meeting-detail): the routes, loading / not-found / error states and permission checks already exist (`*RecordPage.jsx`) and take the new tokens, but the layouts are NOT rebuilt to the designs (lead stepper and Offer / Proposal / Status cards, client summary tiles and Overview / Terms / Billing / Commitments / Documents / History tabs, meeting attendees as a plain list).
+- **Notifications** (one overdue notification per task, grouped by day, inline actions) and **Analytics** (Overview / Leads / Clients / Activity tabs, Team tab removed): untouched.
+- **Meeting form** slimmed to Title, Related to, Date, Time, Duration (30), Type, Where, Link or address, Attendees, Agenda: untouched.
+- **Dead code**: not removed. Unrouted since step 113 / before: `ContactsPage`, `OpportunitiesPage`, `OppRecordPage`, `ContactRecordPage` and their components; `TaskDetailPanel`, `MeetingDetailPanel`, `NotificationDetailPanel` are unmounted (the last still mounted on Notifications). Delete only after the screens above are done.
+
+### Data gaps
+- Meeting invitation answers (Yes / Maybe / No / No reply): no data, not drawn (Step 116).
+- Leads: "Proposal date" and "Next follow-up" columns drawn as optional in the design are not added (no column was added in 052 for next follow-up).
+- Agenda subline "Task · <person>" uses the related type, else the assignee name.
+
+### Tests
+`t115` (11): calendar grid and date-only maths, item kind, day headings, agenda sublines, task grouping and due text, meeting tabs / counts / grouping, client billing label / filter / monthly-from-terms, detail path. `t109` (46), `t113` (20), `t114` (18), `t114c` (17) all pass unchanged. `npm run build` passes; undefined-identifier lint: 0 errors.
+
+### Manual tests (what is built)
+1. Sign in, forgot-password, set-password (invite and forced change): card, 48px fields, Show / Hide, rule ticks; the must-change-password gate still blocks the app.
+2. Dashboard: month title, legend and four count chips; Agenda lists today and every day with items, overdue days in red; click a day to narrow the Agenda, "Show month" returns; click a task or meeting: its full page opens; browser Back returns to the dashboard. "+ Meeting" and "+ Task" open the existing forms. At 1024 px wide the month grid hides and the Agenda stays.
+3. Leads: tabs show real counts; Active is the default; a search still finds Paused and Lost leads; converted leads are absent; Mine / All; Import and Export work; click a row, then Back: same tab, filters and scroll.
+4. Prospects: category pills with counts, status filter, sort select, Columns menu, pagination, Make lead.
+5. Clients: no Group / Payment / Signed columns; Billing and Contract end come from the terms; "Add terms" chip and the banner for clients without terms; filters Module, Assigned manager, Billing, Price review (including "No terms yet"); row opens `/clients/:id`; Edit and Delete exist only on the client page and only for people who had them before.
+6. Tasks: groups (Overdue first), complete circle toggles without opening the page, click a row: `/tasks/:id`; Back keeps the tab.
+7. Meetings: tabs Upcoming / Past / Cancelled with counts, grouped by day, click a row: `/meetings/:id`; no answer chips anywhere.
+8. Global search or Ctrl+K on a task or meeting: lands on the full page, no drawer.
+9. Keyboard: Tab reaches every list row, Enter opens it; focus ring visible.
+
+### Could not test
+No browser session against the app (it needs a signed-in Supabase session, which I do not have). I viewed the 15 design files as screenshots but did **not** visually compare any rebuilt screen to its design: all screens are marked "not visually checked". 1280 and 1024 px behaviour is from the classes only.
+
+
+## 47b. Step 115b: make the app look exactly like design-reference/ (in progress, Batch 1 done)
+
+### How to run the design diff
+- `npm run design:diff` (all 33 screens) or `npm run design:diff sign-in dashboard` (named screens).
+- It starts `vite --mode design` on port 5199 (or reuses one), drives the installed Microsoft Edge/Chrome through `playwright-core` (devDependency, no browser download), pins the browser clock to Wed 9 Dec 2026 (the day every design was drawn on), and screenshots `design-reference/<screen>.html` and the real app at `/__design/<screen>` at 1440 px.
+- Output (git-ignored): `design-diff/<screen>.side-by-side.png` (design left, app right) and `design-diff/<screen>.diff.png` (red = different). The table prints a mismatch percentage; a pixel counts when its colour differs by more than a small tolerance.
+- `npm run design:serve` opens the same fixture app for a browser: `http://localhost:5199/__design/dashboard` (add `?guest` for signed-out screens).
+- The harness is dev only: the fake Supabase client (`src/dev/design/fakeSupabase.js`), fixtures (`fixtures.js`), screen map (`screens.js`) and per-screen steps (`actions.js`) live in `src/dev/design/`, are swapped in only by `--mode design` (see `vite.config.js`), and are absent from `npm run build` (checked: no match in `dist/`).
+- A screen is only called done when the side-by-side image has been looked at.
+
+### Batch 1 manual checklist (tokens, shell, menus, states, teal)
+1. Sidebar: 224 px, white, text-only items (no icons), Workspace / Administration labels (Administration only for Admin, as before), active item soft teal and bold, user block at the bottom with soft-teal initials. No search box, no company badge, no collapse button, no logout icon.
+2. Top bar: title (bold 16 px) and the company name beside it in muted 13 px; "Notifications" text and the avatar on the right.
+3. Click "Notifications": bell menu (Mark all read, up to three recent rows, See all notifications goes to /notifications).
+4. Click the avatar (top bar or sidebar): company and user menu; company rows only if you belong to 2+ companies; Settings; Sign out.
+5. Ctrl+K: search palette (Esc closes). Records first, then "Go to". There is no visible search button: search is keyboard-only.
+6. Sign-in: subtitle, teal underlined "Forgot password?", "Password" placeholder, no arrow on the button, two-line help text, footer "Accord CRM".
+7. Buttons are 44 px, radius 8; chips are pills; focus rings are teal; no blue or purple anywhere (blue/indigo/sky/cyan classes now render as the teal ramp, purple/violet as grey).
+8. Empty / loading / error / not-found cards, the delete confirm and toasts exist as shared components (`src/components/ui/StateCards.jsx`, `ToastHost.jsx`, `toast.success()` / `toast.error()` in `src/stores/toastStore.js`). They are wired to every list and detail page in Batches 2 and 3.
+
+### Batch 2 manual checklist (sign-in, forgot / set password, dashboard, five lists)
+1. Lists share one header: 22 px title with a baseline count, All / Mine segment, 44 px buttons without icons, pill tabs with counts, search + drop-downs (the small ▾ at the right), then a card with a pale header row (12.5 px, semibold, muted) and 1 px row dividers. No vertical cell borders, no header icons; the sort arrow only shows on the column being sorted.
+2. Leads: columns Company, One time, MMC / AMC, Source, Priority. **Proposal date** is a new optional column (Columns menu, off by default, sortable), nothing for next follow-up. Note under the table. Avatars use the six soft colour pairs, chosen from the name, so a company keeps its colour.
+3. Prospects: default columns Company, Category, Status, Comments (Contact and Phone moved into the Columns menu). Comments shows the count and the prospect's own Comment text; there is no "latest comment text" in the list query. "Make lead" link on every row that can still be converted (the row menu keeps Open, Edit, Link, Delete). Pagination sits inside the card. Sort option reads "Company A to Z".
+4. Clients: amber banner, "Add terms" chip, status chips in the design colours; footer totals use the Monthly figure the column shows (terms first). The banner link filters to clients with no terms.
+5. Tasks: new **Related to** filter (a related type, or None for tasks without a record). Status tabs are plain text, the Overdue tab is red. Group headers, complete circle, 28 px assignee circle.
+6. Meetings: new **Related to** filter (same idea). Every meeting type is the same soft-teal text chip: the word is the information. No answer chips.
+7. Priority chips: Low grey, Medium amber, High and Urgent both red (the word tells them apart).
+8. Tests: `t116` (avatar tone, Related-to filters on tasks and meetings, type chips, sort label) next to t109, t113, t114, t114c, t115.
+
+### Batch 3 manual checklist (the five detail pages)
+1. /leads/:id, /clients/:id, /tasks/:id, /meetings/:id, /prospects/:id are full pages inside the app shell (breadcrumb 'Leads / Name', 20 px gap, 32 px side padding). The old master-detail rail with Prev/Next is gone on leads, clients and prospects (owner decision); Tasks keep Previous / Next as drawn.
+2. Open each page from the list, press refresh, and paste the link in a new tab: it loads by id. A wrong or deleted id shows the plain not-found card with a link back to the list. The breadcrumb link returns to the list with its saved tab, filter and search.
+3. Lead: header card with Log follow-up, New meeting, Convert to client and a '…' menu (Edit, Email, Delete, same permissions); stepper Prospect > Lead > Client; About, next follow-up, History (note box, Add note, Log follow-up), Offer, Proposal ('Record a new version' opens the edit form), Status with Change. Unlikely or Lost opens a small reason dialog. Onboarded is not selectable. History uses a teal dot for events and grey for notes; every event type is readable text.
+4. Client: header with dates and progress bar, four stat cards, tabs in the URL (?tab=): Overview (details, extras, notes, Edit client, Delete), Terms (terms grid, Totals Without VAT / VAT / With VAT, invoice schedule, apply price increase, copy message, terms history), Billing, Commitments, Documents (upload and download), History. Right column: Assigned manager with Change, Contacts, Modules, Open commitments. A client with no terms shows no stat cards and 'No commercial terms yet'.
+5. Task: status cards, description, related card with Open (lead, client, meeting), timeline with notes and follow-ups, Previous / Next, Mark complete (Reopen when done). Meeting: plain attendee list (no answers, no invitation text), Join, Reschedule (opens the edit form), Cancel, Mark as completed, outcome notes, follow-up tasks, calendar sync card. Resend, answer chips and the Reminders card are left out until Step 116.
+6. Prospect: About card shows phone and headcount; Website and Email appear only when the About text carries 'Website: ...' / 'Email: ...' (display only, lib/prospectAbout.js, nothing is stored differently). Comments add, edit and delete are untouched.
+7. Tests: t117a (lead helpers), t117b (client view), t117c (task and meeting), t117d (relativeTimeLong), t118a (About split).
+
+### Batch 4 manual checklist (forms and dialogs)
+1. Lead form: /leads/new and /leads/:id/edit are full pages (Company, Contact person, Source and owner, Interest, Offer, Proposal, Pipeline status). Save is always enabled; pressing it with problems shows red text and a red border next to the field. Per employee pricing asks for headcount and the total is derived (one-time + 12 x monthly). Reason and Note only for Unlikely or Lost. Cancel after a change asks 'Discard your changes?'.
+2. Client form: /clients/new and /clients/:id/edit. Term has no default; end date = start + term minus one day until edited by hand (Recalculate brings it back). Totals use the existing calculator: 200,000 one-time + 30,000 monthly, 3 months in advance, 24 months, VAT 5% shows per invoice 90,000 / 4,500 / 94,500 and whole term 920,000 / 46,000 / 966,000. One-time plan must total 100; Waived gives 0 / 0 / 0. Contacts, commitments, extras and notes work as in Step 114; documents are added on the client page after saving.
+3. Convert dialog: what carries over, manager, headcount, signing date, contract start, term, end date; then the terms dialog (Save terms and convert). Terms dialog: same fields and totals; saving writes the history line and refreshes reminders as before.
+4. Task and meeting dialogs: single-page task form; slim meeting form (Title, Related to, Date, Time, Duration 30, Type, Where, Link or address, Attendees, Agenda) with 'Save meeting'. CRM users go to participants, pasted emails to attendees as before; nothing is sent. Related to searches leads, clients and prospects.
+5. Prospect dialogs and import: Add prospect (company, category, headcount, phone, notes; Contact and Designation under More details), Manage categories (add, rename, archive, delete only when empty), the three-step import for leads, clients and prospects with the duplicate choice (Skip it / Import anyway). Old Group, Team lead and Payment columns are ignored without an error.
+6. Shared: Modal has a 16 px radius, 26 px padding and a right-aligned footer; FormKit errors are #B42318 text with a red border.
+7. Tests: t118b (client form rules), t118c (task and meeting forms) and all earlier tests.
+
+### Batch 5 manual checklist (notifications, analytics, members, modules, settings)
+1. Notifications: grouped by day (Today, Yesterday, Earlier), tabs All, Tasks, Meetings, Clients, Leads, System (Deals is gone). Each task shows ONE overdue row with the day count worked out from the task's current due date; a completed or rescheduled task drops out. Open, Reschedule and Mark done appear when the task is loaded. Mark all read and Clear read work. Daily duplicate rows are still CREATED in the browser: runIntelligenceScan in src/hooks/useIntelligence.js calls notifyOverdueTask (src/services/notificationsService.js), which inserts a new task_overdue row per overdue task per day for every user who opens the app. Fix at the source later (update the existing row, or skip when an unread row exists).
+2. Analytics: tabs Overview, Leads, Clients, Activity (?section=); no Team tab, no rankings, no revenue (it came only from Opportunities). Every chart is a labelled bar with its number. Lead pipeline value now counts active leads only; a lead with no source reads Not set.
+3. Members (Admin only): Team table with Role, Department, Manager, Status and a row menu (Change role, Edit details, Reset password, Deactivate or Activate). Add member: Send invitation link (create-invite) or Create with temporary password (create-user), shown once. Invitations: New link (a fresh one-time link; an old link cannot be copied because only its hash is stored) and Revoke. Roles tab keeps its content. Role chips: Admin green, AGM and Manager teal, Employee and Executive grey, each with the word.
+4. Modules (Admin only): Add, Rename (asks first, with counts) and Remove. A module in use is archived, an unused one is deleted; archived modules stay in the list with Restore.
+5. Settings: left rail (You: Profile, Notifications, Appearance, Security, Preferences; Workspace: Company, Integrations). Profile has no Change photo (no upload exists). Security: password change with the shared rules (10 characters, not your email, not your name, not a common password, different from the current one) and This device / Sign out. The old two-factor, login-email and auto-logout preferences are not shown. Integrations: one row per connection (Gmail, Google Calendar, Outlook Mail, Outlook Calendar).
+6. Batch 4 follow-ups: One payment / Instalments / Waived (default One payment, instalment boxes only for Instalments), Documents hint on New client, Price is revised / Price stays the same, custom-modules box on the lead form, 24-hour meeting time (09:00), Add prospect Save always enabled, Delete disabled with a tooltip for non-empty categories, import error 'Row 2: name is empty.'.
+7. Tests: t119f (notifications), t119g (analytics), t119h (members), t119i (password change), t118e (24-hour time).
+
+### Final per-screen manual checklist (all 33 design files)
+Open each screen at 1440 wide next to its design file (npm run design:diff does this; dev only, vite --mode design).
+- Auth: sign-in, forgot-password, set-password (4 real rules plus Sign out).
+- Dashboard: month calendar and agenda only.
+- Lists: leads, prospects, clients, tasks, meetings (Related to filter on tasks and meetings; Proposal date optional on leads).
+- Details: lead, client, task, meeting, prospect (full pages; deep link after refresh; not-found card for a wrong id).
+- Forms: lead-form and client-form (full pages), task-form and meeting-form (dialogs).
+- Dialogs: convert, terms, prospect dialogs, import.
+- Other: notifications, analytics, members, members-invitations, add-member-dialog, modules, settings (3 screens), menus-search-bell-company, states.
+- Not built until Step 116: meeting invitations and Yes / Maybe / No answers.
+
+### Batch 5 follow-ups and known items
+1. Appearance no longer offers accent colours: the system is always teal (a saved accent value is ignored). src/index.css still defines the unused blue, purple and orange ramps; they can go in a later clean-up.
+2. Integrations: one row per provider (Google, Microsoft), each with a Mail line and a Calendar line and a Connect or Disconnect button for each.
+3. Modules: small up / down buttons on each active row reorder the list (this changes the order in the pickers).
+4. Add member: Department and Manager are offered only for 'Send invitation link' and are sent to create-invite; they are hidden for 'Create with temporary password'.
+5. Overdue notifications are fixed at the source: notifyOverdueTask (src/services/notificationsService.js) now updates the existing task_overdue row for the task (text, day count, created_at) instead of inserting a new one each day, and marks it unread only if it had been read before today. Old duplicate rows are not deleted; the UI dedupe (src/lib/notificationsView.js) stays. Test: t120l.
+6. Settings: the 'Deal won' toggle is gone and the Company field reads 'VAT ID'. A 'Deal updates' toggle (deals won, lost or moved) is still in the In-App notification settings.
+7. KNOWN ITEM, left on purpose: lead stage colours (STAGE_COLORS in src/stores/leadsStore.js: New blue, Contacted indigo, Qualified teal) all render teal after the colour remap. The stage feature is hidden behind a flag, so nothing shows it today. Fix them when the stage feature is switched on. The opportunities store has the same leftover classes (Opportunities is off).
+8. Dead code: 62 unreferenced files are listed in delete-dead-code.ps1 in the repo root (run it, then delete it). The Node tests t109s and t113 skip a file that no longer exists.
+9. Tests added: t120j (integrations grouping, accent), t120k (modules order, invite payload), t120l (overdue notification update).

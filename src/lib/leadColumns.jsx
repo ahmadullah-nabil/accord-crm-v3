@@ -15,7 +15,7 @@
 // NOT here: "Next follow-up". A lead holds no follow-up date; tasks link to it only
 // through the tasks table, which would need an extra query per list. Skipped.
 import React from 'react'
-import { Building2, DollarSign, RefreshCw, Flag, Radio, User, Clock } from 'lucide-react'
+import { Building2, User, Clock } from 'lucide-react'
 import { Avatar } from '../components/ui/Avatar.jsx'
 import { CopyText } from '../components/ui/CopyText.jsx'
 import { LeadStatusChip } from '../components/leads/LeadStatus.jsx'
@@ -26,7 +26,7 @@ import { shortMoney } from './money.js'
 import { formatDisplayDate } from './dateInput.js'
 
 const fmt = shortMoney
-const dash = <span className="text-gray-300">—</span>
+const dash = <span className="text-faint">—</span>
 const clip = (text, width) => text
   ? <span className="block truncate" style={{ maxWidth: width }} title={text}>{text}</span> : null
 
@@ -35,20 +35,20 @@ export const LEAD_COLUMNS_VERSION = 2   // step105: 1 = choices saved before the
 
 export const LEAD_COLUMNS = [
   {
-    key: 'company', label: 'Company', icon: Building2, defaultOn: true, alwaysOn: true, sortable: true, width: '16.25rem',
+    key: 'company', label: 'Company', icon: Building2, defaultOn: true, alwaysOn: true, sortable: true, width: '36%',
     // Company is the primary text; the person goes on a muted second line with the
     // designation — unless Contact / Designation have their own column.
     render: (l, ctx) => {
       const primary = l.company || l.name
       const sub = [l.company && !ctx.has('name') ? l.name : '', ctx.has('designation') ? '' : l.designation].filter(Boolean).join(' · ')
       return (
-        <div className="flex items-center gap-2 min-w-0">
-          <Avatar name={l.company || l.name} size="xs" />
-          <div className="min-w-0 leading-tight">
-            <p className="font-medium text-gray-900 truncate">
+        <div className="flex items-center gap-3 min-w-0">
+          <Avatar name={l.company || l.name} size="row" tinted />
+          <div className="min-w-0">
+            <p className="font-semibold text-gray-900 truncate">
               {primary || <span className="text-gray-400 italic">Unnamed lead</span>}
             </p>
-            {sub && <p className="text-xs text-gray-500 truncate" title={sub}>{sub}</p>}
+            {sub && <p className="text-ds-12.5 text-gray-500 truncate" title={sub}>{sub}</p>}
           </div>
         </div>
       )
@@ -67,29 +67,17 @@ export const LEAD_COLUMNS = [
     render: (l) => l.headcount === null || l.headcount === undefined || l.headcount === ''
       ? null : <span className="tnum whitespace-nowrap">{Number(l.headcount).toLocaleString('en-US')}</span>,
   },
-  {
-    key: 'priority', label: 'Priority', icon: Flag, defaultOn: true, width: '6.9rem',
-    render: (l) => <span className={`badge ${PRIORITY_COLORS[l.priority] || 'bg-gray-100 text-gray-600'}`}>{l.priority}</span>,
-  },
   // step099: Lead Status chip. Off by default so the default table is unchanged.
   { key: 'status', label: 'Status', defaultOn: false, sortable: true, width: '8.5rem',
     render: (l) => <LeadStatusChip status={statusOf(l)} /> },
   {
-    key: 'source', label: 'Source', icon: Radio, defaultOn: true, width: '7.5rem',
-    // One line with an ellipsis; the full text (with "Other: …") is the tooltip.
-    render: (l) => {
-      const s = sourceText(l)
-      return s ? <span className="block truncate max-w-40" title={s}>{s}</span> : dash
-    },
-  },
-  {
-    key: 'otc', label: 'One-time cost', icon: DollarSign, defaultOn: true, sortable: true, align: 'right', width: '7.5rem',
+    key: 'otc', label: 'One time', defaultOn: true, sortable: true, align: 'right', width: '15%',
     render: (l) => l.otc > 0
-      ? <span className="font-medium text-gray-800 tnum whitespace-nowrap" title={`৳${Number(l.otc).toLocaleString('en-BD')}`}>{fmt(l.otc)}</span>
+      ? <span className="font-medium text-gray-900 tnum whitespace-nowrap" title={`৳${Number(l.otc).toLocaleString('en-BD')}`}>{fmt(l.otc)}</span>
       : dash,
   },
   {
-    key: 'recurring', label: 'MMC / AMC', icon: RefreshCw, defaultOn: true, sortable: true, align: 'right', width: '8.75rem',
+    key: 'recurring', label: 'MMC / AMC', defaultOn: true, sortable: true, align: 'right', width: '18%',
     // sorts on the annualised recurring amount (see leadsStore)
     render: (l) => {
       const isAmc = l.recurringType === 'amc'
@@ -97,13 +85,25 @@ export const LEAD_COLUMNS = [
       if (!(amount > 0)) return dash
       return (
         <span className="whitespace-nowrap tnum" title={`৳${Number(amount).toLocaleString('en-BD')} ${isAmc ? 'per year' : 'per month'}`}>
-          <span className="font-medium text-gray-800">{fmt(amount)}</span>
-          <span className="text-xs text-gray-500">{isAmc ? '/yr' : '/mo'}</span>
-          <span className="ml-1 text-xs text-gray-400">{isAmc ? 'AMC' : 'MMC'}</span>
+          <span className="font-medium">{fmt(amount)}{isAmc ? '/yr' : '/mo'} {isAmc ? 'AMC' : 'MMC'}</span>
         </span>
       )
     },
   },
+  {
+    key: 'source', label: 'Source', defaultOn: true, width: '24%', cellStyle: { paddingLeft: 24 },
+    // One line with an ellipsis; the full text (with "Other: …") is the tooltip.
+    render: (l) => {
+      const s = sourceText(l)
+      return s ? <span className="block truncate max-w-40" title={s}>{s}</span> : dash
+    },
+  },
+  {
+    key: 'priority', label: 'Priority', defaultOn: true, width: '15%',
+    render: (l) => <span className={`badge ${PRIORITY_COLORS[l.priority] || 'bg-gray-100 text-gray-600'}`}>{l.priority}</span>,
+  },
+  { key: 'proposalSentDate', label: 'Proposal date', defaultOn: false, width: '8rem',
+    render: (l) => l.proposalSentDate ? <span className="text-gray-700 whitespace-nowrap">{formatDisplayDate(l.proposalSentDate) || l.proposalSentDate}</span> : dash },
   {
     key: 'modules', label: 'Modules', defaultOn: false, width: '12rem',
     render: (l) => clip(Array.isArray(l.modules) ? l.modules.join(', ') : '', '12rem'),

@@ -11,20 +11,21 @@
 //   time     relative ("3h ago"); the exact date and time on hover
 //   body     plain text, line breaks kept, links / emails clickable
 import React, { useRef, useState } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
 import { Avatar } from '../ui/Avatar.jsx'
 import { LinkedText } from '../ui/LinkedText.jsx'
 import { FormError } from '../ui/FormKit.jsx'
 import { useAuthStore } from '../../stores/authStore.js'
 import { isAdmin } from '../../lib/permissions.js'
-import { relativeTime, exactDateTime } from '../../lib/relativeTime.js'
+import { relativeTimeLong, exactDateTime } from '../../lib/relativeTime.js'
 import { COMMENT_MAX } from '../../services/prospectsService.js'
 import { visibleRows, createSubmitGate, restoreDraft } from '../../lib/commentCache.js'
 import {
   useProspectComments, useAddComment, useUpdateComment, useDeleteComment,
 } from '../../hooks/useProspects.js'
 
-const field = 'input-base resize-none'
+// design-reference/prospect-detail.html: min-height 80, padding 10/14, 1px #CBD2D9, 8px radius, 14px text.
+const field = 'w-full min-h-[80px] px-[14px] py-[10px] border border-gray-300 rounded-xl bg-white text-sm text-gray-900 placeholder:text-gray-500 resize-none focus:outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20'
+const linkBtn = 'text-[13px] text-gray-500 hover:text-teal-700 hover:underline disabled:opacity-60'
 
 function Composer({ prospectId }) {
   const add = useAddComment(prospectId)
@@ -52,32 +53,32 @@ function Composer({ prospectId }) {
   const retry = () => { if (!add.isPending && text.trim()) send(text) }
 
   return (
-    <div>
+    <>
       <label htmlFor="prospect-comment-box" className="sr-only">Add a comment</label>
       <textarea
         id="prospect-comment-box" ref={ref} rows={3} maxLength={COMMENT_MAX}
-        className={field} placeholder="Add a comment…" value={text}
+        className={field} placeholder="Add a comment..." value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); post() } }}
       />
-      <div className="flex items-center gap-2 mt-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-ds-12.5 text-gray-500">Ctrl+Enter to post</span>
         {text.length > COMMENT_MAX - 200 && (
-          <span className="text-xs text-gray-400 tnum">{text.length}/{COMMENT_MAX}</span>
+          <span className="text-xs text-gray-400 tnum ml-auto">{text.length}/{COMMENT_MAX}</span>
         )}
-        <span className="hidden sm:inline text-xs text-gray-400 ml-auto">Ctrl+Enter to post</span>
         <button type="button" onClick={post} disabled={empty || add.isPending}
-                className="btn-primary sm:ml-0 ml-auto">
+                className="btn-primary">
           {add.isPending ? 'Saving…' : 'Post'}
         </button>
       </div>
       {error && (
-        <div className="mt-2 flex items-start gap-2">
+        <div className="flex items-start gap-2">
           <div className="flex-1"><FormError>{error}</FormError></div>
           <button type="button" onClick={retry} disabled={empty || add.isPending}
                   className="text-sm text-teal-700 hover:underline whitespace-nowrap disabled:opacity-60">Retry</button>
         </div>
       )}
-    </div>
+    </>
   )
 }
 
@@ -109,28 +110,15 @@ function CommentItem({ c, prospectId, me, admin }) {
   }
 
   return (
-    <li className={`flex gap-3 ${c.pending || remove.isPending ? 'opacity-60' : ''}`}>
-      <Avatar src={c.authorAvatar} name={name} size="sm" className="flex-shrink-0" />
+    <li className={`flex gap-3 py-3.5 border-t border-gray-200 ${c.pending || remove.isPending ? 'opacity-60' : ''}`}>
+      <Avatar src={c.authorAvatar} name={name} size="row" className="flex-shrink-0" />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2 flex-wrap">
-          <span className="text-sm font-medium text-gray-900">{name}</span>
-          <time dateTime={c.createdAt} title={exactDateTime(c.createdAt)} className="text-xs text-gray-500">
-            {c.pending ? 'sending…' : relativeTime(c.createdAt)}
+          <b>{name}</b>
+          <time dateTime={c.createdAt} title={exactDateTime(c.createdAt)} className="text-ds-12.5 text-gray-500">
+            {c.pending ? 'sending…' : relativeTimeLong(c.createdAt)}
           </time>
           {edited && <span className="text-xs text-gray-400" title={`Edited ${exactDateTime(c.updatedAt)}`}>edited</span>}
-          {(canEdit || canDelete) && !editing && (
-            <span className="ml-auto inline-flex gap-0.5">
-              {canEdit && (
-                <button type="button" onClick={() => { setDraft(c.body); setError(''); setEditing(true) }}
-                        aria-label="Edit comment" title="Edit"
-                        className="p-1 rounded-md text-gray-400 hover:text-teal-600 hover:bg-teal-50"><Pencil size={13} /></button>
-              )}
-              {canDelete && (
-                <button type="button" onClick={del} disabled={remove.isPending} aria-label="Delete comment" title="Delete"
-                        className="p-1 rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50"><Trash2 size={13} /></button>
-              )}
-            </span>
-          )}
         </div>
 
         {editing ? (
@@ -149,10 +137,22 @@ function CommentItem({ c, prospectId, me, admin }) {
             </div>
           </div>
         ) : (
-          <p className="text-sm text-gray-900 whitespace-pre-wrap break-words mt-0.5"><LinkedText text={c.body} /></p>
+          <p className="mt-0.5 whitespace-pre-wrap break-words"><LinkedText text={c.body} /></p>
         )}
         {error && <div className="mt-1.5"><FormError>{error}</FormError></div>}
       </div>
+      {(canEdit || canDelete) && !editing && (
+        <span className="text-[13px] text-gray-500 whitespace-nowrap">
+          {canEdit && (
+            <button type="button" onClick={() => { setDraft(c.body); setError(''); setEditing(true) }}
+                    aria-label="Edit comment" className={linkBtn}>Edit</button>
+          )}
+          {canEdit && canDelete && ' · '}
+          {canDelete && (
+            <button type="button" onClick={del} disabled={remove.isPending} aria-label="Delete comment" className={linkBtn}>Delete</button>
+          )}
+        </span>
+      )}
     </li>
   )
 }
@@ -164,10 +164,11 @@ export function ProspectComments({ prospectId }) {
   const comments = visibleRows(q.data)
 
   return (
-    <section aria-label="Comments" className="px-4 py-4">
+    <section aria-label="Comments" className="bg-white border border-gray-200 rounded-3xl p-[22px] flex flex-col gap-4">
+      <div className="text-base font-bold">Comments</div>
       <Composer prospectId={prospectId} />
 
-      <div className="mt-5">
+      <div>
         {q.isLoading ? (
           <div className="space-y-3" aria-busy="true">
             {[0, 1].map((i) => (
@@ -185,10 +186,10 @@ export function ProspectComments({ prospectId }) {
             Could not load comments. <button type="button" onClick={() => q.refetch()} className="text-teal-700 hover:underline">Try again</button>
           </div>
         ) : comments.length === 0 ? (
-          <p className="text-sm text-gray-500 py-4">No comments yet.</p>
+          <p className="text-sm text-gray-500 py-4 border-t border-gray-200">No comments yet.</p>
         ) : (
           <>
-            <ul className="space-y-4">
+            <ul className="flex flex-col gap-4">
               {comments.map((c) => <CommentItem key={c.id} c={c} prospectId={prospectId} me={user?.id} admin={admin} />)}
             </ul>
             {q.hasNextPage && (

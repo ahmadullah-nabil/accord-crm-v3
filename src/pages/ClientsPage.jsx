@@ -11,10 +11,9 @@ import { useNavigate, useNavigationType } from 'react-router-dom'
 import { BadgeCheck, RefreshCw } from 'lucide-react'
 import { useClients }          from '../hooks/useClients.js'
 import { useClientsStore }     from '../stores/clientsStore.js'
-import { ClientsSummaryBar }   from '../components/clients/ClientsSummaryBar.jsx'
 import { ClientsToolbar }      from '../components/clients/ClientsToolbar.jsx'
 import { ClientsTable }        from '../components/clients/ClientsTable.jsx'
-import { ClientFormModal }     from '../components/clients/ClientFormModal.jsx'
+import { ClientFormGate }      from '../components/clients/ClientFormGate.jsx'
 import { UnauthorizedState }   from '../components/ui/UnauthorizedState.jsx'
 
 // step085: scroll position of <main> when the user opens a client, restored on
@@ -56,7 +55,7 @@ export function ClientsPage() {
   // Subscribe to every filter so the list re-derives when any of them changes.
   useClientsStore((s) => [
     s.searchQuery, s.statusFilter, s.groupFilter, s.pricingFilter, s.moduleFilter,
-    s.paymentFilter, s.assigneeFilter, s.reviewFilter, s.sortField, s.sortDir,
+    s.paymentFilter, s.assigneeFilter, s.reviewFilter, s.billingFilter, s.sortField, s.sortDir,
   ].join('|'))
 
   const filtered = applyFilters(all)
@@ -72,8 +71,8 @@ export function ClientsPage() {
         </div>
         <div>
           <p className="text-sm font-semibold text-gray-800 mb-1">Failed to load clients</p>
-          <p className="text-xs text-gray-500 max-w-xs">
-            {error?.message ?? 'An unexpected error occurred.'}
+          <p className="text-sm text-gray-500 max-w-xs">
+            Something went wrong while loading your clients. Check your connection and try again.
           </p>
         </div>
         <button onClick={() => refetch()} className="btn-secondary text-sm gap-1.5">
@@ -85,13 +84,12 @@ export function ClientsPage() {
 
   return (
     <>
-      <div className="space-y-2 max-w-[1600px]">
-        <ClientsSummaryBar clients={all} />
+      <div className="flex flex-col gap-4 max-w-[1600px]">
         <ClientsToolbar clients={all} filtered={filtered} total={all.length} />
         <ClientsTable clients={filtered} isLoading={isLoading} />
       </div>
 
-      <ClientFormModal />
+      <ClientFormGate />
     </>
   )
 }

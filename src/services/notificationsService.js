@@ -291,7 +291,7 @@ export async function createNotification({
   entityType = null,
   entityId   = null,
   metadata   = {},
-}) {
+}, client = supabase) {
   if (!userId || !type || !title) {
     console.warn('[notificationsService] createNotification: missing required fields', { userId, type, title })
     return null
@@ -304,7 +304,7 @@ export async function createNotification({
   }
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = await client
       .from('notifications')
       .insert({
         user_id:     userId,
@@ -424,18 +424,63 @@ export function notifyOpportunityStageChange({ recipientId, actorName, actorId, 
 /**
  * Create an overdue task notification for the task's assignee.
  */
-export function notifyOverdueTask({ recipientId, taskTitle, taskId, dueDate, daysOverdue }) {
+// Batch 5: ONE task_overdue row per task and recipient. The scanner used to insert a new row every
+// day. Now, when a row for the same task already exists:
+//   - created today (local)  -> left alone (no double update inside a day);
+//   - created before today   -> its text, metadata and created_at are refreshed, and it is marked
+//                               unread (a row that was read yesterday becomes unread again; an unread row stays unread).
+// Only the LATEST row is touched; older duplicates are not deleted (the UI shows the latest per task).
+// `client` is injectable for tests; it defaults to the real Supabase client.
+export async function notifyOverdueTask(
+  { recipientId, taskTitle, taskId, dueDate, daysOverdue },
+  client = supabase,
+  now = new Date(),
+) {
+  const title = `Overdue task: ${taskTitle}`
+  const body  = `This task was due ${daysOverdue === 1 ? 'yesterday' : `${daysOverdue} days ago`} (${dueDate}). Please update or reschedule.`
+  const metadata = { dueDate, daysOverdue }
+
+  if (recipientId && taskId) {
+    try {
+      const { data: rows, error } = await client
+        .from('notifications')
+        .select('id, is_read, created_at')
+        .eq('user_id', recipientId)
+        .eq('type', 'task_overdue')
+        .eq('entity_id', taskId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+      if (error) throw error
+      const latest = rows?.[0]
+      if (latest) {
+        const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+        if (new Date(latest.created_at) >= midnight) return null   // already handled today
+        const { data, error: upErr } = await client
+          .from('notifications')
+          .update({ title, body, metadata, created_at: now.toISOString(), is_read: false })
+          .eq('id', latest.id)
+          .select()
+          .single()
+        if (upErr) throw upErr
+        return toApp(data)
+      }
+    } catch (err) {
+      // If the lookup or update fails, fall through to the old behaviour (insert) rather than lose the alert.
+      console.warn('[notificationsService] notifyOverdueTask update failed, inserting instead:', err.message)
+    }
+  }
+
   return createNotification({
     userId:     recipientId,
     actor:      'System',
     category:   'Tasks',
     type:       'task_overdue',
-    title:      `Overdue task: ${taskTitle}`,
-    body:       `This task was due ${daysOverdue === 1 ? 'yesterday' : `${daysOverdue} days ago`} (${dueDate}). Please update or reschedule.`,
+    title,
+    body,
     entityType: 'task',
     entityId:   taskId,
-    metadata:   { dueDate, daysOverdue },
-  })
+    metadata,
+  }, client)
 }
 
 /**

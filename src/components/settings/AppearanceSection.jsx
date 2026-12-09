@@ -20,7 +20,7 @@
 // theme's own colours — and the System tile is split down the middle so it
 // reads as "whichever your OS says" rather than as a third colour scheme.
 //
-// The accent swatches, font size and density keep their meaning; they are on
+// There is no accent choice any more (Batch 5): the system is always teal. Font size and density keep their meaning; they are on
 // the shared row/group primitives instead of three private button styles.
 
 import React, { useState, useEffect, useRef } from 'react'
@@ -28,9 +28,8 @@ import { useAppearanceSettings, useUpdateAppearance } from '../../hooks/useSetti
 import { previewAppearance } from '../../hooks/useAppliedAppearance.js'
 import { Skeleton } from '../ui/Skeleton.jsx'
 import {
-  SettingsBlock, SettingsGroup, ToggleRow, SaveBar, SectionDivider, ChoiceCard,
+  SettingsBlock, SettingsGroup, ToggleRow, SaveBar, ChoiceCard,
 } from './SettingsShared.jsx'
-import { ACCENT_COLORS } from '../../lib/settingsData.js'
 
 // ── Theme preview tiles ───────────────────────────────────────────────────────
 // Fixed hex on purpose — see the header. A preview of the theme you are not in
@@ -136,7 +135,7 @@ export function AppearanceSection() {
     const nextForm = { ...form, [key]: value }
     setForm(nextForm)
     setDirty(true)
-    previewAppearance(nextForm)   // theme / accent / font size / density apply instantly
+    previewAppearance(nextForm)   // theme / font size / density apply instantly
   }
 
   const toggle = (key) => (value) => set(key, value)
@@ -153,7 +152,7 @@ export function AppearanceSection() {
   }
 
   return (
-    <div>
+    <div className="flex flex-col gap-4">
       <SettingsBlock title="Theme" description="Choose your preferred colour mode.">
         <div className="grid grid-cols-3 gap-3 max-w-[420px]">
           {THEMES.map((t) => (
@@ -165,28 +164,6 @@ export function AppearanceSection() {
               preview={<ThemePreview value={t.value} />}
             />
           ))}
-        </div>
-
-        <SectionDivider label="Accent colour" />
-
-        <div className="flex items-center gap-2 flex-wrap">
-          {ACCENT_COLORS.map((ac) => (
-            <button
-              key={ac.value}
-              type="button"
-              onClick={() => set('accentColor', ac.value)}
-              title={ac.label}
-              aria-label={ac.label}
-              className={`w-7 h-7 rounded-full flex items-center justify-center transition-all duration-120
-                ${form.accentColor === ac.value
-                  ? 'ring-2 ring-offset-2 ring-gray-900 ring-offset-white'
-                  : 'hover:scale-110'}`}
-              style={{ background: ac.hex }}
-            />
-          ))}
-          <span className="text-xs text-gray-400 ml-1">
-            {ACCENT_COLORS.find((a) => a.value === form.accentColor)?.label}
-          </span>
         </div>
       </SettingsBlock>
 

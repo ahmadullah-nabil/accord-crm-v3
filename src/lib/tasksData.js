@@ -263,20 +263,20 @@ export const TASK_ASSIGNEES  = _TASK_MEMBER_NAMES
 // `relatedType: 'Meeting'` with an opportunity id, filing follow-ups against a
 // phantom meeting. Capitalised to match the four values already stored in
 // tasks.related_type.
-export const RELATED_TYPES   = ['Lead', 'Contact', 'Opportunity', 'Meeting', 'None']
+export const RELATED_TYPES   = ['Lead', 'Client', 'Prospect', 'Contact', 'Opportunity', 'Meeting', 'None']
 
 export const STATUS_CONFIG = {
   'Todo':        { label: 'Todo',        color: 'bg-gray-100 text-gray-600',      dot: 'bg-gray-400',     icon: '○' },
-  'In Progress': { label: 'In Progress', color: 'bg-blue-50 text-blue-700',       dot: 'bg-blue-500',     icon: '◑' },
+  'In Progress': { label: 'In Progress', color: 'bg-teal-50 text-teal-700',       dot: 'bg-teal-500',     icon: '◑' },
   'Completed':   { label: 'Completed',   color: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500',  icon: '●' },
   'Overdue':     { label: 'Overdue',     color: 'bg-red-50 text-red-600',         dot: 'bg-red-500',      icon: '!' },
 }
 
 export const PRIORITY_CONFIG = {
-  'Low':    { label: 'Low',    color: 'bg-gray-100 text-gray-500',    bar: 'bg-gray-300'    },
-  'Medium': { label: 'Medium', color: 'bg-amber-50 text-amber-700',   bar: 'bg-amber-400'   },
-  'High':   { label: 'High',   color: 'bg-orange-50 text-orange-700', bar: 'bg-orange-500'  },
-  'Urgent': { label: 'Urgent', color: 'bg-red-50 text-red-700',       bar: 'bg-red-500'     },
+  'Low':    { label: 'Low',    color: 'bg-chip-grey-bg text-chip-grey',    bar: 'bg-gray-300'    },
+  'Medium': { label: 'Medium', color: 'bg-chip-amber-bg text-chip-amber',   bar: 'bg-amber-400'   },
+  'High':   { label: 'High',   color: 'bg-chip-red-bg text-chip-red', bar: 'bg-orange-500'  },
+  'Urgent': { label: 'Urgent', color: 'bg-chip-red-bg text-chip-red',       bar: 'bg-red-500'     },
 }
 
 // isTaskOverdue lived here and had NO importers — dead since before step039.

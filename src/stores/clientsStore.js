@@ -2,6 +2,7 @@
 // step071. UI-only state — all server data lives in React Query (useClients).
 // Same split as opportunitiesStore.
 import { create } from 'zustand'
+import { matchesBilling } from '../lib/clientBilling.js'
 import { monthlyAmount } from '../lib/clientPricing.js'
 import { reviewDueWithin } from '../lib/commercialTerms.js'
 import { todayLocal } from '../lib/dates.js'
@@ -11,7 +12,8 @@ const text = (v) => (typeof v === 'string' ? v.toLowerCase() : '')
 /** Sort value per column. null = "no value": sorted LAST in both directions. */
 function sortValue(c, field) {
   switch (field) {
-    case 'monthly':      return monthlyAmount(c).amount
+    case 'monthly':      return c.termsMonthly ?? monthlyAmount(c).amount
+    case 'contractEnd':  return c.contractEndDate || null
     case 'headcount':    return c.headcount
     case 'signingDate':  return c.signingDate || null
     case 'priceReview':  return c.priceReviewDate || null
@@ -32,6 +34,7 @@ export const useClientsStore = create((set, get) => ({
   moduleFilter:  'All',
   paymentFilter: 'All',
   assigneeFilter:'All',
+  billingFilter: 'All',      // step115: 'All' | '1' | '3' | '6' | '12' (billing frequency in months)
   reviewFilter:  'All',      // step109: 'All' | 'due90' (price review within 90 days)
   sortField:     'name',
   sortDir:       'asc',
@@ -50,6 +53,7 @@ export const useClientsStore = create((set, get) => ({
   setPaymentFilter:  (v) => set({ paymentFilter: v }),
   setAssigneeFilter: (v) => set({ assigneeFilter: v }),
   setReviewFilter:   (v) => set({ reviewFilter: v }),
+  setBillingFilter:  (v) => set({ billingFilter: v }),
   setSort: (field) =>
     set((s) => ({
       sortField: field,
@@ -57,7 +61,7 @@ export const useClientsStore = create((set, get) => ({
     })),
   clearFilters: () => set({
     searchQuery: '', statusFilter: 'All', groupFilter: 'All', pricingFilter: 'All',
-    moduleFilter: 'All', paymentFilter: 'All', assigneeFilter: 'All', reviewFilter: 'All',
+    moduleFilter: 'All', paymentFilter: 'All', assigneeFilter: 'All', reviewFilter: 'All', billingFilter: 'All',
   }),
 
   openDetail:     (id) => set({ selectedClientId: id, detailPanelOpen: true }),
@@ -71,7 +75,7 @@ export const useClientsStore = create((set, get) => ({
   applyFilters: (clients = []) => {
     const {
       searchQuery, statusFilter, groupFilter, pricingFilter, moduleFilter,
-      paymentFilter, assigneeFilter, reviewFilter, sortField, sortDir,
+      paymentFilter, assigneeFilter, reviewFilter, billingFilter, sortField, sortDir,
     } = get()
     const today = todayLocal()
     const q = searchQuery.trim().toLowerCase()
@@ -87,6 +91,8 @@ export const useClientsStore = create((set, get) => ({
       if (paymentFilter  !== 'All' && c.paymentStatus !== paymentFilter)  return false
       if (assigneeFilter !== 'All' && c.managerName   !== assigneeFilter) return false
       if (moduleFilter   !== 'All' && !(c.modules ?? []).some((m) => String(m).trim().toLowerCase() === moduleFilter.trim().toLowerCase())) return false
+      if (!matchesBilling(c, billingFilter)) return false
+      if (reviewFilter === 'noTerms' && c.hasTerms !== false) return false
       if (reviewFilter === 'due90' && !reviewDueWithin({ priceReviewDate: c.priceReviewDate }, today)) return false
       if (pricingFilter  !== 'All') {
         if (pricingFilter === 'none' ? c.pricingModel : c.pricingModel !== pricingFilter) return false

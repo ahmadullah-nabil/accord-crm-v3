@@ -9,9 +9,9 @@
 // in the file or already saved — are skipped, never overwritten. Re-running the
 // same file is safe: the database's unique rule ignores rows that already exist.
 import React, { useMemo, useRef, useState } from 'react'
-import { Upload, Download } from 'lucide-react'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
-import { FormError } from '../ui/FormKit.jsx'
+import { FormError, SELECT_ARROW } from '../ui/FormKit.jsx'
+import { StepBar, chip } from '../import-export/ImportModal.jsx'
 import { useProspectCategories, useImportProspects } from '../../hooks/useProspects.js'
 import { useImportRefresh } from '../../hooks/useImportRefresh.js'
 import { fetchExistingKeys, createCategory } from '../../services/prospectsService.js'
@@ -109,123 +109,131 @@ export function ImportProspectsModal({ open, onClose, visibleCount = 0 }) {
   const canRun = plan.ready.length > 0 && plan.unknown.length === 0 && !(needsDefault && !defaultCategoryId)
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0
 
+  const stepOf = { pick: 0, validate: 1, importing: 2, done: 2 }
+  const num = (n) => n.toLocaleString('en-US')
+
   return (
     <Modal open onClose={stage === 'importing' ? undefined : close} closeOnBackdrop={stage !== 'importing'} size="lg" title="Import prospects"
       footer={
         stage === 'validate' ? (
           <>
-            <button type="button" className="btn-secondary mr-auto" onClick={reset}>Choose another file</button>
-            <button type="button" className="btn-secondary" onClick={close}>Cancel</button>
+            <button type="button" className="btn-secondary" onClick={reset}>Back</button>
             <button type="button" className="btn-primary" onClick={run} disabled={!canRun}>
-              Import {plan.ready.length.toLocaleString()} {plan.ready.length === 1 ? 'row' : 'rows'}
+              Import {num(plan.ready.length)} {plan.ready.length === 1 ? 'prospect' : 'prospects'}
             </button>
           </>
         ) : stage === 'done' ? (
-          <button type="button" className="btn-primary ml-auto" onClick={close}>Done</button>
+          <button type="button" className="btn-primary" onClick={close}>Done</button>
         ) : stage === 'pick' ? (
-          <button type="button" className="btn-secondary ml-auto" onClick={close}>Cancel</button>
+          <>
+            <button type="button" className="btn-secondary" onClick={close}>Cancel</button>
+            <button type="button" className="btn-primary" onClick={() => fileRef.current?.click()}>Check file</button>
+          </>
         ) : null
       }>
       <ModalBody>
-        {error && <div className="mb-3"><FormError>{error}</FormError></div>}
+        <div className="flex flex-col gap-[18px]">
+          <StepBar stage={[0, 2, 4][stepOf[stage]]} />
+          {error && <FormError>{error}</FormError>}
 
-        {stage === 'pick' && (
-          <div className="space-y-3 text-sm text-gray-700">
-            <p>CSV columns: <b className="font-medium">Company</b> (required), Category, Comment, Contact Name, Phone, Designation, Headcount. UTF-8, with or without a BOM; headers can be in any order and case.</p>
-            <div className="flex items-center gap-2">
-              <label className="btn-primary cursor-pointer">
-                <Upload size={14} /> Choose CSV file
+          {stage === 'pick' && (
+            <>
+              <div className="border-2 border-dashed border-gray-300 rounded-3xl p-9 text-center bg-gray-50">
+                <div className="font-bold">Drop a CSV file here</div>
+                <div className="text-gray-500 text-ds-13.5 mt-1 mb-3.5">or choose one from your computer.</div>
+                <button type="button" className="btn-secondary" onClick={() => fileRef.current?.click()}>Choose file</button>
                 <input ref={fileRef} type="file" accept=".csv,text/csv" className="sr-only" onChange={onFile} />
-              </label>
-              <button type="button" className="btn-secondary" onClick={() => downloadCsv(importTemplateCsv(), 'prospects-template.csv')}>
-                <Download size={14} /> Template
-              </button>
-            </div>
-          </div>
-        )}
-
-        {stage === 'validate' && (
-          <div className="space-y-4 text-sm text-gray-700">
-            <p className="text-xs text-gray-500">{fileName} · {parsed.length.toLocaleString()} rows</p>
-
-            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[['Ready to import', plan.ready.length], ['Skipped', plan.skipped.length],
-                ['Waiting for a category', plan.unknown.reduce((n, u) => n + u.count, 0)],
-                ['Headcount unreadable (left blank)', plan.headcountBlanked]].map(([k, v]) => (
-                <div key={k} className="rounded-md border border-gray-200 px-2.5 py-1.5">
-                  <dt className="text-xs text-gray-400">{k}</dt>
-                  <dd className="text-base font-medium text-gray-900 tnum">{v.toLocaleString()}</dd>
-                </div>
-              ))}
-            </dl>
-
-            {(needsDefault || !hasCategoryCol) && (
-              <label className="block">
-                <span className="label-base">{hasCategoryCol ? 'Rows without a category go to' : 'Category for the whole file'}</span>
-                <select className="input-base" value={defaultCategoryId} onChange={(e) => setDefaultCategoryId(e.target.value)}>
-                  <option value="">Select category…</option>
-                  {active.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </label>
-            )}
-
-            {plan.unknown.length > 0 && (
-              <div>
-                <p className="text-xs uppercase tracking-wide text-gray-400 mb-1.5">Unknown categories — choose what to do</p>
-                <ul className="divide-y divide-gray-100 border border-gray-200 rounded-lg">
-                  {plan.unknown.map((u) => (
-                    <li key={u.text} className="flex items-center gap-2 px-3 py-1.5">
-                      <span className="flex-1 min-w-0 truncate text-sm text-gray-900">"{u.text}" <span className="text-gray-400">· {u.count} rows</span></span>
-                      <select aria-label={`What to do with category ${u.text}`} className="input-base max-w-[14rem]"
-                              value={resolutions[catKey(u.text)]?.action === 'create' ? 'create' : resolutions[catKey(u.text)]?.categoryId ?? ''}
-                              onChange={(e) => setRes(u.text, e.target.value)}>
-                        <option value="">Choose…</option>
-                        {admin && <option value="create">Create "{u.text}"</option>}
-                        {active.map((c) => <option key={c.id} value={c.id}>Put in {c.name}</option>)}
-                      </select>
-                    </li>
-                  ))}
-                </ul>
-                {!admin && <p className="text-xs text-gray-400 mt-1">Only an Admin can create new categories.</p>}
               </div>
-            )}
+              <div className="text-ds-13.5 text-gray-700">
+                CSV columns: <b className="font-semibold">Company</b> (required), Category, Comment, Contact Name, Phone, Designation, Headcount. UTF-8, with or without a BOM; headers can be in any order and case.
+              </div>
+              <div className="text-ds-13.5">
+                <button type="button" className="font-semibold text-teal-700 underline"
+                        onClick={() => downloadCsv(importTemplateCsv(), 'prospects-template.csv')}>Download the template</button>
+                . Old columns such as Group or Team lead are ignored, not rejected.
+              </div>
+            </>
+          )}
 
-            {plan.skipped.length > 0 && (
-              <details>
-                <summary className="text-xs text-gray-500 cursor-pointer">Skipped rows ({plan.skipped.length})</summary>
-                <ul className="mt-1 text-xs text-gray-500 max-h-40 overflow-y-auto list-disc pl-5">
-                  {plan.skipped.slice(0, 200).map((s, i) => <li key={i}>Row {s.line}{s.company ? ` · ${s.company}` : ''} — {s.reason}</li>)}
-                  {plan.skipped.length > 200 && <li>and {plan.skipped.length - 200} more</li>}
-                </ul>
-              </details>
-            )}
-          </div>
-        )}
+          {stage === 'validate' && (
+            <div className="bg-white border border-gray-200 rounded-3xl p-5 flex flex-col gap-3">
+              <div className="font-bold text-base">Check result</div>
+              <div className="text-ds-13 text-gray-500">{fileName} · {num(parsed.length)} rows</div>
+              <div className="flex gap-3 flex-wrap">
+                <span className={chip('green')}>{num(plan.ready.length)} ready</span>
+                {plan.skipped.length > 0 && <span className={chip('amber')}>{num(plan.skipped.length)} skipped</span>}
+                {plan.unknown.length > 0 && <span className={chip('amber')}>{num(plan.unknown.reduce((n, u) => n + u.count, 0))} waiting for a category</span>}
+                {plan.headcountBlanked > 0 && <span className={chip('amber')}>{num(plan.headcountBlanked)} headcounts left blank</span>}
+              </div>
 
-        {stage === 'importing' && (
-          <div className="py-6 text-center space-y-3" role="status">
-            <p className="text-sm text-gray-700">Importing… {progress.done.toLocaleString()} of {progress.total.toLocaleString()}</p>
-            <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden max-w-xs mx-auto">
-              <div className="h-full bg-teal-500 transition-[width] duration-120" style={{ width: `${pct}%` }} />
+              {(needsDefault || !hasCategoryCol) && (
+                <label className="block">
+                  <span className="label-base">{hasCategoryCol ? 'Rows without a category go to' : 'Category for the whole file'}</span>
+                  <select className={`input-base ${SELECT_ARROW}`} value={defaultCategoryId} onChange={(e) => setDefaultCategoryId(e.target.value)}>
+                    <option value="">Choose a category</option>
+                    {active.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </label>
+              )}
+
+              {plan.unknown.length > 0 && (
+                <div>
+                  <div className="label-base">Unknown categories: choose what to do</div>
+                  <div>
+                    {plan.unknown.map((u) => (
+                      <div key={u.text} className="flex items-center gap-3 py-3 border-t border-gray-200">
+                        <span className="flex-1 min-w-0 truncate font-semibold">"{u.text}" <span className="font-normal text-gray-500 text-[13px]">· {u.count} rows</span></span>
+                        <select aria-label={`What to do with category ${u.text}`} className={`input-base max-w-[14rem] ${SELECT_ARROW}`}
+                                value={resolutions[catKey(u.text)]?.action === 'create' ? 'create' : resolutions[catKey(u.text)]?.categoryId ?? ''}
+                                onChange={(e) => setRes(u.text, e.target.value)}>
+                          <option value="">Choose…</option>
+                          {admin && <option value="create">Create "{u.text}"</option>}
+                          {active.map((c) => <option key={c.id} value={c.id}>Put in {c.name}</option>)}
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                  {!admin && <p className="text-ds-12.5 text-gray-500 mt-1">Only an Admin can create new categories.</p>}
+                </div>
+              )}
+
+              {plan.skipped.length > 0 && (
+                <div className="text-ds-13.5 text-chip-red max-h-40 overflow-y-auto">
+                  {plan.skipped.slice(0, 200).map((s, i) => <div key={i}>Row {s.line}{s.company ? ` · ${s.company}` : ''}: {s.reason}</div>)}
+                  {plan.skipped.length > 200 && <div>and {plan.skipped.length - 200} more</div>}
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          )}
 
-        {stage === 'done' && result && (
-          <div className="space-y-3 text-sm text-gray-700">
-            <p><b className="font-medium text-gray-900">{result.saved.toLocaleString()}</b> prospects saved.</p>
-            {result.duplicates > 0 && <p>{result.duplicates.toLocaleString()} already existed and were left unchanged.</p>}
-            {result.skipped.length > 0 && <p>{result.skipped.length.toLocaleString()} rows were skipped during validation.</p>}
-            {result.blanked > 0 && <p>{result.blanked.toLocaleString()} unreadable headcounts were left blank.</p>}
-            {result.failed && (
-              <FormError>
-                Stopped early: {result.failed.message}. Not saved: {result.failed.lines.length.toLocaleString()} rows
-                (spreadsheet rows {result.failed.lines.slice(0, 10).join(', ')}{result.failed.lines.length > 10 ? '…' : ''}).
-                Everything before that was saved. Fix the problem and run the same file again — rows already saved are skipped.
-              </FormError>
-            )}
-          </div>
-        )}
+          {stage === 'importing' && (
+            <div className="py-6 text-center flex flex-col gap-3" role="status">
+              <p className="text-ds-13.5 text-gray-700">Importing… {num(progress.done)} of {num(progress.total)}</p>
+              <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden max-w-xs mx-auto w-full">
+                <div className="h-full bg-teal-600 transition-[width] duration-120" style={{ width: `${pct}%` }} />
+              </div>
+            </div>
+          )}
+
+          {stage === 'done' && result && (
+            <div className="bg-white border border-gray-200 rounded-3xl p-5 flex flex-col gap-3">
+              <div className="font-bold text-base">Import complete</div>
+              <div className="flex gap-3 flex-wrap">
+                <span className={chip('green')}>{num(result.saved)} saved</span>
+                {result.duplicates > 0 && <span className={chip('amber')}>{num(result.duplicates)} already existed, left unchanged</span>}
+                {result.skipped.length > 0 && <span className={chip('amber')}>{num(result.skipped.length)} skipped</span>}
+                {result.blanked > 0 && <span className={chip('amber')}>{num(result.blanked)} headcounts left blank</span>}
+              </div>
+              {result.failed && (
+                <FormError>
+                  Stopped early: {result.failed.message}. Not saved: {num(result.failed.lines.length)} rows
+                  (spreadsheet rows {result.failed.lines.slice(0, 10).join(', ')}{result.failed.lines.length > 10 ? '…' : ''}).
+                  Everything before that was saved. Fix the problem and run the same file again — rows already saved are skipped.
+                </FormError>
+              )}
+            </div>
+          )}
+        </div>
       </ModalBody>
     </Modal>
   )

@@ -6,7 +6,6 @@
 
 import React, { useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { ArrowRight } from 'lucide-react'
 import { useAuthStore } from '../../stores/authStore.js'
 import {
   AuthField, PasswordField, AuthAlert, RememberMe, AuthSubmitButton,
@@ -45,14 +44,15 @@ export function LoginPage() {
   const displayError = formError || error
 
   return (
-    <div>
-      <h1 className="font-display font-semibold text-gray-900 text-h1 text-center mb-6">
-        Sign in
-      </h1>
+    <div className="flex flex-col gap-[18px]">
+      <div className="text-center">
+        <h1 className="m-0 text-2xl font-bold text-gray-900">Sign in</h1>
+        <p className="text-ds-13.5 text-gray-500 mt-1">Use your work email and password</p>
+      </div>
 
       {notice && <div className="mb-4"><AuthAlert type="info" message={notice} /></div>}
 
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-[18px]" noValidate>
         <AuthField label="Email address" id="email">
           <input
             type="email"
@@ -66,11 +66,11 @@ export function LoginPage() {
         </AuthField>
 
         <div>
-          <div className="flex items-center justify-between mb-1">
+          <div className="flex items-center justify-between mb-1.5">
             <label htmlFor="password" className="label-base mb-0">Password</label>
             <Link
               to="/forgot-password"
-              className="text-xs text-gray-500 hover:text-gray-900 font-medium"
+              className="text-ds-13 font-semibold text-teal-600 hover:text-teal-700 underline"
             >
               Forgot password?
             </Link>
@@ -81,6 +81,7 @@ export function LoginPage() {
             onChange={(e) => { setPassword(e.target.value); setFormError(''); clearError() }}
             disabled={isLoading}
             autoComplete="current-password"
+            placeholder="Password"
             inputClassName="min-h-11"
             toggleTabbable
           />
@@ -89,7 +90,7 @@ export function LoginPage() {
         <RememberMe checked={rememberMe} onChange={setRememberMe} />
 
         {/* Always rendered so the message is announced when it appears. */}
-        <div aria-live="polite">
+        <div aria-live="polite" className="contents">
           {displayError && <AuthAlert type="error" message={displayError} />}
         </div>
 
@@ -97,14 +98,13 @@ export function LoginPage() {
           isLoading={isLoading}
           label="Sign in"
           loadingLabel="Signing in…"
-          icon={ArrowRight}
           className="min-h-12"
         />
       </form>
 
       {/* step098: the sign-up link is gone from here (route and page untouched). */}
-      <p className="text-sm text-gray-500 mt-6 text-center">
-        Need access? Ask your workspace admin.
+      <p className="text-ds-13.5 text-gray-500 text-center">
+        Need access? Ask your workspace admin. If you received an invitation, open the link in your email.
       </p>
     </div>
   )

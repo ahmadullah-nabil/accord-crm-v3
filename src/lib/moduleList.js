@@ -135,3 +135,21 @@ export function swapItems(list, idA, idB) {
   [next[i], next[j]] = [next[j], next[i]]
   return next
 }
+
+/**
+ * Move one module past a neighbour (the Modules page's small up / down buttons).
+ * `list` = the modules in their current order (active ones; the ORDER of this list is what the pickers show),
+ * `id` moves to the place of `neighbourId`. Returns the sort_order writes [{ id, sortOrder }] for saveOrgModuleOrder:
+ * the list is renumbered 0, 10, 20 … and only rows whose number changed are returned. [] when nothing moves.
+ */
+export function moveModule(list, id, neighbourId) {
+  const ids = list.map((m) => m.id)
+  const a = ids.indexOf(id)
+  const b = ids.indexOf(neighbourId)
+  if (a < 0 || b < 0 || a === b) return []
+  ;[ids[a], ids[b]] = [ids[b], ids[a]]
+  const byId = new Map(list.map((m) => [m.id, m]))
+  return ids
+    .map((mid, i) => ({ id: mid, sortOrder: i * 10 }))
+    .filter((u) => byId.get(u.id).sortOrder !== u.sortOrder)
+}

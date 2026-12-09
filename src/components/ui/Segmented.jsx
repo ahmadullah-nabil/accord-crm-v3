@@ -22,7 +22,7 @@ import React from 'react'
 
 export function Segmented({ children }) {
   return (
-    <div className="flex items-center gap-0.5 bg-gray-100 rounded-lg p-0.5">
+    <div className="inline-flex items-center rounded-xl border border-gray-300 bg-white overflow-hidden">
       {children}
     </div>
   )
@@ -32,11 +32,12 @@ export function SegButton({ active, onClick, children }) {
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium
+      aria-pressed={active}
+      className={`flex items-center gap-1 px-3.5 py-2.5 text-[13px] font-semibold
         transition-colors duration-120
         ${active
-          ? 'bg-white text-gray-900 shadow-sm'
-          : 'text-gray-500 hover:text-gray-900'
+          ? 'bg-teal-50 text-teal-800'
+          : 'bg-white text-gray-700 hover:bg-gray-50'
         }`}
     >
       {children}

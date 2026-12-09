@@ -33,6 +33,8 @@ import { withNotConverted } from '../lib/leadScope.js'
 import { supabase } from '../lib/supabaseClient.js'
 import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
 import { statusOf, leadStatusLabel, DEFAULT_LEAD_STATUS } from '../lib/leadStatus.js'
+import { localISODate } from '../lib/calendarView.js'
+import { taskDetail, meetingDetail, leadDetail, clientDetail } from '../lib/searchDetail.js'
 
 /** Max rows fetched per entity. Keeps the dropdown fast and the payload small. */
 export const SEARCH_LIMIT = 5
@@ -70,7 +72,7 @@ const ENTITIES = [
     type:    'lead',
     label:   'Leads',
     table:   'leads',
-    columns: 'id, name, company, email, stage, assignee, status',
+    columns: 'id, name, company, email, stage, assignee, status, assigned_manager_name',
     search:  ['name', 'company', 'email'],
     order:   { column: 'last_activity', ascending: false },
     toResult: (r) => ({
@@ -79,7 +81,25 @@ const ENTITIES = [
       title:     r.name || 'Untitled lead',
       subtitle:  [r.company, r.email].filter(Boolean).join(' · '),
       // step076: no stage labels while stages are off. step099: the status shows only when it is not Active.
+      detail:    leadDetail(r),
       meta:      [LEADS_STAGE_ENABLED ? (r.stage || '') : '', statusOf(r) !== DEFAULT_LEAD_STATUS ? leadStatusLabel(statusOf(r)) : ''].filter(Boolean).join(' · '),
+    }),
+  },
+  {
+    // step115b: Clients are searchable (read-only select; the same RLS as the Clients page).
+    type:    'client',
+    label:   'Clients',
+    table:   'clients',
+    columns: 'id, name, headcount, assignee, assigned_manager_name, status',
+    search:  ['name', 'assignee', 'assigned_manager_name'],
+    order:   { column: 'created_at', ascending: false },
+    toResult: (r) => ({
+      id:        r.id,
+      type:      'client',
+      title:     r.name || 'Unnamed client',
+      subtitle:  [r.assigned_manager_name || r.assignee].filter(Boolean).join(' · '),
+      detail:    clientDetail(r),
+      meta:      '',
     }),
   },
   {
@@ -126,6 +146,7 @@ const ENTITIES = [
       type:      'meeting',
       title:     r.title || 'Untitled meeting',
       subtitle:  [r.organizer, r.related_label].filter(Boolean).join(' · '),
+      detail:    meetingDetail(r, localISODate(new Date())),
       meta:      r.scheduled_date || r.status || '',
     }),
   },
@@ -141,6 +162,7 @@ const ENTITIES = [
       type:      'task',
       title:     r.title || 'Untitled task',
       subtitle:  [r.assignee, r.related_label].filter(Boolean).join(' · '),
+      detail:    taskDetail(r, localISODate(new Date())),
       meta:      r.dueDate || r.due_date || r.status || '',
     }),
   },
@@ -167,8 +189,9 @@ export async function searchAll(rawQuery, { limit = SEARCH_LIMIT, signal } = {})
     return { query: term, groups: [], total: 0, errors: [] }
   }
 
+  const active = ENTITIES.filter((e) => e.type !== 'contact' || isModuleEnabled('contacts'))
   const settled = await Promise.allSettled(
-    ENTITIES.filter((e) => e.type !== 'contact' || isModuleEnabled('contacts')).map(async (entity) => {
+    active.map(async (entity) => {
       const build = () => {
         let request = supabase
           .from(entity.table)
@@ -201,7 +224,7 @@ export async function searchAll(rawQuery, { limit = SEARCH_LIMIT, signal } = {})
   const errors = []
 
   settled.forEach((outcome, i) => {
-    const entity = ENTITIES[i]
+    const entity = active[i]
     if (outcome.status === 'fulfilled') {
       if (outcome.value.items.length > 0) groups.push(outcome.value)
       return

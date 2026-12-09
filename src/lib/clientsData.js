@@ -17,10 +17,10 @@ export const DEFAULT_CURRENCY  = 'BDT'
 // Same palette convention as STAGE_COLORS / OPP_STAGE_COLORS. Unlisted values
 // fall back to neutral grey via statusColor().
 export const CLIENT_STATUS_COLORS = {
-  Active: { bg: 'bg-emerald-500', light: 'bg-emerald-50 text-emerald-700' },
-  Paused: { bg: 'bg-amber-500',   light: 'bg-amber-50 text-amber-700'     },
-  Closed: { bg: 'bg-gray-400',    light: 'bg-gray-100 text-gray-600'      },
-  Lost:   { bg: 'bg-red-500',     light: 'bg-red-50 text-red-700'         },
+  Active: { bg: 'bg-emerald-500', light: 'bg-chip-green-bg text-chip-green' },
+  Paused: { bg: 'bg-amber-500',   light: 'bg-chip-amber-bg text-chip-amber' },
+  Closed: { bg: 'bg-gray-400',    light: 'bg-chip-grey-bg text-chip-grey'   },
+  Lost:   { bg: 'bg-red-500',     light: 'bg-chip-red-bg text-chip-red'     },
 }
 
 export const PAYMENT_STATUS_COLORS = {

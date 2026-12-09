@@ -314,26 +314,28 @@ export const MEETING_ORGANIZERS = _MTG_MEMBER_NAMES
 // eventually normalises the casing, and does NOT create a new class of problem.
 // See the landmine note in HANDOVER-FRONTEND-2.md. Do not attach that domain as
 // a side effect of anything.
-export const RELATED_TYPES     = ['Lead', 'Contact', 'Opportunity', 'None']
+export const RELATED_TYPES     = ['Lead', 'Client', 'Prospect', 'Contact', 'Opportunity', 'None']
 export const LOCATION_TYPES    = ['Google Meet', 'Zoom', 'Microsoft Teams', 'On-site', 'Phone Call', 'Other']
 export const DURATION_OPTIONS  = [15, 30, 45, 60, 90, 120]
 
 export const STATUS_CONFIG = {
-  'Scheduled':   { label: 'Scheduled',   color: 'bg-blue-50 text-blue-700',       dot: 'bg-blue-500'     },
+  'Scheduled':   { label: 'Scheduled',   color: 'bg-teal-50 text-teal-700',       dot: 'bg-teal-500'     },
   'Completed':   { label: 'Completed',   color: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500'  },
   'Cancelled':   { label: 'Cancelled',   color: 'bg-red-50 text-red-600',         dot: 'bg-red-500'      },
   'Rescheduled': { label: 'Rescheduled', color: 'bg-amber-50 text-amber-700',     dot: 'bg-amber-500'    },
 }
 
 export const TYPE_CONFIG = {
-  'Demo':            { color: 'bg-teal-50 text-teal-700'     },
-  'Discovery':       { color: 'bg-blue-50 text-blue-700'     },
-  'Negotiation':     { color: 'bg-orange-50 text-orange-700' },
-  'Technical Review':{ color: 'bg-purple-50 text-purple-700' },
-  'Kickoff':         { color: 'bg-emerald-50 text-emerald-700'},
-  'Proposal':        { color: 'bg-indigo-50 text-indigo-700' },
-  'Partner Sync':    { color: 'bg-pink-50 text-pink-700'     },
-  'Follow-up':       { color: 'bg-gray-100 text-gray-600'    },
+  // design-reference/meetings-list.html draws every type as the same soft-teal text chip: the word
+  // carries the type, never the colour (so two types can never be told apart by colour alone).
+  'Demo':            { color: 'bg-teal-50 text-teal-800' },
+  'Discovery':       { color: 'bg-teal-50 text-teal-800' },
+  'Negotiation':     { color: 'bg-teal-50 text-teal-800' },
+  'Technical Review':{ color: 'bg-teal-50 text-teal-800' },
+  'Kickoff':         { color: 'bg-teal-50 text-teal-800' },
+  'Proposal':        { color: 'bg-teal-50 text-teal-800' },
+  'Partner Sync':    { color: 'bg-teal-50 text-teal-800' },
+  'Follow-up':       { color: 'bg-teal-50 text-teal-800' },
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

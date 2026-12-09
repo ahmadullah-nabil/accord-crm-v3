@@ -21,7 +21,6 @@ import { LeadsSummaryBar }  from '../components/leads/LeadsSummaryBar.jsx'
 import { LeadsToolbar }     from '../components/leads/LeadsToolbar.jsx'
 import { LeadsTable }       from '../components/leads/LeadsTable.jsx'
 import { LeadsKanban }      from '../components/leads/LeadsKanban.jsx'
-import { LeadFormModal }    from '../components/leads/LeadFormModal.jsx'
 import { useLeadsStore }    from '../stores/leadsStore.js'
 import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
 import { useColumnPrefs } from '../hooks/useColumnPrefs.js'
@@ -29,13 +28,23 @@ import { useLeadColumnsStore } from '../stores/leadColumnsStore.js'
 import { LEAD_COLUMNS, LEAD_COLUMNS_PREFIX, LEAD_COLUMNS_VERSION } from '../lib/leadColumns.jsx'
 // Meeting modals are mounted here so they work when triggered from the lead panel
 import { MeetingFormModal }   from '../components/meetings/MeetingFormModal.jsx'
-import { MeetingDetailPanel } from '../components/meetings/MeetingDetailPanel.jsx'
 // Task modals — triggered when creating follow-up tasks from a meeting opened via leads
 import { TaskFormModal }      from '../components/tasks/TaskFormModal.jsx'
-import { TaskDetailPanel }    from '../components/tasks/TaskDetailPanel.jsx'
 // step079: scroll position of <main> when the user opens a lead, restored when
 // they come back with the browser Back button (a POP navigation).
 let savedScroll = 0
+
+// step115b Batch 4: callers that still do store.openAddModal() (command menu, empty-state button) land here.
+function LeadFormSignal() {
+  const navigate = useNavigate()
+  const addOpen = useLeadsStore((s) => s.addModalOpen)
+  useEffect(() => {
+    if (!addOpen) return
+    useLeadsStore.getState().closeAddModal()
+    navigate('/leads/new')
+  }, [addOpen, navigate])
+  return null
+}
 
 export function LeadsPage() {
   const { viewMode, isLoading, error, initialize, leads, getFilteredLeads,
@@ -93,7 +102,7 @@ export function LeadsPage() {
         </div>
         <div>
           <p className="text-sm font-semibold text-gray-800 mb-1">Failed to load leads</p>
-          <p className="text-xs text-gray-500 max-w-xs">{error}</p>
+          <p className="text-sm text-gray-500 max-w-xs">Something went wrong while loading leads. Check your connection and try again.</p>
         </div>
         <button onClick={() => initialize()} className="btn-secondary text-sm gap-1.5">
           <RefreshCw size={14} />
@@ -105,23 +114,21 @@ export function LeadsPage() {
 
   return (
     <>
-      <div className="space-y-2 max-w-[1600px]">
+      <div className="flex flex-col gap-4 max-w-[1600px]">
         <LeadsSummaryBar />
         <LeadsToolbar total={leads.length} filtered={getFilteredLeads().length} />
         {/* Kanban is stage-based; with stages off the table is the only view. */}
         {viewMode === 'table' || !LEADS_STAGE_ENABLED ? <LeadsTable /> : <LeadsKanban />}
       </div>
 
-      {/* Add / Edit lead modal */}
-      <LeadFormModal />
+      {/* The lead form is a page now (/leads/new); the command menu and empty state still call openAddModal(), which this turns into the route. */}
+      <LeadFormSignal />
 
       {/* Meeting modals — driven by meetingsStore, triggered from LeadDetailPanel */}
       <MeetingFormModal />
-      <MeetingDetailPanel />
 
       {/* Task modals — triggered when creating follow-up tasks from a meeting in the lead context */}
       <TaskFormModal />
-      <TaskDetailPanel />
     </>
   )
 }

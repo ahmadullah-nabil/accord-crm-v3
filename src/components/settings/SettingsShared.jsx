@@ -37,21 +37,20 @@
 
 import React from 'react'
 import { Check, Loader2, AlertCircle, Info } from 'lucide-react'
+import { SELECT_ARROW } from '../ui/FormKit.jsx'
 
 // ── Section block ─────────────────────────────────────────────────────────────
 export function SettingsBlock({ title, description, children, action, className = '' }) {
   return (
-    <section className={`pb-7 ${className}`}>
+    <section className={`bg-white border border-gray-200 rounded-3xl p-[22px] flex flex-col gap-4 ${className}`}>
       {(title || description) && (
-        <div className="mb-3 flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             {title && (
-              <h3 className="font-display font-medium text-gray-900 text-base leading-tight">
-                {title}
-              </h3>
+              <h3 className="text-base font-bold text-gray-900">{title}</h3>
             )}
             {description && (
-              <p className="text-xs text-gray-500 mt-1 leading-relaxed">{description}</p>
+              <p className="text-ds-13 text-gray-500 mt-0.5">{description}</p>
             )}
           </div>
           {action && <div className="shrink-0">{action}</div>}
@@ -71,16 +70,16 @@ export const SettingCard = SettingsBlock
 // beats implying a security control exists when it does not.
 export function StoredPreferenceNote({ children }) {
   return (
-    <div className="flex items-start gap-2 rounded-md bg-gray-50 border border-gray-200 px-3 py-2 mb-3">
+    <div className="flex items-start gap-2 rounded-xl bg-gray-50 border border-gray-200 px-3.5 py-2.5">
       <Info size={13} className="text-gray-400 mt-0.5 shrink-0" />
-      <p className="text-xs text-gray-500 leading-relaxed">{children}</p>
+      <p className="text-ds-12.5 text-gray-500">{children}</p>
     </div>
   )
 }
 
 // ── Two-column form grid ──────────────────────────────────────────────────────
 export function FieldGrid({ children, cols = 2 }) {
-  const gridClass = cols === 1 ? 'space-y-3' : 'grid grid-cols-1 sm:grid-cols-2 gap-3'
+  const gridClass = cols === 1 ? 'flex flex-col gap-4' : 'grid grid-cols-1 sm:grid-cols-2 gap-4'
   return <div className={gridClass}>{children}</div>
 }
 
@@ -89,19 +88,21 @@ export function Field({ label, hint, error, required, children }) {
   const child = React.Children.only(children)
 
   return (
-    <div>
-      <label className="label-base">
+    <div className="flex flex-col gap-1.5 min-w-0">
+      <label className="label-base !mb-0">
         {label}
-        {required && <span className="text-red-400 ml-0.5">*</span>}
+        {required && <span className="text-chip-red"> *</span>}
       </label>
       {React.cloneElement(child, {
         className: [
           child.props.className || 'input-base',
-          error ? 'border-red-300 focus:border-red-400' : '',
+          child.type === 'select' ? SELECT_ARROW : '',   // the design's small ▾ instead of the native arrow
+          error ? '!border-chip-red focus:!ring-chip-red/20' : '',
         ].filter(Boolean).join(' '),
+        ...(error ? { 'aria-invalid': true } : null),
       })}
-      {hint  && !error && <p className="text-xs text-gray-400 mt-1">{hint}</p>}
-      {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
+      {hint  && !error && <p className="text-ds-12.5 text-gray-500">{hint}</p>}
+      {error && <p role="alert" className="text-ds-12.5 text-chip-red">{error}</p>}
     </div>
   )
 }
@@ -133,7 +134,7 @@ export function Toggle({ checked, onChange, disabled = false }) {
 // on the page. ToggleRow / RadioRow / InfoRow are all designed to sit in one.
 export function SettingsGroup({ children, className = '' }) {
   return (
-    <div className={`border border-gray-200 rounded-md divide-y divide-gray-100 ${className}`}>
+    <div className={`border border-gray-200 rounded-xl divide-y divide-gray-100 ${className}`}>
       {children}
     </div>
   )
@@ -278,43 +279,41 @@ export function SaveBar({ onSave, onCancel, isPending, isDirty, savedText = 'Cha
   }
 
   return (
-    <div className="flex items-center justify-between gap-3 mt-4 flex-wrap">
-      <div className="min-w-0 flex-1">
+    <div className="flex items-center justify-end gap-2.5 pt-3.5 pb-1.5 flex-wrap">
+      <div className="min-w-0 mr-auto">
         {status === 'saved' && (
-          <span className="flex items-center gap-1.5 text-xs text-emerald-600">
+          <span className="flex items-center gap-1.5 text-ds-13 text-chip-green">
             <Check size={12} /> {savedText}
           </span>
         )}
         {status === 'error' && (
-          <span className="flex items-start gap-1.5 text-xs text-red-500">
-            <AlertCircle size={12} className="mt-px shrink-0" /> {errorMsg}
+          <span role="alert" className="flex items-start gap-1.5 text-ds-13 text-chip-red">
+            <AlertCircle size={12} className="mt-1 shrink-0" /> {errorMsg}
           </span>
         )}
         {status === 'idle' && (
-          <span className="text-xs text-gray-400">
+          <span className="text-ds-13 text-gray-500">
             {isPending ? 'Saving…' : isDirty ? 'Unsaved changes' : 'All changes saved'}
           </span>
         )}
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
-        <button
-          type="button"
-          onClick={handleCancel}
-          className="btn-secondary text-sm"
-          disabled={isPending || !isDirty}
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          onClick={handleSave}
-          className="btn-primary text-sm min-w-[104px]"
-          disabled={isPending || !isDirty}
-        >
-          {isPending ? <><Loader2 size={13} className="animate-spin" /> Saving…</> : 'Save changes'}
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={handleCancel}
+        className="btn-secondary"
+        disabled={isPending || !isDirty}
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        onClick={handleSave}
+        className="btn-primary"
+        disabled={isPending || !isDirty}
+      >
+        {isPending ? <><Loader2 size={13} className="animate-spin" /> Saving…</> : 'Save changes'}
+      </button>
     </div>
   )
 }
@@ -322,8 +321,8 @@ export function SaveBar({ onSave, onCancel, isPending, isDirty, savedText = 'Cha
 // ── Section divider ───────────────────────────────────────────────────────────
 export function SectionDivider({ label }) {
   return (
-    <div className="flex items-center gap-2.5 mt-5 mb-3">
-      <span className="text-xs uppercase tracking-wide text-gray-400 shrink-0">
+    <div className="flex items-center gap-2.5 pt-1">
+      <span className="text-xs font-bold uppercase tracking-wide text-gray-500 shrink-0">
         {label}
       </span>
       <div className="flex-1 h-px bg-gray-100" />
@@ -338,15 +337,15 @@ export function SectionDivider({ label }) {
 export function DangerCard({ title, description, buttonLabel, onAction, isPending }) {
   return (
     <div>
-      <p className="font-display font-medium text-gray-900 text-base leading-tight">{title}</p>
-      {description && <p className="text-xs text-gray-500 mt-1">{description}</p>}
+      <p className="text-base font-bold text-gray-900">{title}</p>
+      {description && <p className="text-ds-13 text-gray-500 mt-0.5">{description}</p>}
       <button
         type="button"
         onClick={onAction}
         disabled={isPending}
-        className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg
-                   text-sm font-medium text-red-600 bg-white border border-red-200
-                   hover:bg-red-50 hover:border-red-300 transition-colors duration-120
+        className="mt-3 inline-flex items-center justify-center gap-1.5 px-4 min-h-11 rounded-xl
+                   text-sm font-semibold text-chip-red bg-white border border-[#F4C7C3]
+                   hover:bg-chip-red-bg transition-colors duration-120
                    disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {isPending ? <Loader2 size={13} className="animate-spin" /> : null}

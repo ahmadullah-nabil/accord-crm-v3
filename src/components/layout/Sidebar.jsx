@@ -1,259 +1,89 @@
 // ─── Sidebar ──────────────────────────────────────────────────────────────────
-//
-// step034. Rebuilt against the Twenty reference: a light rail with a workspace
-// header, a section-labelled object list, and a collapse to icons.
-//
-// WHY THIS IS LIGHT NOW, AND WHY THAT COST NOTHING
-// ────────────────────────────────────────────────
-// The old rail painted itself with inline hex literals — style={{ background:
-// '#0f1923' }}, '#1e2d40', '#8fa3b8', '#4a637a'. That is why step033's token
-// retune did not visibly touch the sidebar: those values bypassed the token
-// system entirely and no theme change could reach them.
-//
-// Everything here uses the gray ramp instead. In dark mode index.css INVERTS
-// that ramp, so `bg-gray-100` is a light rail in light mode and a dark rail in
-// dark mode automatically, with no `dark:` variant and no second palette to
-// maintain. The one exception is the logo, below.
-//
-// THE LOGO
-// ────────
-// Logo.jsx serves two files: a white wordmark for dark backgrounds and a dark
-// one for light. A rail that changes brightness with the theme therefore needs
-// to change asset with it. Rather than read the theme in JS — which would need
-// the resolved value of 'system' and would flicker on first paint — both are
-// rendered and one is hidden by CSS. `dark:hidden` is a deliberate exception to
-// this codebase's no-dark-variant rule: it is the only place where a *file*,
-// not a colour, has to change.
-
+// step115b: ported from design-reference (dashboard.html shell). Fixed 224px, white, 1px right border,
+// padding 18px 12px. Brand block (the real logo file, same box as the drawn "accord" wordmark),
+// "Workspace" / "Administration" labels, TEXT-ONLY nav, user block pinned at the bottom.
+// Removed vs the previous sidebar: icons, the search box (search is Ctrl+K only), the company badge,
+// the collapse control and the logout icon (Sign out is in the account menu).
 import React from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
-import { OrgSwitcher } from './OrgSwitcher.jsx'
-import {
-  LayoutDashboard,
-  UserCog,
-  Calendar,
-  CheckSquare,
-  BarChart2,
-  Settings,
-  Boxes,
-  LogOut,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Search,
-  Target,
-  Bell,
-  Briefcase,
-  BadgeCheck,
-  ListChecks,
-} from 'lucide-react'
+import { NavLink, Link } from 'react-router-dom'
 import { useAuthStore } from '../../stores/authStore.js'
-import { useUiStore }   from '../../stores/uiStore.js'
-import { Avatar }       from '../ui/Avatar.jsx'
+import { useActiveOrg } from '../../hooks/useOrganizations.js'
+import { OrgMark } from './OrgMark.jsx'
+import { AccountMenu } from './AccountMenu.jsx'
+import { Avatar } from '../ui/Avatar.jsx'
 
-// Grouped rather than flat. The reference groups objects under a "Workspace"
-// heading and keeps administration separate; the same split already existed
-// here implicitly as NAV_ITEMS vs ADMIN_ITEMS, so this only makes it visible.
 const WORKSPACE_ITEMS = [
-  { label: 'Dashboard',     to: '/dashboard',     icon: LayoutDashboard },
-  { label: 'Leads',         to: '/leads',         icon: Target },
-  { label: 'Prospects',     to: '/prospects',     icon: ListChecks },
-  { label: 'Clients',       to: '/clients',       icon: BadgeCheck },
-  { label: 'Tasks',         to: '/tasks',         icon: CheckSquare },
-  { label: 'Meetings',      to: '/meetings',      icon: Calendar },
-  { label: 'Notifications', to: '/notifications', icon: Bell },
-  { label: 'Analytics',     to: '/analytics',     icon: BarChart2 },
+  { label: 'Dashboard',     to: '/dashboard' },
+  { label: 'Leads',         to: '/leads' },
+  { label: 'Prospects',     to: '/prospects' },
+  { label: 'Clients',       to: '/clients' },
+  { label: 'Tasks',         to: '/tasks' },
+  { label: 'Meetings',      to: '/meetings' },
+  { label: 'Notifications', to: '/notifications' },
+  { label: 'Analytics',     to: '/analytics' },
 ]
 
 const ADMIN_ITEMS = [
-  { label: 'Members', to: '/users',    icon: UserCog },
-  { label: 'Modules', to: '/modules',  icon: Boxes },
-  { label: 'Settings', to: '/settings', icon: Settings },
+  { label: 'Members',  to: '/users' },
+  { label: 'Modules',  to: '/modules' },
+  { label: 'Settings', to: '/settings' },
 ]
 
 export function Sidebar() {
-  const { user, logout } = useAuthStore()
-  const { sidebarCollapsed, toggleSidebar, openCommandMenu } = useUiStore()
-  const navigate = useNavigate()
-
-  // UNCHANGED from the previous sidebar, deliberately. Moving this onto
-  // memberships.role is real work with real consequences (profiles.role is
-  // still trigger-mirrored and lib/permissions.js reads it), and doing it
-  // inside a layout batch would bury a permissions change in a UI diff.
+  const user = useAuthStore((s) => s.user)
+  const { slug, name } = useActiveOrg()
+  // UNCHANGED permission rule: the Administration group is for Admins only.
   const isAdmin = user?.role === 'Admin'
 
-  const handleLogout = () => {
-    logout()
-    navigate('/login')
-  }
-
   return (
-    <aside
-      className={`
-        relative flex flex-col h-full flex-shrink-0 overflow-x-clip
-        bg-gray-100 border-r border-gray-200
-        transition-[width] duration-120 ease-out
-        ${sidebarCollapsed ? 'w-sidebar-collapsed' : 'w-sidebar'}
-      `}
-    >
-      {/* ── Workspace header ─────────────────────────────────────────────── */}
-      <div className={`flex items-center gap-2 h-14 flex-shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'px-2'}`}>
-        {sidebarCollapsed ? (
-          <button
-            onClick={toggleSidebar}
-            className="p-1.5 rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-200 transition-colors duration-120"
-            aria-label="Expand sidebar"
-          >
-            <PanelLeftOpen size={16} />
-          </button>
-        ) : (
-          <>
-            {/* step073 — the logo block is the company switcher. One company:
-                it is the same link home as before (step062), no chevron. */}
-            <OrgSwitcher collapsed={false} />
-            <button
-              onClick={toggleSidebar}
-              className="ml-auto p-1.5 rounded-md text-gray-400 hover:text-gray-900 hover:bg-gray-200 transition-colors duration-120"
-              aria-label="Collapse sidebar"
-            >
-              <PanelLeftClose size={16} />
-            </button>
-          </>
-        )}
+    <aside className="flex flex-col gap-1 h-full w-56 flex-shrink-0 box-border bg-white border-r border-gray-200 px-3 py-[18px]">
+      <div className="px-3 pb-3.5">
+        <Link to="/dashboard" aria-label="Accord, go to dashboard" className="inline-flex rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
+          <OrgMark slug={slug} name={name} height={39} />
+        </Link>
       </div>
 
-      {/* Collapsed sidebar: the company mark sits under the expand button and
-          opens the same list to the side. Renders nothing for a one-company user. */}
-      {sidebarCollapsed && (
-        <div className="flex justify-center pb-2 flex-shrink-0">
-          <OrgSwitcher collapsed />
-        </div>
-      )}
-
-      {/* ── Search trigger ───────────────────────────────────────────────────
-          Not an input. The field lives inside the command menu now, so there is
-          one search surface instead of two competing ones. This button and the
-          Ctrl+K shortcut open the same thing. */}
-      <div className="flex-shrink-0 px-2 pb-2">
-        <button
-          onClick={openCommandMenu}
-          title={sidebarCollapsed ? 'Search  (Ctrl K)' : undefined}
-          aria-label="Search"
-          className={`
-            w-full flex items-center gap-2 rounded-lg
-            text-sm text-gray-500 hover:text-gray-900
-            bg-white border border-gray-200 hover:border-gray-300
-            transition-colors duration-120
-            ${sidebarCollapsed ? 'justify-center' : 'px-3'} min-h-10
-          `}
-        >
-          <Search size={15} className="flex-shrink-0" />
-          {!sidebarCollapsed && (
-            <>
-              <span>Search</span>
-              <kbd className="ml-auto text-xs font-medium text-gray-400 border border-gray-200 rounded px-1 py-px">
-                Ctrl K
-              </kbd>
-            </>
-          )}
-        </button>
-      </div>
-
-      {/* ── Navigation ───────────────────────────────────────────────────── */}
-      <nav aria-label="Main" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2 pb-2">
-        <SectionLabel collapsed={sidebarCollapsed}>Workspace</SectionLabel>
-
-        <div className="space-y-px">
-          {WORKSPACE_ITEMS.map(({ label, to, icon: Icon }) => (
-            <SidebarNavItem key={to} to={to} icon={Icon} label={label} collapsed={sidebarCollapsed} />
-          ))}
-        </div>
-
+      <nav aria-label="Main" className="flex flex-col gap-1 flex-1 min-h-0 overflow-y-auto">
+        <SectionLabel first>Workspace</SectionLabel>
+        {WORKSPACE_ITEMS.map((i) => <NavItem key={i.to} {...i} />)}
         {isAdmin && (
           <>
-            <SectionLabel collapsed={sidebarCollapsed}>Administration</SectionLabel>
-            <div className="space-y-px">
-              {ADMIN_ITEMS.map(({ label, to, icon: Icon }) => (
-                <SidebarNavItem key={to} to={to} icon={Icon} label={label} collapsed={sidebarCollapsed} />
-              ))}
-            </div>
+            <SectionLabel>Administration</SectionLabel>
+            {ADMIN_ITEMS.map((i) => <NavItem key={i.to} {...i} />)}
           </>
         )}
       </nav>
 
-      {/* ── User ─────────────────────────────────────────────────────────── */}
-      <div className="flex-shrink-0 border-t border-gray-200 px-2 py-3">
-        {sidebarCollapsed ? (
-          <div className="flex flex-col items-center gap-1.5">
+      <div className="mt-auto pt-3.5 px-3 border-t border-gray-200">
+        <AccountMenu placement="top-start" label="Account menu" buttonClass="rounded-lg w-full">
+          <span className="flex items-center gap-2.5 text-left">
             <Avatar name={user?.name || 'User'} size="sm" />
-            <button
-              onClick={handleLogout}
-              className="p-1.5 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-500/10 transition-colors duration-120"
-              title="Sign out" aria-label="Sign out"
-            >
-              <LogOut size={15} />
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 py-1 rounded-lg">
-            <Avatar name={user?.name || 'User'} size="sm" />
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-gray-900 truncate leading-tight">
-                {user?.name || 'User'}
-              </p>
-              <p className="text-xs text-gray-500 truncate leading-tight">
-                {user?.role || ''}
-              </p>
-            </div>
-            <button
-              onClick={handleLogout}
-              className="p-1.5 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-500/10 transition-colors duration-120"
-              title="Sign out" aria-label="Sign out"
-            >
-              <LogOut size={15} />
-            </button>
-          </div>
-        )}
+            <span className="min-w-0">
+              <span className="block font-semibold text-ds-13.5 text-gray-900 truncate">{user?.name || 'User'}</span>
+              <span className="block text-xs text-gray-500 truncate">{user?.role || ''}</span>
+            </span>
+          </span>
+        </AccountMenu>
       </div>
     </aside>
   )
 }
 
-function SectionLabel({ children, collapsed }) {
-  // Collapsed, a text heading would wrap or clip. A rule carries the same
-  // "these are separate groups" information in 52px.
-  if (collapsed) return <div className="my-2 mx-3 border-t border-gray-200" />
-  return (
-    <p className="text-xs font-medium text-gray-500 px-3 pt-4 pb-1 select-none">
-      {children}
-    </p>
-  )
+function SectionLabel({ children, first }) {
+  return <p className={`px-3 pb-1 text-xs text-gray-500 select-none ${first ? 'pt-2' : 'pt-4'}`}>{children}</p>
 }
 
-function SidebarNavItem({ to, icon: Icon, label, collapsed }) {
+function NavItem({ to, label }) {
   return (
     <NavLink
       to={to}
-      title={collapsed ? label : undefined}
-      aria-label={collapsed ? label : undefined}
       className={({ isActive }) =>
-        `flex items-center gap-3 min-h-10 rounded-lg text-sm
-         transition-colors duration-120 whitespace-nowrap
-         ${collapsed ? 'justify-center' : 'px-3'}
-         ${isActive
-           // Active is a raised white chip against the grey rail, not a colour
-           // wash. The accent stays on the icon alone, so a page with several
-           // teal elements does not have the nav competing with them.
-           ? 'bg-white text-gray-900 font-medium border border-gray-200 shadow-card'
-           : 'text-gray-600 hover:bg-gray-200 hover:text-gray-900 border border-transparent'
-         }`
+        `block px-3 py-2.5 rounded-xl text-sm whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+          isActive ? 'bg-teal-50 text-teal-800 font-semibold' : 'text-gray-600 font-medium hover:bg-gray-50 hover:text-gray-900'
+        }`
       }
     >
-      {({ isActive }) => (
-        <>
-          <Icon size={18} className={`flex-shrink-0 ${isActive ? 'text-teal-600' : 'text-gray-400'}`} />
-          {!collapsed && <span className="truncate">{label}</span>}
-        </>
-      )}
+      {label}
     </NavLink>
   )
 }

@@ -17,10 +17,8 @@ import React from 'react'
 import { CheckSquare, RefreshCw } from 'lucide-react'
 import { useTasks }           from '../hooks/useTasks.js'
 import { useTasksStore }      from '../stores/tasksStore.js'
-import { TasksSummaryBar }    from '../components/tasks/TasksSummaryBar.jsx'
 import { TasksToolbar }       from '../components/tasks/TasksToolbar.jsx'
 import { TasksTable }         from '../components/tasks/TasksTable.jsx'
-import { TaskDetailPanel }    from '../components/tasks/TaskDetailPanel.jsx'
 import { TaskFormModal }      from '../components/tasks/TaskFormModal.jsx'
 import { UnauthorizedState }  from '../components/ui/UnauthorizedState.jsx'
 
@@ -41,8 +39,8 @@ export function TasksPage() {
         </div>
         <div>
           <p className="text-sm font-semibold text-gray-800 mb-1">Failed to load tasks</p>
-          <p className="text-xs text-gray-500 max-w-xs">
-            {error?.message ?? 'An unexpected error occurred. Please try again.'}
+          <p className="text-sm text-gray-500 max-w-xs">
+            Something went wrong while loading your tasks. Check your connection and try again.
           </p>
         </div>
         <button onClick={() => refetch()} className="btn-secondary text-sm gap-1.5">
@@ -55,16 +53,11 @@ export function TasksPage() {
 
   return (
     <>
-      <div className="space-y-2 max-w-[1600px]">
-        <TasksSummaryBar tasks={allTasks} />
-        <TasksToolbar total={allTasks.length} filtered={filtered.length} />
+      <div className="flex flex-col gap-4 max-w-[1600px]">
+        <TasksToolbar tasks={allTasks} />
         <TasksTable tasks={filtered} isLoading={isLoading} />
       </div>
 
-      {/* The panel's record arrows walk THIS array — the rows actually on
-          screen. See the note in TaskDetailPanel about why it is passed in
-          rather than fetched there. */}
-      <TaskDetailPanel records={filtered} />
       <TaskFormModal />
     </>
   )

@@ -21,20 +21,25 @@
 // filter now — two controls for one filter is one more than can be right.
 
 import React from 'react'
-import { Plus, User } from 'lucide-react'
+import { RELATED_TYPES } from '../../lib/meetingsData.js'
+import { relatedTypeOptions } from '../../config/modules.js'
 import { useMeetingsStore }        from '../../stores/meetingsStore.js'
 import { useAuthStore }            from '../../stores/authStore.js'
 import { MEETING_TYPES }           from '../../lib/meetingsData.js'
 import { useAssignableMembers }    from '../../hooks/useTeam.js'
 import { ViewHeader }              from '../ui/ViewHeader.jsx'
 import { Segmented, SegButton }    from '../ui/Segmented.jsx'
+import { MeetingsSummaryBar }      from './MeetingsSummaryBar.jsx'
+import { meetingTabCounts } from '../../lib/meetingGroups.js'
+import { localISODate } from '../../lib/calendarView.js'
 
-export function MeetingsToolbar({ total, filtered }) {
+export function MeetingsToolbar({ meetings = [] }) {
   const {
     searchQuery,     setSearchQuery,
     statusFilter,
     typeFilter,      setTypeFilter,
     organizerFilter, setOrganizerFilter,
+    relatedFilter,   setRelatedFilter,
     openAddModal,    clearFilters,
   } = useMeetingsStore()
 
@@ -46,13 +51,13 @@ export function MeetingsToolbar({ total, filtered }) {
 
   const hasFilters =
     Boolean(searchQuery) || statusFilter !== 'All' ||
-    typeFilter !== 'All' || organizerFilter !== 'All'
+    typeFilter !== 'All' || organizerFilter !== 'All' || relatedFilter !== 'All'
 
   return (
     <ViewHeader
-      title="All meetings"
-      count={filtered}
-      total={total}
+      title="Meetings"
+      subtitle={`${meetingTabCounts(meetings, localISODate(new Date())).upcoming} upcoming`}
+      tabs={<MeetingsSummaryBar meetings={meetings} />}
       leading={
         <Segmented>
           <SegButton active={!isMine} onClick={() => clearFilters()}>
@@ -62,7 +67,7 @@ export function MeetingsToolbar({ total, filtered }) {
             active={isMine}
             onClick={() => { clearFilters(); setOrganizerFilter(myName || 'All') }}
           >
-            <User size={11} /> Mine
+            Mine
           </SegButton>
         </Segmented>
       }
@@ -74,12 +79,13 @@ export function MeetingsToolbar({ total, filtered }) {
       filters={[
         { label: 'Type',      value: typeFilter,      onChange: setTypeFilter,      options: MEETING_TYPES },
         { label: 'Organizer', value: organizerFilter, onChange: setOrganizerFilter, options: assigneeNames },
+        { label: 'Related to', value: relatedFilter, onChange: setRelatedFilter, options: relatedTypeOptions(RELATED_TYPES, '') },
       ]}
       hasFilters={hasFilters}
       onClearFilters={clearFilters}
       actions={
-        <button onClick={openAddModal} className="btn-primary py-1 text-sm">
-          <Plus size={14} /> Add Meeting
+        <button onClick={openAddModal} className="btn-primary">
+          Add meeting
         </button>
       }
     />

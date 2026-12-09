@@ -19,6 +19,8 @@ import { EmailVerificationPage }   from './pages/auth/EmailVerificationPage.jsx'
 import { DashboardPage } from './pages/DashboardPage.jsx'
 import { LeadsPage }     from './pages/LeadsPage.jsx'
 import { LeadRecordPage } from './pages/LeadRecordPage.jsx'
+import { LeadFormPage } from './pages/LeadFormPage.jsx'
+import { ClientFormPage } from './pages/ClientFormPage.jsx'
 import { ClientsPage }      from './pages/ClientsPage.jsx'
 import { ClientRecordPage } from './pages/ClientRecordPage.jsx'
 import { ProspectsPage } from './pages/ProspectsPage.jsx'
@@ -33,6 +35,11 @@ import { UsersPage }            from './pages/UsersPage.jsx'
 import { ModulesPage }          from './pages/ModulesPage.jsx'
 import { NotificationsPage }    from './pages/NotificationsPage.jsx'
 import { NotFoundPage }         from './pages/NotFoundPage.jsx'
+
+// step115b: dev-only design harness route; folded away in production builds (MODE is never 'design' there).
+const DesignEntry = import.meta.env.MODE === 'design' ? React.lazy(() => import('./dev/design/DesignEntry.jsx')) : null
+const DesignSetPassword = import.meta.env.MODE === 'design' ? React.lazy(() => import('./dev/design/SetPasswordPage.jsx')) : null
+const DesignStates = import.meta.env.MODE === 'design' ? React.lazy(() => import('./dev/design/StatesPage.jsx')) : null
 
 // step106: even an unknown address shows only the Set-new-password page to a person who must change it.
 function GateOnly({ children }) {
@@ -88,6 +95,8 @@ export default function App() {
           {/* step042 — the first REAL record route. Declared AFTER /leads so
               the static segment wins; react-router v6 ranks static above
               dynamic regardless, but the order also reads correctly. */}
+          <Route path="/leads/new" element={<LeadFormPage />} />
+          <Route path="/leads/:id/edit" element={<LeadFormPage />} />
           <Route path="/leads/:id" element={<LeadRecordPage />} />
           <Route path="/contacts"  element={<Navigate to="/dashboard" replace />} />
           {/* step087 - Prospects, open to every signed-in member like Contacts. */}
@@ -108,6 +117,8 @@ export default function App() {
           <Route path="/tasks/:id" element={<TaskRecordPage />} />
           {/* step071 — Clients, with the same static-before-dynamic record route. */}
           <Route path="/clients"     element={<ClientsPage />} />
+          <Route path="/clients/new" element={<ClientFormPage />} />
+          <Route path="/clients/:id/edit" element={<ClientFormPage />} />
           <Route path="/clients/:id" element={<ClientRecordPage />} />
           <Route path="/opportunities" element={<Navigate to="/dashboard" replace />} />
           {/* step045 — the third record route. Same ordering rule as the two
@@ -145,6 +156,9 @@ export default function App() {
         </Route>
 
         {/* 404 */}
+        {DesignSetPassword && <Route path="/__design-set-password" element={<React.Suspense fallback={null}><DesignSetPassword /></React.Suspense>} />}
+        {DesignStates && <Route path="/__design-states" element={<React.Suspense fallback={null}><DesignStates /></React.Suspense>} />}
+        {DesignEntry && <Route path="/__design/:screen" element={<React.Suspense fallback={null}><DesignEntry /></React.Suspense>} />}
         <Route path="*" element={<GateOnly><NotFoundPage /></GateOnly>} />
       </Routes>
     </BrowserRouter>

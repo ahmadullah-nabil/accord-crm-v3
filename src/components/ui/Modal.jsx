@@ -47,14 +47,16 @@
 
 import React, { useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { X } from 'lucide-react'
 
 /** Widths, named. A caller picks a size, not a pixel count, so the six dialogs
  *  cannot drift apart again the way they did. */
 const SIZES = {
   sm: 'max-w-[420px]',
   md: 'max-w-[560px]',
+  form: 'max-w-[600px]',   // the task / lead dialogs of design-reference (600px)
+  member: 'max-w-[620px]', // add-member-dialog.html (620px)
   lg: 'max-w-[680px]',
+  xl: 'max-w-[1180px]',   // the commercial terms dialog (design-reference/terms-dialog.html)
 }
 
 export function Modal({
@@ -98,30 +100,29 @@ export function Modal({
       />
 
       <div
-        className={`relative bg-white rounded-lg border border-gray-200 shadow-lg
+        className={`relative bg-white rounded-[16px] shadow-[0_12px_40px_rgba(22,32,42,.25)] p-[26px] gap-[18px]
                     w-full ${SIZES[size] || SIZES.md} max-h-[calc(100vh-2rem)]
                     flex flex-col animate-fade-in`}
         role="dialog"
         aria-modal="true"
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 px-4 py-3 border-b border-gray-100 shrink-0">
+        <div className="flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <h2 className="font-display font-semibold text-gray-900 text-sm leading-tight truncate">
+            <h2 className="text-[20px] font-bold text-gray-900 leading-[1.45]">
               {title}
             </h2>
             {subtitle && (
-              <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">{subtitle}</p>
+              <p className="text-ds-13.5 text-gray-500 mt-[3px]">{subtitle}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="p-1 rounded-md text-gray-400 hover:text-gray-900 hover:bg-gray-100
-                       transition-colors duration-120 shrink-0"
+            className="text-gray-500 hover:text-gray-900 leading-none shrink-0"
           >
-            <X size={15} />
+            <span aria-hidden="true" className="text-[22px] leading-none">&times;</span>
           </button>
         </div>
 
@@ -129,7 +130,7 @@ export function Modal({
             the same reason both of those are: a stepper that scrolls out of
             view stops being progress and becomes decoration. */}
         {toolbar && (
-          <div className="px-4 pt-3 pb-2 border-b border-gray-100 shrink-0">
+          <div className="shrink-0">
             {toolbar}
           </div>
         )}
@@ -139,7 +140,7 @@ export function Modal({
         {children}
 
         {footer && (
-          <div className="flex items-center gap-2 px-4 py-3 border-t border-gray-100 shrink-0">
+          <div className="flex items-center justify-end gap-2.5 border-t border-gray-200 pt-4 shrink-0">
             {footer}
           </div>
         )}
@@ -153,7 +154,7 @@ export function Modal({
  *  and keep the footer's submit button inside that form. */
 export function ModalBody({ children, className = '' }) {
   return (
-    <div className={`flex-1 min-h-0 overflow-y-auto px-4 py-3 ${className}`}>
+    <div className={`flex-1 min-h-0 overflow-y-auto -mx-1 px-1 ${className}`}>
       {children}
     </div>
   )

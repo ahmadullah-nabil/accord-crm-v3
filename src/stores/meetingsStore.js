@@ -6,8 +6,10 @@ export const useMeetingsStore = create((set, get) => ({
   // ── Filters ────────────────────────────────────────────────────────────────
   searchQuery:     '',
   statusFilter:    'All',
+  tab:             'upcoming',   // step115: Upcoming | Past | Cancelled (kept in the store so Back returns to it)
   typeFilter:      'All',
   organizerFilter: 'All',
+  relatedFilter:   'All',   // 'All' | a related type (Lead, …) | 'None'
   sortField:       'scheduledDate',
   sortDir:         'asc',
 
@@ -25,8 +27,10 @@ export const useMeetingsStore = create((set, get) => ({
   // ── Filter actions ─────────────────────────────────────────────────────────
   setSearchQuery:     (q) => set({ searchQuery: q }),
   setStatusFilter:    (s) => set({ statusFilter: s }),
+  setTab:             (t) => set({ tab: t }),
   setTypeFilter:      (t) => set({ typeFilter: t }),
   setOrganizerFilter: (o) => set({ organizerFilter: o }),
+  setRelatedFilter:   (r) => set({ relatedFilter: r }),
 
   setSort: (field) =>
     set((s) => ({
@@ -40,6 +44,7 @@ export const useMeetingsStore = create((set, get) => ({
       statusFilter:    'All',
       typeFilter:      'All',
       organizerFilter: 'All',
+      relatedFilter:   'All',
     }),
 
   // ── Panel / modal actions ──────────────────────────────────────────────────
@@ -71,7 +76,7 @@ export const useMeetingsStore = create((set, get) => ({
   // ── Client-side filter + sort (applied over React Query data) ─────────────
   applyFilters: (meetings = []) => {
     const {
-      searchQuery, statusFilter, typeFilter, organizerFilter, sortField, sortDir,
+      searchQuery, statusFilter, typeFilter, organizerFilter, relatedFilter, sortField, sortDir,
     } = get()
 
     let result = meetings.filter((m) => {
@@ -87,6 +92,10 @@ export const useMeetingsStore = create((set, get) => ({
       if (statusFilter    !== 'All' && m.status    !== statusFilter)    return false
       if (typeFilter      !== 'All' && m.type       !== typeFilter)      return false
       if (organizerFilter !== 'All' && m.organizer  !== organizerFilter) return false
+      if (relatedFilter !== 'All') {
+        const type = m.relatedType && m.relatedType !== 'None' ? m.relatedType : 'None'
+        if (type !== relatedFilter) return false
+      }
       return true
     })
 

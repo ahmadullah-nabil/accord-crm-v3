@@ -9,7 +9,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { formatDisplayDate, parseDateInput } from '../../lib/dateInput.js'
 
-export function DateField({ value = '', onChange, min, max, className = 'input-base', disabled, id, ...rest }) {
+export function DateField({ value = '', onChange, min, max, className = 'input-base', disabled, id, placeholder = 'e.g. 7 Dec 2026', ...rest }) {
   const [text, setText] = useState(formatDisplayDate(value))
   const [bad, setBad] = useState('')
   const focused = useRef(false)
@@ -40,7 +40,7 @@ export function DateField({ value = '', onChange, min, max, className = 'input-b
         type="text"
         inputMode="text"
         autoComplete="off"
-        placeholder="e.g. 7 Dec 2026"
+        placeholder={placeholder}
         disabled={disabled}
         className={`${className} pr-9 ${bad ? 'border-red-300' : ''}`}
         value={text}

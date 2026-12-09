@@ -109,8 +109,8 @@ export function RevenueChart({ data = [], isLoading = false }) {
                 <stop offset="95%" stopColor="#14b8a6" stopOpacity={0.01} />
               </linearGradient>
               <linearGradient id="gradTarget" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%"  stopColor="#6366f1" stopOpacity={0.12} />
-                <stop offset="95%" stopColor="#6366f1" stopOpacity={0.01} />
+                <stop offset="5%"  stopColor="#0E7C6B" stopOpacity={0.12} />
+                <stop offset="95%" stopColor="#0E7C6B" stopOpacity={0.01} />
               </linearGradient>
             </defs>
 
@@ -131,9 +131,9 @@ export function RevenueChart({ data = [], isLoading = false }) {
 
             <Area
               type="monotone" dataKey="target" name="Target"
-              stroke="#6366f1" strokeWidth={1.5} strokeDasharray="4 2"
+              stroke="#0E7C6B" strokeWidth={1.5} strokeDasharray="4 2"
               fill="url(#gradTarget)" dot={false}
-              activeDot={{ r: 4, fill: '#6366f1', strokeWidth: 0 }}
+              activeDot={{ r: 4, fill: '#0E7C6B', strokeWidth: 0 }}
             />
             <Area
               type="monotone" dataKey="revenue" name="Revenue"

@@ -1,23 +1,18 @@
-// ─── ImportModal — 5-step CSV import wizard ───────────────────────────────────
+// ─── ImportModal — CSV import wizard (design-reference/import-dialog.html)  ───────────────────────────────────
 //
 // Props:
 //   entityType  'lead' | 'contact' | 'client'
 //   onClose     () => void
 //   onSuccess   (count: number) => void   — called after successful import
 //
-// Steps:
-//   1. Upload      — drag/drop or click to select .csv file
-//   2. Map columns — user maps CSV headers → CRM fields
-//   3. Validate    — row-level error preview + assignee warnings
-//   4. Duplicates  — skip/import decision for matched records
-//   5. Importing   — progress + result summary
+// Steps (the code keeps its five stages; the design's three-step indicator groups them):
+//   Choose file = stage 0 (upload) + stage 1 (map columns, not drawn)
+//   Check       = stage 2: validation AND the duplicate check, run together, one result
+//   Import      = stage 4: result summary
+// The design's "When a company already exists" choice sits on the upload stage (leads only). The importer only has
+// "skip" (default) or "import anyway" (soft matches only), so those are the two options; "Update it" has no code behind it.
 
 import React, { useState, useCallback, useRef } from 'react'
-import {
-  X, Upload, ChevronRight, ChevronLeft, Download,
-  AlertTriangle, CheckCircle2, XCircle, RefreshCw,
-  FileText, Users, ArrowRight,
-} from 'lucide-react'
 import {
   parseCSV, autoMapColumns, validateRows, validateLeadRows, detectDuplicates,
   importLeads, importContacts,
@@ -33,53 +28,48 @@ import { useAuthStore }        from '../../stores/authStore.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { useOrgModules } from '../../hooks/useOrgModules.js'
 import { Spinner }             from '../ui/Spinner.jsx'
+import { Modal, ModalBody }    from '../ui/Modal.jsx'
+import { SELECT_ARROW }        from '../ui/FormKit.jsx'
 
-// ── Step indicator ────────────────────────────────────────────────────────────
-const STEPS = ['Upload', 'Map columns', 'Validate', 'Duplicates', 'Import']
+// ── Step indicator (design: 28px circles, 13.5px labels) ─────────────────────
+const STEPS = ['Choose file', 'Check', 'Import']
+const STEP_OF = { 0: 0, 1: 0, 2: 1, 4: 2 }   // code stage -> indicator step
 
-function StepBar({ current }) {
+export function StepBar({ stage }) {
+  const current = STEP_OF[stage] ?? 0
   return (
-    <div className="flex items-center gap-0 mb-6">
+    <div className="flex gap-6" aria-label={`Step ${current + 1} of 3: ${STEPS[current]}`}>
       {STEPS.map((label, i) => (
-        <React.Fragment key={label}>
-          <div className="flex flex-col items-center">
-            <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold
-              transition-colors ${i < current
-                ? 'bg-teal-500 text-white'
-                : i === current
-                  ? 'bg-teal-500 text-white ring-4 ring-teal-100'
-                  : 'bg-gray-100 text-gray-400'
-              }`}>
-              {i < current ? <CheckCircle2 size={14} /> : i + 1}
-            </div>
-            <span className={`text-xs mt-1 font-medium whitespace-nowrap
-              ${i <= current ? 'text-teal-600' : 'text-gray-400'}`}>
-              {label}
-            </span>
-          </div>
-          {i < STEPS.length - 1 && (
-            <div className={`flex-1 h-px mt-[-14px] mx-1 ${i < current ? 'bg-teal-400' : 'bg-gray-200'}`} />
-          )}
-        </React.Fragment>
+        <div key={label} className="flex gap-2.5 items-center">
+          <span className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-[13px]
+            ${i <= current ? 'bg-teal-600 text-white' : 'bg-chip-grey-bg text-chip-grey'}`}>{i + 1}</span>
+          <span className={`text-ds-13.5 ${i === current ? 'font-bold' : 'font-medium'}`}>{label}</span>
+        </div>
       ))}
     </div>
   )
 }
 
-// step104: a titled list inside the lead import result
+export const chip = (tone) => `badge ${{ green: 'bg-chip-green-bg text-chip-green', amber: 'bg-chip-amber-bg text-chip-amber', red: 'bg-chip-red-bg text-chip-red' }[tone]}`
+
+// step104: a titled list inside the lead import result (kept; not drawn)
 function ResultList({ tone, title, items }) {
-  const c = tone === 'red' ? ['border-red-100', 'bg-red-50', 'text-red-700'] : ['border-amber-100', 'bg-amber-50', 'text-amber-700']
+  const c = tone === 'red' ? ['border-[#F4C7C3]', 'bg-chip-red-bg', 'text-chip-red'] : ['border-[#F0D9A8]', 'bg-chip-amber-bg', 'text-chip-amber']
   return (
     <div className={`border ${c[0]} rounded-xl overflow-hidden`}>
-      <div className={`${c[1]} px-4 py-2`}><span className={`text-xs font-semibold ${c[2]}`}>{title}</span></div>
-      <div className="max-h-[160px] overflow-y-auto divide-y divide-gray-50">
-        {items.map((t, i) => <p key={i} className="px-4 py-1.5 bg-white text-xs text-gray-600">{t}</p>)}
+      <div className={`${c[1]} px-4 py-2`}><span className={`text-ds-12.5 font-semibold ${c[2]}`}>{title}</span></div>
+      <div className="max-h-[160px] overflow-y-auto divide-y divide-gray-200">
+        {items.map((t, i) => <p key={i} className="px-4 py-1.5 bg-white text-ds-12.5 text-gray-600">{t}</p>)}
       </div>
     </div>
   )
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
+// Presentation only: the importer reports a blank required column as: "Name" is required. Show it the way the design writes it
+// ("Row 14: name is empty."). The rule itself (which columns are required) is the importer's, unchanged.
+const errorText = (e) => { const m = /^"(.+)" is required$/.exec(e); return m ? `${m[1].toLowerCase()} is empty` : e }
+
 export function ImportModal({ entityType, onClose, onSuccess }) {
   const user   = useAuthStore((s) => s.user)
   const { names: memberNames, members } = useAssignableMembers()
@@ -89,7 +79,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
   const isClient     = entityType === 'client'
   const importFields  = isClient ? CLIENT_IMPORT_FIELDS
                      : entityType === 'lead' ? LEAD_IMPORT_FIELDS : CONTACT_IMPORT_FIELDS
-  const entityLabel   = isClient ? 'Clients' : entityType === 'lead' ? 'Leads' : 'Contacts'
+  const entityLabel   = isClient ? 'clients' : entityType === 'lead' ? 'leads' : 'contacts'
 
   const [step,        setStep]        = useState(0)
   const [file,        setFile]        = useState(null)
@@ -132,6 +122,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
   // ── Step 2: Column mapping ──────────────────────────────────────────────────
   const handleMap = () => {
     setIsWorking(true)
+    setError('')
     // step071 — clients use the lenient validator: a bad VALUE never skips a row.
     const res = isClient
       ? validateClientRows(csvData.rows, columnMap, members, moduleNames)
@@ -139,18 +130,17 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
       ? validateLeadRows(csvData.rows, columnMap, importFields, memberNames, moduleNames)   // step072: lenient, returns notes
       : validateRows(csvData.rows, columnMap, importFields, memberNames)
     setValidation(res)
-    setIsWorking(false)
-    setStep(2)
+    handleDeduplicate(res)   // design: ONE "Check" step = validation + duplicate check
   }
 
   // ── Step 3 → 4: Deduplicate ─────────────────────────────────────────────────
-  const handleDeduplicate = async () => {
+  const handleDeduplicate = async (validation) => {
     setIsWorking(true)
     setError('')
     // Clients have no email/phone to match on; every valid row is new.
     if (isClient) {
       setDedupeResult({ unique: validation.valid, duplicates: [] })
-      setStep(3)
+      setStep(2)
       setIsWorking(false)
       return
     }
@@ -158,7 +148,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
       const table  = entityType === 'lead' ? 'leads' : 'contacts'
       const result = await detectDuplicates(validation.valid, table)
       setDedupeResult(result)
-      setStep(3)
+      setStep(2)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -206,180 +196,162 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
   }, [handleFile])
 
   // ── Render ──────────────────────────────────────────────────────────────────
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+  const dupCount = dedupeResult ? dedupeResult.duplicates.length : 0
+  const importCount = dedupeResult
+    ? (includeDups ? dedupeResult.unique.length + dedupeResult.duplicates.filter((d) => !d.hard).length : dedupeResult.unique.length)
+    : 0
+  const pickFile = () => document.getElementById('csv-file-input').click()
+  const canChoose = !isClient && entityType === 'lead'   // only the lead importer has a duplicate choice
 
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-gray-100 flex-shrink-0">
-          <div>
-            <h2 className="font-display font-bold text-gray-900">
-              Import {entityLabel}
-            </h2>
-            <p className="text-xs text-gray-400 mt-0.5">Upload a CSV file to import records</p>
-          </div>
-          <button onClick={onClose} className="p-2 rounded-xl text-gray-400 hover:bg-gray-100 transition-colors" aria-label="Close" title="Close">
-            <X size={16} />
+  const footer = (
+    <>
+      {step === 0 && (
+        <>
+          <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+          <button type="button" onClick={pickFile} className="btn-primary" disabled={isWorking}>
+            {isWorking ? <Spinner size="sm" color="white" /> : 'Check file'}
           </button>
-        </div>
+        </>
+      )}
+      {step === 1 && (
+        <>
+          <button type="button" onClick={() => setStep(0)} disabled={isWorking} className="btn-secondary">Back</button>
+          <button type="button" onClick={handleMap} className="btn-primary" disabled={isWorking}>
+            {isWorking ? <Spinner size="sm" color="white" /> : 'Check file'}
+          </button>
+        </>
+      )}
+      {step === 2 && (
+        <>
+          <button type="button" onClick={() => setStep(1)} disabled={isWorking} className="btn-secondary">Back</button>
+          <button type="button" onClick={handleImport} className="btn-primary"
+                  disabled={isWorking || (dedupeResult?.unique.length === 0 && !includeDups) || !validation?.valid.length}>
+            {isWorking ? <><Spinner size="sm" color="white" /> Importing…</> : `Import ${importCount} ${entityLabel}`}
+          </button>
+        </>
+      )}
+      {step === 4 && <button type="button" onClick={onClose} className="btn-primary">Done</button>}
+    </>
+  )
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6">
-          <StepBar current={step} />
+  return (
+    <Modal open onClose={onClose} size="lg" title={`Import ${entityLabel}`} footer={footer}>
+      <ModalBody>
+        <div className="flex flex-col gap-[18px]">
+          <StepBar stage={step} />
 
-          {/* ── STEP 0: Upload ── */}
+          {/* ── STAGE 0: Upload ── */}
           {step === 0 && (
-            <div className="space-y-4">
-              {/* Drag/drop zone */}
+            <>
               <div
                 ref={dropRef}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={onDrop}
-                className="border-2 border-dashed border-gray-200 rounded-2xl p-10 text-center
-                           hover:border-teal-300 hover:bg-teal-50/30 transition-all duration-200 cursor-pointer"
-                onClick={() => document.getElementById('csv-file-input').click()}
+                className="border-2 border-dashed border-gray-300 rounded-3xl p-9 text-center bg-gray-50"
               >
-                <Upload size={28} className="text-gray-300 mx-auto mb-3" />
-                <p className="text-sm font-semibold text-gray-700">Drop your CSV file here</p>
-                <p className="text-xs text-gray-400 mt-1">or click to browse</p>
-                <input
-                  id="csv-file-input"
-                  type="file"
-                  accept=".csv"
-                  className="sr-only"
-                  onChange={(e) => handleFile(e.target.files[0])}
-                />
+                <div className="font-bold">Drop a CSV file here</div>
+                <div className="text-gray-500 text-ds-13.5 mt-1 mb-3.5">or choose one from your computer.</div>
+                <button type="button" onClick={pickFile} className="btn-secondary">Choose file</button>
+                <input id="csv-file-input" type="file" accept=".csv" className="sr-only"
+                       onChange={(e) => handleFile(e.target.files[0])} />
               </div>
 
               {file && (
-                <div className="flex items-center gap-2 px-3 py-2 bg-gray-50 rounded-xl text-sm text-gray-600">
-                  <FileText size={14} className="text-teal-500" />
-                  {file.name} ({(file.size / 1024).toFixed(1)} KB)
+                <div className="text-ds-13.5 text-gray-700">{file.name} ({(file.size / 1024).toFixed(1)} KB)</div>
+              )}
+
+              <div className="text-ds-13.5">
+                <button type="button" onClick={() => (isClient ? downloadClientTemplate() : downloadTemplate(entityType))}
+                        className="font-semibold text-teal-700 underline">Download the template</button>
+                . Old columns such as Group or Team lead are ignored, not rejected.
+              </div>
+
+              {canChoose && (
+                <div className="flex flex-col gap-1.5 min-w-0" role="radiogroup" aria-label="When a company already exists">
+                  <span className="label-base !mb-0">When a company already exists</span>
+                  <div className="flex gap-2.5 flex-wrap">
+                    {[[false, 'Skip it'], [true, 'Import anyway']].map(([val, label]) => (
+                      <button key={label} type="button" role="radio" aria-checked={includeDups === val} onClick={() => setIncludeDups(val)}
+                              className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-ds-13.5
+                                ${includeDups === val ? 'border-teal-600 bg-teal-50 font-semibold text-teal-800' : 'border-gray-300 bg-white font-medium text-gray-700'}`}>
+                        <span className={`w-4 h-4 rounded-full border-2 box-border ${includeDups === val ? 'border-teal-600 bg-[radial-gradient(#0E7C6B_45%,#fff_50%)]' : 'border-faint bg-white'}`} />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 
-              {/* Template download */}
-              <button
-                onClick={() => (isClient ? downloadClientTemplate() : downloadTemplate(entityType))}
-                className="flex items-center gap-2 text-xs text-teal-600 hover:text-teal-700 font-medium"
-              >
-                <Download size={13} /> Download template CSV
-              </button>
-
               {error && <ErrorBanner message={error} />}
-            </div>
+            </>
           )}
 
-          {/* ── STEP 1: Map columns ── */}
+          {/* ── STAGE 1: Map columns (not drawn; kept) ── */}
           {step === 1 && csvData && (
-            <div className="space-y-3">
-              <p className="text-xs text-gray-500 mb-3">
+            <>
+              <p className="text-ds-13.5 text-gray-500">
                 Match your CSV columns to the correct CRM fields.
-                {!isClient && <span className="text-red-400 ml-1">* Required</span>}
+                {!isClient && <span className="text-chip-red ml-1">* Required</span>}
                 {isClient && <span className="ml-1">Every field is optional; unknown columns are ignored.</span>}
               </p>
-              <div className="divide-y divide-gray-100 border border-gray-100 rounded-xl overflow-hidden">
-                {importFields.map((field) => {
-                  // Find which CSV header currently maps to this field
-                  const currentHeader = Object.entries(columnMap)
-                    .find(([, v]) => v === field.key)?.[0] ?? ''
-
+              <div className="border border-gray-200 rounded-3xl overflow-hidden">
+                {importFields.map((field, i) => {
+                  const currentHeader = Object.entries(columnMap).find(([, v]) => v === field.key)?.[0] ?? ''
                   return (
-                    <div key={field.key} className="flex items-center gap-4 px-4 py-3 bg-white">
-                      <div className="w-32 flex-shrink-0">
-                        <span className="text-xs font-semibold text-gray-700">
-                          {field.label}
-                          {field.required && <span className="text-red-400 ml-0.5">*</span>}
-                        </span>
+                    <div key={field.key} className={`flex items-center gap-4 px-4 py-2.5 bg-white ${i ? 'border-t border-gray-200' : ''}`}>
+                      <div className="w-36 flex-shrink-0 text-ds-13 font-semibold">
+                        {field.label}
+                        {field.required && <span className="text-chip-red ml-0.5">*</span>}
                       </div>
-                      <ArrowRight size={14} className="text-gray-300 flex-shrink-0" />
                       <select
-                        className="flex-1 text-xs rounded-lg border border-gray-200 px-2 py-1.5 outline-none
-                                   focus:ring-1 focus:ring-teal-400 bg-white"
+                        className={`input-base ${SELECT_ARROW}`}
                         value={currentHeader}
+                        aria-label={`CSV column for ${field.label}`}
                         onChange={(e) => {
                           const newHeader = e.target.value
                           setColumnMap((prev) => {
                             const next = { ...prev }
-                            // Clear old binding for this field
-                            Object.keys(next).forEach((h) => {
-                              if (next[h] === field.key) next[h] = ''
-                            })
+                            Object.keys(next).forEach((h) => { if (next[h] === field.key) next[h] = '' })
                             if (newHeader) next[newHeader] = field.key
                             return next
                           })
                         }}
                       >
                         <option value="">— Skip this field —</option>
-                        {csvData.headers.map((h) => (
-                          <option key={h} value={h}>{h}</option>
-                        ))}
+                        {csvData.headers.map((h) => <option key={h} value={h}>{h}</option>)}
                       </select>
                     </div>
                   )
                 })}
               </div>
-              <p className="text-xs text-gray-400">
+              <p className="text-ds-12.5 text-gray-500">
                 {csvData.rows.length} rows in file · {csvData.parseErrors.length} parse warnings
               </p>
               {error && <ErrorBanner message={error} />}
-            </div>
+            </>
           )}
 
-          {/* ── STEP 2: Validation results ── */}
-          {step === 2 && validation && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <StatCard icon={CheckCircle2} color="emerald"
-                  label="Valid rows" value={validation.valid.length} />
-                <StatCard icon={XCircle} color="red"
-                  label="Invalid rows" value={validation.invalid.length} />
+          {/* ── STAGE 2: Check = validation + duplicates ── */}
+          {step === 2 && validation && dedupeResult && (
+            <div className="bg-white border border-gray-200 rounded-3xl p-5 flex flex-col gap-3">
+              <div className="font-bold text-base">Check result</div>
+              <div className="flex gap-3 flex-wrap">
+                <span className={chip('green')}>{importCount} ready</span>
+                {dupCount > 0 && (
+                  <span className={chip('amber')}>
+                    {dupCount} duplicate{dupCount === 1 ? '' : 's'}, {includeDups && dedupeResult.duplicates.some((d) => !d.hard) ? 'imported anyway' : 'skipped'}
+                  </span>
+                )}
+                {validation.invalid.length > 0 && (
+                  <span className={chip('red')}>{validation.invalid.length} error{validation.invalid.length === 1 ? '' : 's'}</span>
+                )}
               </div>
 
               {validation.invalid.length > 0 && (
-                <div className="border border-red-100 rounded-xl overflow-hidden">
-                  <div className="bg-red-50 px-4 py-2 flex items-center gap-2">
-                    <AlertTriangle size={13} className="text-red-500" />
-                    <span className="text-xs font-semibold text-red-700">
-                      {validation.invalid.length} row{validation.invalid.length !== 1 ? 's' : ''} will be skipped
-                    </span>
-                  </div>
-                  <div className="max-h-[240px] overflow-y-auto divide-y divide-gray-50">
-                    {validation.invalid.map((row) => (
-                      <div key={row._idx} className="px-4 py-2.5 bg-white">
-                        <p className="text-xs font-semibold text-gray-700 mb-1">
-                          Row {row._idx}: {row._raw[Object.keys(row._raw)[0]] ?? ''}
-                        </p>
-                        <ul className="space-y-0.5">
-                          {row.errors.map((e, i) => (
-                            <li key={i} className="text-xs text-red-500 flex items-start gap-1">
-                              <span className="mt-0.5 flex-shrink-0">•</span> {e}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {validation.notes?.length > 0 && (
-                <div className="border border-amber-100 rounded-xl overflow-hidden">
-                  <div className="bg-amber-50 px-4 py-2 flex items-center gap-2">
-                    <AlertTriangle size={13} className="text-amber-600" />
-                    <span className="text-xs font-semibold text-amber-700">
-                      {validation.notes.length} value{validation.notes.length !== 1 ? 's' : ''} were left blank or adjusted (the rows are still imported)
-                    </span>
-                  </div>
-                  <div className="max-h-[200px] overflow-y-auto divide-y divide-gray-50">
-                    {validation.notes.map((n, i) => (
-                      <p key={i} className="px-4 py-1.5 bg-white text-xs text-gray-600">
-                        <span className="font-semibold text-gray-700">Row {n.row}</span>
-                        {n.label ? ' · ' + n.label : ''} · {n.field}: {n.message}
-                      </p>
-                    ))}
-                  </div>
+                <div className="text-ds-13.5 text-chip-red max-h-40 overflow-y-auto">
+                  {validation.invalid.map((row) => (
+                    <span key={row._idx}>Row {row._idx}: {row.errors.map(errorText).join('; ')}. </span>
+                  ))}
                 </div>
               )}
 
@@ -387,99 +359,61 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                 <ErrorBanner message="No valid rows to import. Fix the errors above and re-upload your CSV." />
               )}
 
-              {error && <ErrorBanner message={error} />}
-            </div>
-          )}
-
-          {/* ── STEP 3: Duplicates ── */}
-          {step === 3 && dedupeResult && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <StatCard icon={CheckCircle2} color="emerald"
-                  label="New records" value={dedupeResult.unique.length} />
-                <StatCard icon={AlertTriangle} color="amber"
-                  label="Duplicates found" value={dedupeResult.duplicates.length} />
-              </div>
-
-              {dedupeResult.duplicates.length > 0 && (
-                <>
-                  <div className="border border-amber-100 rounded-xl overflow-hidden">
-                    <div className="bg-amber-50 px-4 py-2">
-                      <span className="text-xs font-semibold text-amber-700">
-                        These records already exist (matched by company name, email or phone)
-                      </span>
-                    </div>
-                    <div className="max-h-[200px] overflow-y-auto divide-y divide-gray-50">
-                      {dedupeResult.duplicates.map(({ row, matchedOn, converted }, i) => (
-                        <div key={i} className="px-4 py-2.5 bg-white flex items-center gap-3">
-                          <div className="flex-1 min-w-0">
-                            <p className="text-xs font-medium text-gray-700 truncate">{row.company || row.name}</p>
-                            <p className="text-xs text-gray-400">{matchedOn === 'company' ? (converted ? 'already exists (converted to a client), skipped' : 'already exists, skipped') : (row.email || row.phone)}</p>
-                          </div>
-                          <span className="text-xs font-semibold px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full flex-shrink-0">
-                            {matchedOn} match
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+              {/* Kept, not drawn: adjusted values and which records matched. */}
+              {validation.notes?.length > 0 && (
+                <details className="text-ds-13">
+                  <summary className="cursor-pointer text-gray-500">
+                    {validation.notes.length} value{validation.notes.length !== 1 ? 's were' : ' was'} left blank or adjusted (the rows are still imported)
+                  </summary>
+                  <div className="mt-1 max-h-[200px] overflow-y-auto text-gray-600">
+                    {validation.notes.map((n, i) => (
+                      <p key={i}><span className="font-semibold">Row {n.row}</span>{n.label ? ' · ' + n.label : ''} · {n.field}: {n.message}</p>
+                    ))}
                   </div>
-
-                  {dedupeResult.duplicates.some((d) => !d.hard) && (
-                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                    <div
-                      className={`w-4 h-4 rounded border-2 flex items-center justify-center transition-all
-                        ${includeDups ? 'bg-teal-500 border-teal-500' : 'bg-white border-gray-300'}`}
-                      onClick={() => setIncludeDups((v) => !v)}
-                    >
-                      {includeDups && (
-                        <svg viewBox="0 0 10 8" className="w-2.5 h-2" fill="none" stroke="white" strokeWidth="2">
-                          <path d="M1 4l3 3 5-5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      )}
-                    </div>
-                    <span className="text-sm text-gray-600">
-                      Import duplicates anyway (creates additional records)
-                    </span>
-                  </label>
-                  )}
-                </>
+                </details>
+              )}
+              {dupCount > 0 && (
+                <details className="text-ds-13">
+                  <summary className="cursor-pointer text-gray-500">These records already exist (matched by company name, email or phone)</summary>
+                  <div className="mt-1 max-h-[200px] overflow-y-auto text-gray-600">
+                    {dedupeResult.duplicates.map(({ row, matchedOn, converted }, i) => (
+                      <p key={i}>
+                        <span className="font-semibold">{row.company || row.name}</span>
+                        {' · '}{matchedOn === 'company' ? (converted ? 'already exists (converted to a client), skipped' : 'already exists, skipped') : (row.email || row.phone)}
+                        {' · '}{matchedOn} match
+                      </p>
+                    ))}
+                  </div>
+                </details>
               )}
 
               {error && <ErrorBanner message={error} />}
             </div>
           )}
 
-          {/* ── STEP 4: Result ── */}
+          {/* ── STAGE 4: Result ── */}
           {step === 4 && result && (
-            <div className="space-y-4 text-center py-4">
-              <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto ring-1
-                ${result.imported > 0 ? 'bg-emerald-50 ring-emerald-200' : 'bg-amber-50 ring-amber-200'}`}>
-                {result.imported > 0
-                  ? <CheckCircle2 size={28} className="text-emerald-500" />
-                  : <AlertTriangle size={28} className="text-amber-500" />
-                }
+            <div className="bg-white border border-gray-200 rounded-3xl p-5 flex flex-col gap-3">
+              <div className="font-bold text-base">Import complete</div>
+              <div className="flex gap-3 flex-wrap">
+                <span className={chip(result.imported > 0 ? 'green' : 'amber')}>
+                  {result.imported} record{result.imported !== 1 ? 's' : ''} imported
+                </span>
+                {result.failed.length > 0 && <span className={chip('red')}>{result.failed.length} failed</span>}
               </div>
-              <div>
-                <h3 className="font-display font-bold text-xl text-gray-900">
-                  Import complete
-                </h3>
-                <p className="text-sm text-gray-500 mt-1">
-                  {result.imported} record{result.imported !== 1 ? 's' : ''} imported successfully
-                </p>
-                {result.failed.length > 0 && (
-                  <p className="text-xs text-red-500 mt-1">
-                    {result.failed.length} row{result.failed.length !== 1 ? 's' : ''} failed — check the data and re-import
-                  </p>
-                )}
-              </div>
+              {result.failed.length > 0 && (
+                <div className="text-ds-13.5 text-chip-red">{result.failed.length} row{result.failed.length !== 1 ? 's' : ''} failed — check the data and re-import</div>
+              )}
               {entityType === 'lead' && result.history && (
-                <div className="text-left space-y-3">
-                  <div className="grid grid-cols-2 gap-3">
-                    <StatCard icon={CheckCircle2} color="emerald" label="Leads created" value={result.imported} />
-                    <StatCard icon={CheckCircle2} color="emerald" label="History notes created" value={result.history.notes} />
-                    <StatCard icon={CheckCircle2} color="emerald" label="Follow-up tasks created" value={result.history.tasks} />
-                    <StatCard icon={AlertTriangle} color="amber" label="Of those, overdue" value={result.history.overdue} />
-                  </div>
+                <div className="flex gap-3 flex-wrap">
+                  <span className={chip('green')}>{result.imported} leads created</span>
+                  <span className={chip('green')}>{result.history.notes} History notes created</span>
+                  <span className={chip('green')}>{result.history.tasks} follow-up tasks created</span>
+                  <span className={chip('amber')}>{result.history.overdue} of those overdue</span>
+                </div>
+              )}
+              {entityType === 'lead' && result.history && (
+                <>
                   {result.skipped?.length > 0 && (
                     <ResultList tone="amber" title={`${result.skipped.length} row${result.skipped.length !== 1 ? 's' : ''} skipped as duplicates (already exist)`}
                       items={result.skipped.map((d) => `Row ${d.row._idx} · ${d.row.company || d.row.name}${d.inFile ? ' · repeated in this file' : ''}${d.converted ? ' · already exists (converted to a client)' : ''}`)} />
@@ -492,14 +426,14 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                     <ResultList tone="amber" title={`${result.warnings.length} warning${result.warnings.length !== 1 ? 's' : ''} (the rows were still imported)`}
                       items={result.warnings.map((n) => `Row ${n.row} · ${n.label || 'Unnamed'} · ${n.field}: ${n.message}`)} />
                   )}
-                </div>
+                </>
               )}
               {result.failed.length > 0 && (
-                <div className="text-left border border-red-100 rounded-xl divide-y divide-gray-50 max-h-[160px] overflow-y-auto">
+                <div className="border border-[#F4C7C3] rounded-xl divide-y divide-gray-200 max-h-[160px] overflow-y-auto">
                   {result.failed.map(({ row, error }, i) => (
                     <div key={i} className="px-4 py-2">
-                      <p className="text-xs font-medium text-gray-700">{row.name}</p>
-                      <p className="text-xs text-red-500">{error}</p>
+                      <p className="text-ds-13 font-medium">{row.name}</p>
+                      <p className="text-ds-12.5 text-chip-red">{error}</p>
                     </div>
                   ))}
                 </div>
@@ -507,90 +441,16 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
             </div>
           )}
         </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-gray-100 flex-shrink-0">
-          <button
-            onClick={step === 0 ? onClose : () => setStep((s) => s - 1)}
-            disabled={isWorking || step === 4}
-            className="btn-secondary disabled:opacity-40"
-          >
-            {step === 0 ? 'Cancel' : <><ChevronLeft size={14} /> Back</>}
-          </button>
-
-          {/* Progress actions */}
-          {step === 0 && (
-            <button
-              onClick={() => document.getElementById('csv-file-input').click()}
-              className="btn-primary"
-              disabled={isWorking}
-            >
-              {isWorking ? <Spinner size="sm" color="white" /> : 'Select file'}
-            </button>
-          )}
-          {step === 1 && (
-            <button onClick={handleMap} className="btn-primary" disabled={isWorking}>
-              Validate rows <ChevronRight size={14} />
-            </button>
-          )}
-          {step === 2 && (
-            <button
-              onClick={handleDeduplicate}
-              disabled={isWorking || validation.valid.length === 0}
-              className="btn-primary disabled:opacity-40"
-            >
-              {isWorking ? <Spinner size="sm" color="white" /> : <>Check duplicates <ChevronRight size={14} /></>}
-            </button>
-          )}
-          {step === 3 && (
-            <button
-              onClick={handleImport}
-              disabled={isWorking || (dedupeResult.unique.length === 0 && !includeDups)}
-              className="btn-primary disabled:opacity-40"
-            >
-              {isWorking
-                ? <><Spinner size="sm" color="white" /> Importing…</>
-                : <>Import {(includeDups
-                    ? dedupeResult.unique.length + dedupeResult.duplicates.filter((d) => !d.hard).length
-                    : dedupeResult.unique.length
-                  )} records</>
-              }
-            </button>
-          )}
-          {step === 4 && (
-            <button onClick={onClose} className="btn-primary">
-              Done
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
+      </ModalBody>
+    </Modal>
   )
 }
 
 // ── Small helpers ─────────────────────────────────────────────────────────────
-function StatCard({ icon: Icon, color, label, value }) {
-  const colors = {
-    emerald: 'bg-emerald-50 text-emerald-700',
-    red:     'bg-red-50 text-red-700',
-    amber:   'bg-amber-50 text-amber-700',
-  }
-  return (
-    <div className={`rounded-xl px-4 py-3 ${colors[color] || 'bg-gray-50 text-gray-700'}`}>
-      <div className="flex items-center gap-2">
-        <Icon size={16} />
-        <span className="text-xs font-semibold">{label}</span>
-      </div>
-      <p className="font-display font-bold text-2xl mt-1">{value}</p>
-    </div>
-  )
-}
-
 function ErrorBanner({ message }) {
   return (
-    <div className="flex items-start gap-2.5 px-4 py-3 rounded-xl border bg-red-50 border-red-100 text-red-700 text-sm">
-      <AlertTriangle size={15} className="flex-shrink-0 mt-0.5" />
-      <span>{message}</span>
+    <div role="alert" className="px-4 py-3 rounded-xl border border-[#F4C7C3] bg-chip-red-bg text-chip-red text-ds-13.5">
+      {message}
     </div>
   )
 }

@@ -9,6 +9,7 @@ export const useTasksStore = create((set, get) => ({
   statusFilter:   'All',
   priorityFilter: 'All',
   assigneeFilter: 'All',
+  relatedFilter:  'All',      // 'All' | a related type (Lead, Meeting, …) | 'None'
   sortField:      'dueDate',
   sortDir:        'asc',
 
@@ -28,6 +29,7 @@ export const useTasksStore = create((set, get) => ({
   setStatusFilter:   (s) => set({ statusFilter: s }),
   setPriorityFilter: (p) => set({ priorityFilter: p }),
   setAssigneeFilter: (a) => set({ assigneeFilter: a }),
+  setRelatedFilter:  (r) => set({ relatedFilter: r }),
 
   setSort: (field) =>
     set((s) => ({
@@ -41,6 +43,7 @@ export const useTasksStore = create((set, get) => ({
       statusFilter:   'All',
       priorityFilter: 'All',
       assigneeFilter: 'All',
+      relatedFilter:  'All',
     }),
 
   // ── Panel / modal actions ──────────────────────────────────────────────────
@@ -73,7 +76,7 @@ export const useTasksStore = create((set, get) => ({
   // ── Client-side filter + sort (applied over React Query data) ─────────────
   applyFilters: (tasks = []) => {
     const {
-      searchQuery, statusFilter, priorityFilter, assigneeFilter, sortField, sortDir,
+      searchQuery, statusFilter, priorityFilter, assigneeFilter, relatedFilter, sortField, sortDir,
     } = get()
 
     let result = tasks.filter((t) => {
@@ -94,6 +97,10 @@ export const useTasksStore = create((set, get) => ({
       } else if (statusFilter !== 'All' && t.status !== statusFilter) return false
       if (priorityFilter !== 'All' && t.priority !== priorityFilter) return false
       if (assigneeFilter !== 'All' && t.assignee !== assigneeFilter) return false
+      if (relatedFilter !== 'All') {
+        const type = t.relatedType && t.relatedType !== 'None' && t.relatedId ? t.relatedType : 'None'
+        if (type !== relatedFilter) return false
+      }
       return true
     })
 

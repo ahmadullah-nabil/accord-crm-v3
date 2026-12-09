@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import {
-  Eye, EyeOff, AlertCircle, CheckCircle, Info,
+  AlertCircle, CheckCircle, Info,
 } from 'lucide-react'
 import { Spinner } from '../ui/Spinner.jsx'
 
@@ -47,7 +47,7 @@ export function AuthField({ label, id, error, hint, children }) {
 }
 
 // ── Password input with show/hide toggle ──────────────────────────────────────
-export function PasswordField({ label, id, value, onChange, error, placeholder, disabled, autoComplete, hint, inputClassName = '', toggleTabbable = false }) {
+export function PasswordField({ label, id, value, onChange, error, placeholder, disabled, autoComplete, hint, inputClassName = '', toggleTabbable = false, showToggle = true }) {
   const [show, setShow] = useState(false)
 
   return (
@@ -65,20 +65,20 @@ export function PasswordField({ label, id, value, onChange, error, placeholder, 
           disabled={disabled}
           autoComplete={autoComplete || 'current-password'}
           className={[
-            'input-base pr-11',
+            showToggle ? 'input-base pr-11' : 'input-base',
             error ? 'border-red-300 focus:border-red-400 focus:ring-red-400/20' : '',
             inputClassName,
           ].filter(Boolean).join(' ')}
         />
-        <button
+        {showToggle && <button
           type="button"
           tabIndex={toggleTabbable ? 0 : -1}
           onClick={() => setShow((v) => !v)}
-          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 transition-colors"
+          className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded"
           aria-label={show ? 'Hide password' : 'Show password'}
         >
-          {show ? <EyeOff size={16} /> : <Eye size={16} />}
-        </button>
+          <span className="text-sm font-semibold text-teal-600 hover:text-teal-700">{show ? 'Hide' : 'Show'}</span>
+        </button>}
       </div>
       {hint  && !error && <p className="text-xs text-gray-400 mt-1">{hint}</p>}
       {error && (
@@ -95,7 +95,7 @@ export function PasswordField({ label, id, value, onChange, error, placeholder, 
 const ALERT_STYLES = {
   error:   'bg-red-50 border-red-100 text-red-700',
   success: 'bg-emerald-50 border-emerald-100 text-emerald-700',
-  info:    'bg-blue-50 border-blue-100 text-blue-700',
+  info:    'bg-teal-50 border-teal-100 text-teal-700',
   warning: 'bg-amber-50 border-amber-100 text-amber-700',
 }
 
@@ -129,10 +129,10 @@ export function RememberMe({ checked, onChange }) {
           onChange={(e) => onChange(e.target.checked)}
           className="sr-only peer"
         />
-        <div className={`w-4 h-4 rounded border-2 transition-all duration-150 flex items-center justify-center
+        <div className={`w-[18px] h-[18px] rounded border-[1.5px] transition-all duration-150 flex items-center justify-center
           peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2
           peer-focus-visible:outline-[var(--focus-ring)]
-          ${checked ? 'bg-teal-500 border-teal-500' : 'bg-white border-gray-300 group-hover:border-teal-400'}`}>
+          ${checked ? 'bg-teal-600 border-teal-600' : 'bg-white border-faint group-hover:border-teal-600'}`}>
           {checked && (
             <svg viewBox="0 0 10 8" className="w-2.5 h-2" fill="none" stroke="white" strokeWidth="2">
               <path d="M1 4l3 3 5-5" strokeLinecap="round" strokeLinejoin="round" />
@@ -140,7 +140,7 @@ export function RememberMe({ checked, onChange }) {
           )}
         </div>
       </div>
-      <span className="text-sm text-gray-600">Remember me for 30 days</span>
+      <span className="text-sm text-gray-900">Remember me for 30 days</span>
     </label>
   )
 }

@@ -8,7 +8,7 @@
 //   variant      'primary' | 'secondary' (default: 'secondary')
 
 import React, { useState } from 'react'
-import { Download, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { CheckCircle2, AlertTriangle } from 'lucide-react'
 import {
   exportLeads, exportContacts, exportOpportunities, exportClients,
 } from '../../services/exportService.js'
@@ -51,7 +51,7 @@ export function ExportButton({ entityType, records, label, variant = 'secondary'
       className={`${btnClass} disabled:opacity-60 text-sm`}
       title={`Export ${entityType}s as CSV`}
     >
-      {state === 'idle' && <><Download size={14} /> {label ?? 'Export CSV'}</>}
+      {state === 'idle' && <>{label ?? 'Export CSV'}</>}
       {state === 'exporting' && <><Spinner size="sm" /> Exporting…</>}
       {state === 'done' && <><CheckCircle2 size={14} /> {count} exported</>}
       {state === 'error' && <><AlertTriangle size={14} /> Export failed</>}

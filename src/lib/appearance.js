@@ -9,7 +9,7 @@
 // Five attributes on <html> drive the CSS token layer in src/index.css:
 //
 //   class="dark"              → inverts the neutral ramp
-//   data-accent="teal|blue|purple|orange"
+//   data-accent="teal" (always)
 //   data-font-size="small|medium|large"
 //   data-density="compact|comfortable|spacious"
 //   data-row-hover="on|off"
@@ -52,7 +52,7 @@ export const APPEARANCE_DEFAULTS = {
 }
 
 const THEMES     = ['light', 'dark', 'system']
-const ACCENTS    = ['teal', 'blue', 'purple', 'orange']
+// Batch 5: the accent is always teal. A saved accentColor (blue, purple, orange) from before is ignored.
 const FONT_SIZES = ['small', 'medium', 'large']
 const DENSITIES  = ['compact', 'comfortable', 'spacious']
 
@@ -63,7 +63,7 @@ const oneOf = (value, allowed, fallback) =>
 export function normalizeAppearance(input = {}) {
   return {
     theme:         oneOf(input.theme,       THEMES,     APPEARANCE_DEFAULTS.theme),
-    accentColor:   oneOf(input.accentColor, ACCENTS,    APPEARANCE_DEFAULTS.accentColor),
+    accentColor:   APPEARANCE_DEFAULTS.accentColor,
     fontSize:      oneOf(input.fontSize,    FONT_SIZES, APPEARANCE_DEFAULTS.fontSize),
     density:       oneOf(input.density,     DENSITIES,  APPEARANCE_DEFAULTS.density),
     animations:    input.animations    !== false,

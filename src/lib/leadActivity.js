@@ -120,7 +120,7 @@ export function buildHistoryRows({ events = [], meetings = [], tasks = [], email
     const m = e.metadata ?? {}
     // hasTime=false marks a back-dated entry whose time-of-day is synthetic.
     const timeKnown = m.hasTime !== false
-    const base = { id: 'ev' + e.id, date: e.occurredAt, timeKnown, by: e.actor, source: null }
+    const base = { id: 'ev' + e.id, date: e.occurredAt, timeKnown, by: e.actor, source: null, evType: e.type }
     const taskId = m.followupTaskId
     if (taskId) referenced.add(taskId)
     const linkedTask = taskId ? taskById.get(taskId) : null
@@ -146,7 +146,7 @@ export function buildHistoryRows({ events = [], meetings = [], tasks = [], email
       rows.push({ ...base, kind: 'followup', description: e.detail || e.action, outcome: '', files: [],
         followUp: '', overdue: false })
     } else if (e.type === T.CREATED || e.type === T.UPDATED) {
-      rows.push({ ...base, kind: 'system', system: true,
+      rows.push({ ...base, kind: 'system', system: true, created: e.type === T.CREATED,
         description: `${e.action}${e.detail ? ` — ${e.detail}` : ''}`, outcome: '', files: [],
         followUp: '', overdue: false })
     }

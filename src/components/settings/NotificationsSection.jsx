@@ -53,12 +53,6 @@ export function NotificationsSection() {
           onChange={toggle('emailOnLeadAssigned')}
         />
         <ToggleRow
-          label="Deal won"
-          description="When any deal in your team is marked as won"
-          checked={form.emailOnDealWon}
-          onChange={toggle('emailOnDealWon')}
-        />
-        <ToggleRow
           label="Task due today"
           description="Morning digest of tasks due today"
           checked={form.emailOnTaskDue}
@@ -109,7 +103,6 @@ export function NotificationsSection() {
         <ToggleRow label="Lead activity"     description="New leads and stage changes" checked={form.pushLeads}     onChange={toggle('pushLeads')} />
         <ToggleRow label="Task reminders"    description="Overdue and upcoming tasks"  checked={form.pushTasks}     onChange={toggle('pushTasks')} />
         <ToggleRow label="Meeting alerts"    description="Upcoming and cancelled meetings" checked={form.pushMeetings} onChange={toggle('pushMeetings')} />
-        <ToggleRow label="Deal updates"      description="Deals won, lost, or moved"   checked={form.pushDeals}     onChange={toggle('pushDeals')} />
         <ToggleRow label="System messages"   description="CRM updates and announcements" checked={form.pushSystem}  onChange={toggle('pushSystem')} />
 
         <SaveBar

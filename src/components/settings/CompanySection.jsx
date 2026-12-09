@@ -62,7 +62,7 @@ export function CompanySection() {
           <Field label="Phone">
             <input type="tel" className="input-base" value={form.phone} onChange={set('phone')} placeholder="+880 2-0000-0000" />
           </Field>
-          <Field label="Tax / VAT ID">
+          <Field label="VAT ID">
             <input className="input-base" value={form.taxId} onChange={set('taxId')} placeholder="Optional" />
           </Field>
         </FieldGrid>

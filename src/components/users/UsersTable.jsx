@@ -1,231 +1,116 @@
+// ─── UsersTable (Members, Team tab) ───────────────────────────────────────────
+// step115b Batch 5: the list drawn in design-reference/members.html. Columns Name (avatar, name, email), Role, Department,
+// Manager, Status and the "···" row menu. The menu offers what already works today: Change role and Edit details (both
+// write through the existing role / manager / department hooks), Reset password (reset-user-password function) and
+// Deactivate / Activate (existing set-active hook). Sorting by Name / Role / Department stays; the arrow only shows on the
+// sorted column.
 import React from 'react'
-import {
-  CheckCircle2, XCircle, MoreHorizontal,
-  Pencil, UserCheck, UserX, ChevronUp, ChevronDown, KeyRound,
-} from 'lucide-react'
+import { ChevronUp, ChevronDown } from 'lucide-react'
 import { Avatar }   from '../ui/Avatar.jsx'
-import { Badge }    from '../ui/Badge.jsx'
-import { Skeleton } from '../ui/Skeleton.jsx'
+import { LoadingCard, EmptyCard } from '../ui/StateCards.jsx'
+import { GridTable, GridRow } from './GridTable.jsx'
+import { RoleChip } from './RoleChip.jsx'
 import { ROLES }    from '../../lib/users.js'
 
 const ROLE_ORDER = [ROLES.ADMIN, ROLES.AGM, ROLES.MANAGER, ROLES.EMPLOYEE, ROLES.EXECUTIVE]
+export const TEAM_COLS = '2.2fr 1fr 1.2fr 1.2fr 1fr 40px'
 
-export function UsersTable({ users, isLoading, onEdit, onToggleActive, hasFilters = false, mustChangeIds = [], onResetPassword }) {
-  const [sort, setSort] = React.useState({ field: 'name', dir: 'asc' })
-
-  const toggle = (field) =>
-    setSort((s) => ({ field, dir: s.field === field && s.dir === 'asc' ? 'desc' : 'asc' }))
-
-  const sorted = [...users].sort((a, b) => {
-    const dir = sort.dir === 'asc' ? 1 : -1
-    if (sort.field === 'role') {
-      return (ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role)) * dir
-    }
+export function sortUsers(users, sort) {
+  const dir = sort.dir === 'asc' ? 1 : -1
+  return [...users].sort((a, b) => {
+    if (sort.field === 'role') return (ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role)) * dir
     const av = (a[sort.field] ?? '').toLowerCase()
     const bv = (b[sort.field] ?? '').toLowerCase()
     return av < bv ? -dir : av > bv ? dir : 0
   })
+}
 
-  if (isLoading) {
-    return (
-      <div className="card overflow-hidden">
-        <div className="p-4 space-y-3">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-12 w-full rounded-xl" />
-          ))}
-        </div>
-      </div>
-    )
-  }
+export function UsersTable({ users, isLoading, onChangeRole, onEditDetails, onToggleActive, hasFilters = false, mustChangeIds = [], onResetPassword, onClearFilters }) {
+  const [sort, setSort] = React.useState({ field: 'name', dir: 'asc' })
+  const toggle = (field) => setSort((s) => ({ field, dir: s.field === field && s.dir === 'asc' ? 'desc' : 'asc' }))
 
+  if (isLoading) return <LoadingCard rows={4} />
   if (users.length === 0) {
-    return (
-      <div className="card py-16 text-center">
-        {hasFilters
-          ? <p className="text-sm font-semibold text-gray-800">Nothing matches these filters</p>
-          : <p className="text-sm font-semibold text-gray-800">No members yet.</p>}
-      </div>
-    )
-  }
-
-  const SortIcon = ({ field }) => {
-    if (sort.field !== field) return null
-    return sort.dir === 'asc'
-      ? <ChevronUp size={12} className="text-teal-500 inline ml-0.5" />
-      : <ChevronDown size={12} className="text-teal-500 inline ml-0.5" />
+    return hasFilters
+      ? <EmptyCard title="Nothing matches these filters" action={onClearFilters && <button type="button" className="btn-secondary" onClick={onClearFilters}>Clear filters</button>} />
+      : <EmptyCard title="No members yet" description="Use Add member to invite someone." />
   }
 
   const Th = ({ field, label }) => (
-    <th
-      onClick={() => toggle(field)}
-      className="text-left text-xs font-semibold text-gray-500 px-4 py-3 whitespace-nowrap cursor-pointer hover:text-gray-800 select-none"
-    >
-      {label}<SortIcon field={field} />
-    </th>
+    <button type="button" onClick={() => toggle(field)} className="inline-flex items-center gap-1 text-left font-semibold hover:text-gray-900">
+      {label}
+      {sort.field === field && (sort.dir === 'asc' ? <ChevronUp size={12} className="text-teal-600" /> : <ChevronDown size={12} className="text-teal-600" />)}
+    </button>
   )
 
+  const sorted = sortUsers(users, sort)
   return (
-    <div className="card overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-gray-100">
-            <Th field="name"       label="Name" />
-            <Th field="role"       label="Role" />
-            <Th field="department" label="Department" />
-            <th className="text-left text-xs font-semibold text-gray-500 px-4 py-3">Manager</th>
-            <th className="text-left text-xs font-semibold text-gray-500 px-4 py-3">Status</th>
-            <th className="text-left text-xs font-semibold text-gray-500 px-4 py-3 w-12"></th>
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.map((user) => (
-            <UserRow
-              key={user.id}
-              user={user}
-              allUsers={users}
-              onEdit={() => onEdit(user)}
-              onToggleActive={() => onToggleActive(user)}
-              mustChange={mustChangeIds.includes(user.id)}
-              onResetPassword={onResetPassword ? () => onResetPassword(user) : undefined}
-            />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <GridTable cols={TEAM_COLS} label="Members" overflowVisible
+      heads={[<Th key="n" field="name" label="Name" />, <Th key="r" field="role" label="Role" />, <Th key="d" field="department" label="Department" />, 'Manager', 'Status', '']}>
+      {sorted.map((user) => (
+        <UserRow key={user.id} user={user} allUsers={users}
+          mustChange={mustChangeIds.includes(user.id)}
+          onChangeRole={() => onChangeRole(user)} onEditDetails={() => onEditDetails(user)}
+          onToggleActive={() => onToggleActive(user)}
+          onResetPassword={onResetPassword ? () => onResetPassword(user) : undefined} />
+      ))}
+    </GridTable>
   )
 }
 
-function UserRow({ user, allUsers, onEdit, onToggleActive, mustChange = false, onResetPassword }) {
-  const [menuOpen, setMenuOpen] = React.useState(false)
+function UserRow({ user, allUsers, mustChange, onChangeRole, onEditDetails, onToggleActive, onResetPassword }) {
   const manager = allUsers.find((u) => u.id === user.managerId)
-
   return (
-    <tr className="border-b border-gray-50 hover:bg-gray-50/60 transition-colors group">
-      {/* Name + email */}
-      <td className="px-4 py-3">
-        <div className="flex items-center gap-3">
-          <Avatar name={user.name} size="sm" />
-          <div className="min-w-0">
-            <p className={`text-sm font-semibold truncate ${user.isActive ? 'text-gray-900' : 'text-gray-400'}`}>
-              {user.name || '—'}
-            </p>
-            <p className="text-xs text-gray-400 truncate">{user.email}</p>
-            {mustChange && (
-              <span className="inline-block mt-0.5 text-[0.7rem] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700"
-                    title="Has a temporary password and has not chosen their own yet">Must change password</span>
-            )}
-          </div>
+    <GridRow cols={TEAM_COLS}>
+      <div className="flex gap-3 items-center">
+        <Avatar name={user.name || user.email || '?'} size="row" tinted />
+        <div className="min-w-0">
+          <div className={`font-semibold truncate ${user.isActive ? '' : 'text-gray-500'}`}>{user.name || '—'}</div>
+          <div className="text-ds-12.5 text-gray-500 truncate">{user.email}</div>
+          {mustChange && (
+            <span className="badge bg-chip-amber-bg text-chip-amber mt-1" title="Has a temporary password and has not chosen their own yet">Must change password</span>
+          )}
         </div>
-      </td>
-
-      {/* Role badge */}
-      <td className="px-4 py-3">
-        <Badge variant={user.role}>{user.role}</Badge>
-      </td>
-
-      {/* Department */}
-      <td className="px-4 py-3 text-xs text-gray-600">{user.department || <span className="text-gray-300">—</span>}</td>
-
-      {/* Manager */}
-      <td className="px-4 py-3">
-        {manager ? (
-          <div className="flex items-center gap-1.5">
-            <Avatar name={manager.name} size="xs" />
-            <span className="text-xs text-gray-600">{manager.name.split(' ')[0]}</span>
-          </div>
-        ) : (
-          <span className="text-xs text-gray-300">—</span>
-        )}
-      </td>
-
-      {/* Status pill */}
-      <td className="px-4 py-3">
-        <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2 py-1 rounded-full
-          ${user.isActive
-            ? 'bg-emerald-50 text-emerald-700'
-            : 'bg-gray-100 text-gray-500'
-          }`}>
-          {user.isActive
-            ? <><CheckCircle2 size={11} /> Active</>
-            : <><XCircle size={11} /> Inactive</>
-          }
-        </span>
-      </td>
-
-      {/* Row action menu */}
-      <td className="px-4 py-3 relative" onClick={(e) => e.stopPropagation()}>
-        <button
-          onClick={() => setMenuOpen((v) => !v)}
-          className="p-1.5 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-gray-100 transition-all"
-         aria-label="More actions" title="More actions">
-          <MoreHorizontal size={15} className="text-gray-400" />
-        </button>
-
-        {menuOpen && (
-          <RowMenu
-            onEdit={() => { onEdit(); setMenuOpen(false) }}
-            onToggle={() => { onToggleActive(); setMenuOpen(false) }}
-            onReset={onResetPassword ? () => { onResetPassword(); setMenuOpen(false) } : undefined}
-            isActive={user.isActive}
-            onClose={() => setMenuOpen(false)}
-          />
-        )}
-      </td>
-    </tr>
+      </div>
+      <RoleChip role={user.role} />
+      <div className="truncate">{user.department || <span className="text-faint">—</span>}</div>
+      <div className="truncate">{manager ? manager.name : <span className="text-faint">—</span>}</div>
+      <span className={`badge ${user.isActive ? 'bg-chip-green-bg text-chip-green' : 'bg-chip-grey-bg text-chip-grey'}`}>{user.isActive ? 'Active' : 'Inactive'}</span>
+      <RowMenu name={user.name || user.email} isActive={user.isActive}
+        onChangeRole={onChangeRole} onEditDetails={onEditDetails} onResetPassword={onResetPassword} onToggleActive={onToggleActive} />
+    </GridRow>
   )
 }
 
-function RowMenu({ onEdit, onToggle, onReset, isActive, onClose }) {
-  const menuRef = React.useRef(null)
-
+function RowMenu({ name, isActive, onChangeRole, onEditDetails, onResetPassword, onToggleActive }) {
+  const [open, setOpen] = React.useState(false)
+  const ref = React.useRef(null)
   React.useEffect(() => {
-    const h = (e) => {
-      if (
-        menuRef.current &&
-        !menuRef.current.contains(e.target)
-      ) {
-        onClose()
-      }
-    }
-
-    document.addEventListener('mousedown', h)
-
-    return () =>
-      document.removeEventListener('mousedown', h)
-  }, [onClose])
-
+    if (!open) return undefined
+    const down = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
+    const key = (e) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', down); document.addEventListener('keydown', key)
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key) }
+  }, [open])
+  const run = (fn) => () => { setOpen(false); fn() }
+  const item = 'block w-full text-left px-3 py-2.5 text-sm hover:bg-gray-50 rounded-md'
   return (
-    <div
-      ref={menuRef}
-      className="absolute right-0 top-8 z-20 bg-white rounded-xl shadow-card-lg border border-gray-100 py-1 min-w-[160px] animate-fade-in"
-    >
-      <button
-        onClick={onEdit}
-        className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
-      >
-        <Pencil size={13} /> Edit member
-      </button>
-
-      {onReset && (
-        <button
-          onClick={onReset}
-          className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
-        >
-          <KeyRound size={13} /> Reset password
-        </button>
+    <div className="relative" ref={ref}>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} aria-label={`Actions for ${name}`}
+              className="text-[18px] leading-none text-gray-500 tracking-[2px] px-1 -my-1 hover:text-gray-900">···</button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full mt-1 z-30 w-[210px] bg-white border border-gray-200 rounded-[10px] shadow-[0_8px_24px_rgba(22,32,42,.15)] p-1.5 text-sm">
+          <button role="menuitem" type="button" className={item} onClick={run(onChangeRole)}>Change role</button>
+          <button role="menuitem" type="button" className={item} onClick={run(onEditDetails)}>Edit details</button>
+          {onResetPassword && <button role="menuitem" type="button" className={item} onClick={run(onResetPassword)}>Reset password</button>}
+          <button role="menuitem" type="button" onClick={run(onToggleActive)}
+                  className={`${item} border-t border-gray-200 rounded-t-none mt-1 pt-3 ${isActive ? 'text-chip-red' : 'text-chip-green'}`}>
+            {isActive ? 'Deactivate' : 'Activate'}
+          </button>
+        </div>
       )}
-
-      <button
-        onClick={onToggle}
-        className={`w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium
-          ${isActive
-            ? 'text-amber-600 hover:bg-amber-50'
-            : 'text-emerald-600 hover:bg-emerald-50'}`}
-      >
-        {isActive
-          ? <><UserX size={13} /> Deactivate</>
-          : <><UserCheck size={13} /> Activate</>}
-      </button>
     </div>
   )
 }
+
+export default UsersTable

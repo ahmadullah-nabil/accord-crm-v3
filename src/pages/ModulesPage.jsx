@@ -9,24 +9,23 @@
 // transaction; this page only tells the admin what will happen BEFORE they click.
 
 import React, { useEffect, useMemo, useState } from 'react'
-import { Boxes, Plus, Pencil, Trash2, ArrowUp, ArrowDown, RotateCcw, RefreshCw, CheckCircle2, AlertCircle } from 'lucide-react'
 import { useAuthStore } from '../stores/authStore.js'
 import { isAdmin } from '../lib/permissions.js'
 import {
   useOrgModules, useModuleUsage, useCreateModule, useUpdateModuleDesc, useSetModuleStatus,
-  useSaveModuleOrder, useRenameModule, useRemoveModule,
+  useRenameModule, useRemoveModule, useSaveModuleOrder,
 } from '../hooks/useOrgModules.js'
 import {
-  normalizeName, validateModuleName, swapItems, renumber, removalMessage, renameMessage,
+  normalizeName, validateModuleName, removalMessage, renameMessage, moveModule,
 } from '../lib/moduleList.js'
 import { ViewHeader }  from '../components/ui/ViewHeader.jsx'
-import { DataTable }   from '../components/ui/DataTable.jsx'
 import { Modal }       from '../components/ui/Modal.jsx'
-import { Segmented, SegButton } from '../components/ui/Segmented.jsx'
+import { GridTable, GridRow } from '../components/users/GridTable.jsx'
+import { ErrorCard, EmptyCard, LoadingCard, ConfirmDialog } from '../components/ui/StateCards.jsx'
 import { FormField }   from '../components/ui/FormKit.jsx'
 import { UnauthorizedState } from '../components/ui/UnauthorizedState.jsx'
 
-const STATUS_VIEWS = ['Active', 'Archived', 'All']
+const MODULE_COLS = '2fr 1fr 1.4fr 230px'
 
 // ── Add / edit ────────────────────────────────────────────────────────────────
 function ModuleFormModal({ module, allModules, usage, onClose, onDone, onError }) {
@@ -73,7 +72,7 @@ function ModuleFormModal({ module, allModules, usage, onClose, onDone, onError }
 
   return (
     <Modal open onClose={busy ? undefined : onClose} size="sm"
-           title={isEdit ? 'Edit module' : 'Add module'}
+           title={isEdit ? 'Rename module' : 'Add module'}
            footer={
              <div className="flex justify-end gap-2 w-full">
                <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
@@ -92,11 +91,11 @@ function ModuleFormModal({ module, allModules, usage, onClose, onDone, onError }
                     onChange={(e) => setDescription(e.target.value)} />
         </FormField>
         {confirmRename && (
-          <p role="alert" className="text-sm rounded-md bg-amber-50 border border-amber-200 text-amber-800 px-2.5 py-2">
+          <p role="alert" className="text-sm rounded-lg bg-chip-amber-bg text-chip-amber px-3 py-2">
             {renameMessage(module.name, u?.leads ?? 0, u?.clients ?? 0)} Press the button again to continue.
           </p>
         )}
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="text-ds-12.5 text-chip-red">{error}</p>}
       </form>
     </Modal>
   )
@@ -114,32 +113,20 @@ function RemoveModal({ module, usage, onClose, onDone }) {
     } catch (err) { setError(err?.message || 'Could not remove the module.') }
   }
   return (
-    <Modal open onClose={remove.isPending ? undefined : onClose} size="sm" title={`Remove "${module.name}"?`}
-           footer={
-             <div className="flex justify-end gap-2 w-full">
-               <button type="button" className="btn-secondary" onClick={onClose} disabled={remove.isPending}>Cancel</button>
-               <button type="button" className="btn-primary" onClick={go} disabled={remove.isPending}>
-                 {remove.isPending ? 'Working…' : u.leads + u.clients === 0 ? 'Delete' : 'Archive'}
-               </button>
-             </div>
-           }>
-      <div className="px-4 py-3 space-y-2">
-        <p className="text-sm text-gray-700">{removalMessage(u.leads, u.clients)}</p>
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-      </div>
-    </Modal>
+    <ConfirmDialog open title={`Remove "${module.name}"?`}
+      body={<>{removalMessage(u.leads, u.clients)}{error && <span role="alert" className="block mt-2 text-chip-red">{error}</span>}</>}
+      confirmLabel={u.leads + u.clients === 0 ? 'Delete' : 'Archive'} busy={remove.isPending}
+      onConfirm={go} onCancel={onClose} />
   )
 }
 
-// ── Page ──────────────────────────────────────────────────────────────────────
 export function ModulesPage() {
   const user = useAuthStore((s) => s.user)
-  const { allModules, isLoading, isError, error, refetch, isFallback } = useOrgModules()
+  const { allModules, isLoading, isError, refetch, isFallback } = useOrgModules()
   const usageQ = useModuleUsage()
   const setStatus = useSetModuleStatus()
   const saveOrder = useSaveModuleOrder()
 
-  const [view, setView]   = useState('Active')
   const [query, setQuery] = useState('')
   const [form, setForm]   = useState(null)        // null | { module?: row }
   const [removing, setRemoving] = useState(null)
@@ -152,12 +139,25 @@ export function ModulesPage() {
   }, [notice])
 
   const usage = usageQ.data
+  // One list: active modules first, archived ones after them with an "Archived" chip and Restore (design: Name, Status, Used by).
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
     return allModules
-      .filter((m) => view === 'All' || (view === 'Active' ? m.status === 'active' : m.status === 'archived'))
       .filter((m) => !q || m.name.toLowerCase().includes(q))
-  }, [allModules, view, query])
+      .slice()
+      .sort((a, b) => (a.status === 'archived') - (b.status === 'archived'))
+  }, [allModules, query])
+
+  // Move up / down: swap with the neighbour in the VISIBLE active list; the whole active list is renumbered so the pickers follow.
+  const visibleActive = rows.filter((m) => m.status !== 'archived')
+  const move = async (m, dir) => {
+    const i = visibleActive.findIndex((x) => x.id === m.id)
+    const nb = visibleActive[i + dir]
+    if (!nb || saveOrder.isPending) return
+    const updates = moveModule(allModules.filter((x) => x.status !== 'archived'), m.id, nb.id)
+    if (!updates.length) return
+    try { await saveOrder.mutateAsync(updates) } catch (err) { bad(err?.message || 'Could not save the order.') }
+  }
 
   if (!isAdmin(user)) {
     return <UnauthorizedState message="Only an admin can manage modules." />
@@ -166,113 +166,72 @@ export function ModulesPage() {
   const ok  = (text) => { setNotice({ kind: 'ok', text }); setForm(null); setRemoving(null) }
   const bad = (text) => setNotice({ kind: 'error', text })
 
-  const move = async (row, dir) => {
-    const idx = rows.findIndex((r) => r.id === row.id)
-    const other = rows[idx + dir]
-    if (!other) return
-    const next = swapItems(allModules, row.id, other.id)
-    if (!next) return
-    try { await saveOrder.mutateAsync(renumber(next, allModules)) }
-    catch (err) { bad(err?.message || 'Could not save the new order.') }
+  const restore = async (m) => {
+    try { await setStatus.mutateAsync({ id: m.id, status: 'active' }); ok(`"${m.name}" restored.`) }
+    catch (err) { bad(err?.message || 'Could not restore.') }
   }
 
-  const columns = [
-    { key: 'name', label: 'Name', width: '220px',
-      render: (m) => <span className="font-medium text-gray-900 truncate">{m.name}</span> },
-    // step091 (B11): no Description column when no module has a description.
-    ...(allModules.some((m) => m.description) ? [{ key: 'description', label: 'Description', width: '320px',
-      render: (m) => m.description
-        ? <span className="text-gray-700 truncate" title={m.description}>{m.description}</span>
-        : <span className="text-gray-300">—</span> }] : []),
-    { key: 'status', label: 'Status', width: '110px',
-      render: (m) => m.status === 'archived'
-        ? <span className="badge bg-gray-100 text-gray-600">Archived</span>
-        : <span className="badge bg-teal-500/10 text-teal-700">Active</span> },
-    { key: 'usage', label: 'Used by', width: '180px',
-      render: (m) => {
-        if (usageQ.isError) return <span className="text-xs text-red-600">unavailable</span>
-        const u = usage?.get(m.id)
-        if (!u) return <span className="text-gray-300">…</span>
-        return <span className="tnum text-gray-700">{u.leads} lead{u.leads === 1 ? '' : 's'} · {u.clients} client{u.clients === 1 ? '' : 's'}</span>
-      } },
-  ]
+  if (isError) return <ErrorCard title="We could not load modules" onRetry={() => refetch()} />
 
-  if (isError) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center gap-3">
-        <AlertCircle size={22} className="text-red-400" />
-        <p className="text-sm font-semibold text-gray-800">Failed to load modules</p>
-        <p className="text-xs text-gray-500 max-w-xs">{error?.message ?? 'An unexpected error occurred.'}</p>
-        <p className="text-xs text-gray-500 max-w-xs">
-          Pickers elsewhere are showing the built-in list until this is fixed. If migrations 037 and 038 have not been run, run them first.
-        </p>
-        <button onClick={() => refetch()} className="btn-secondary text-sm gap-1.5"><RefreshCw size={14} /> Retry</button>
-      </div>
-    )
+  const usedBy = (m) => {
+    if (usageQ.isError) return <span className="text-chip-red">unavailable</span>
+    const u = usage?.get(m.id)
+    if (!u) return <span className="text-faint">…</span>
+    return <span className="tnum">{u.leads} lead{u.leads === 1 ? '' : 's'} · {u.clients} client{u.clients === 1 ? '' : 's'}</span>
   }
 
   return (
     <>
-      <div className="space-y-2 max-w-[1200px]">
+      <div className="flex flex-col gap-4">
         {notice && (
           <div role="status" aria-live="polite"
-               className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm
-                           ${notice.kind === 'ok' ? 'bg-teal-500/10 border-teal-500/30 text-teal-800'
-                                                  : 'bg-red-50 border-red-200 text-red-700'}`}>
-            {notice.kind === 'ok' ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
+               className={`rounded-xl px-4 py-2.5 text-sm font-medium ${notice.kind === 'ok' ? 'bg-chip-green-bg text-chip-green' : 'bg-chip-red-bg text-chip-red'}`}>
             {notice.text}
           </div>
         )}
 
         <ViewHeader
           title="Modules"
-          count={rows.length}
-          total={allModules.length}
-          leading={
-            <Segmented>
-              {STATUS_VIEWS.map((v) => (
-                <SegButton key={v} active={view === v} onClick={() => setView(v)}>{v}</SegButton>
-              ))}
-            </Segmented>
-          }
+          subtitle="The list used by leads and clients"
           search={{ value: query, onChange: setQuery, placeholder: 'Search modules' }}
-          actions={
-            <button onClick={() => setForm({})} className="btn-primary" disabled={isFallback}>
-              <Plus size={14} /> Add module
-            </button>
-          }
+          actions={<button type="button" onClick={() => setForm({})} className="btn-primary" disabled={isFallback}>Add module</button>}
         />
 
-        <DataTable
-          columns={columns}
-          rows={rows}
-          isLoading={isLoading}
-          rowActions={(m) => {
-            const idx = rows.findIndex((r) => r.id === m.id)
-            const canMove = !query.trim()          // reordering a filtered-by-search list is ambiguous
-            return [
-              { label: 'Edit', icon: Pencil, onClick: () => setForm({ module: m }) },
-              canMove && idx > 0 && { label: 'Move up', icon: ArrowUp, onClick: () => move(m, -1) },
-              canMove && idx < rows.length - 1 && { label: 'Move down', icon: ArrowDown, onClick: () => move(m, 1) },
-              m.status === 'archived'
-                ? { label: 'Restore', icon: RotateCcw, onClick: async () => {
-                      try { await setStatus.mutateAsync({ id: m.id, status: 'active' }); ok(`"${m.name}" restored.`) }
-                      catch (err) { bad(err?.message || 'Could not restore.') }
-                    } }
-                : { label: 'Remove', icon: Trash2, danger: true, onClick: () => setRemoving(m) },
-            ].filter(Boolean)
-          }}
-          onRowClick={(m) => setForm({ module: m })}
-          onAddNew={() => setForm({})}
-          empty={{
-            icon: Boxes,
-            // step091: same decision as every list (lib/emptyState.js).
-            title: query ? 'Nothing matches these filters' : view === 'Archived' ? 'No archived modules' : 'No modules yet.',
-            action: query
-              ? <button type="button" className="btn-secondary" onClick={() => setQuery('')}>Clear filters</button>
-              : view === 'Archived' ? null : <button type="button" className="btn-primary" onClick={() => setForm({})} disabled={isFallback}><Plus size={14} /> Add module</button>,
-          }}
-        />
+        {isLoading ? <LoadingCard rows={4} /> : rows.length === 0 ? (
+          <EmptyCard title={query ? 'Nothing matches this search' : 'No modules yet'}
+            description={query ? undefined : 'Add the first module that leads and clients can use.'}
+            action={query
+              ? <button type="button" className="btn-secondary" onClick={() => setQuery('')}>Clear search</button>
+              : <button type="button" className="btn-primary" onClick={() => setForm({})} disabled={isFallback}>Add module</button>} />
+        ) : (
+          <GridTable cols={MODULE_COLS} label="Modules" heads={['Name', 'Status', 'Used by', '']}>
+            {rows.map((m) => (
+              <GridRow key={m.id} cols={MODULE_COLS} padY={10}>
+                <span className="font-semibold">{m.name}</span>
+                <span className={`badge ${m.status === 'archived' ? 'bg-chip-grey-bg text-chip-grey' : 'bg-chip-green-bg text-chip-green'}`}>
+                  {m.status === 'archived' ? 'Archived' : 'Active'}
+                </span>
+                {usedBy(m)}
+                <div className="flex gap-2 justify-end items-center">
+                  {m.status !== 'archived' && (() => {
+                    const i = visibleActive.findIndex((x) => x.id === m.id)
+                    const arrow = 'w-7 h-7 rounded-md text-[11px] leading-none text-gray-500 hover:bg-gray-100 hover:text-gray-900 disabled:opacity-30 disabled:hover:bg-transparent'
+                    return (
+                      <span className="flex gap-0.5 mr-1">
+                        <button type="button" aria-label="Move up" title="Move up" className={arrow} disabled={i <= 0 || saveOrder.isPending} onClick={() => move(m, -1)}>▲</button>
+                        <button type="button" aria-label="Move down" title="Move down" className={arrow} disabled={i >= visibleActive.length - 1 || saveOrder.isPending} onClick={() => move(m, 1)}>▼</button>
+                      </span>
+                    )
+                  })()}
+                  <button type="button" className="btn-secondary" onClick={() => setForm({ module: m })}>Rename</button>
+                  {m.status === 'archived'
+                    ? <button type="button" className="btn-secondary" onClick={() => restore(m)}>Restore</button>
+                    : <button type="button" className="btn-secondary" onClick={() => setRemoving(m)}>Remove</button>}
+                </div>
+              </GridRow>
+            ))}
+          </GridTable>
+        )}
       </div>
 
       {form && (

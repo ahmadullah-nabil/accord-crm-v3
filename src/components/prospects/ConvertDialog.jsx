@@ -26,10 +26,10 @@ export function ConvertDialog({ rows, onClose, onDone }) {
     <Modal open onClose={close} size="sm" title={one ? 'Convert to lead' : `Convert ${rows.length} to leads`}
       footer={
         result ? (
-          <button type="button" className="btn-primary ml-auto" onClick={close}>Close</button>
+          <button type="button" className="btn-primary" onClick={close}>Close</button>
         ) : (
           <>
-            <button type="button" className="btn-secondary mr-auto" onClick={close} disabled={convert.isPending}>Cancel</button>
+            <button type="button" className="btn-secondary" onClick={close} disabled={convert.isPending}>Cancel</button>
             <button type="button" className="btn-primary" onClick={run} disabled={convert.isPending || ok.length === 0}>
               {convert.isPending ? 'Converting…' : ok.length === 1 ? 'Convert 1 prospect' : `Convert ${ok.length} prospects`}
             </button>

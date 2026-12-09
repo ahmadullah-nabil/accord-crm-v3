@@ -60,9 +60,20 @@ export function FormRow({ cols = 2, children }) {
 export function RequiredMark() {
   return (
     <>
-      <span aria-hidden="true" title="Required" className="text-red-500 ml-0.5">*</span>
+      <span aria-hidden="true" title="Required" className="text-chip-red ml-0.5">*</span>
       <span className="sr-only"> (required)</span>
     </>
+  )
+}
+
+/** step115b Batch 4: a <select> drawn as in the designs (own ▾ glyph, 11px, muted). Takes the same props as a <select>;
+ *  className is applied to the select itself, so FormField can add its error border. */
+export function SelectControl({ className = 'input-base', children, ...rest }) {
+  return (
+    <span className="relative block">
+      <select {...rest} className={`${className} appearance-none pr-9`}>{children}</select>
+      <span aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px] text-gray-500">▾</span>
+    </span>
   )
 }
 
@@ -84,14 +95,14 @@ export function FormField({ label, error, hint, required, submitTried = false, c
       {React.cloneElement(child, {
         className: [
           child.props.className || 'input-base',
-          shown ? 'border-red-300 focus:border-red-400' : '',
+          shown ? 'border-chip-red focus:border-chip-red' : '',
         ].filter(Boolean).join(' '),
         ...(shown ? { 'aria-invalid': true } : {}),
       })}
 
       {shown
-        ? <p className="text-xs text-red-500 mt-1">{error}</p>
-        : hint && <p className="text-xs text-gray-400 mt-1">{hint}</p>
+        ? <p className="text-ds-12.5 text-chip-red mt-1.5">{error}</p>
+        : hint && <p className="text-ds-12.5 text-gray-500 mt-1.5">{hint}</p>
       }
     </div>
   )
@@ -133,3 +144,6 @@ export function ReviewRow({ label, value }) {
 }
 
 export default FormField
+
+/** The design's select: a plain box with a small ▾ at the right (no native arrow). Add to a `select.input-base`. */
+export const SELECT_ARROW = "appearance-none pr-9 bg-no-repeat bg-[right_14px_center] bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%226%22 viewBox=%220 0 10 6%22><path d=%22M0 0h10L5 6z%22 fill=%22%235B6672%22/></svg>')]"

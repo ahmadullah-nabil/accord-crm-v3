@@ -24,8 +24,7 @@ import { friendlyProspectError } from '../../lib/prospectsData.js'
 import { sanitizeNumberInput } from '../../lib/clientForm.js'
 import { useFocusTrap } from '../../hooks/useFocusTrap.js'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
-import { FormSection, FormRow, FormField, FormError, BlockedHint } from '../ui/FormKit.jsx'
-import { blockReason } from '../../lib/formRules.js'
+import { FormField, FormError, SELECT_ARROW } from '../ui/FormKit.jsx'
 
 const EMPTY = { company: '', categoryId: '', comment: '', contactName: '', contactPhone: '', designation: '', headcount: '' }
 
@@ -58,6 +57,7 @@ export function ProspectFormModal() {
   const [more, setMore] = useState(false)
   const initial = useRef(JSON.stringify(EMPTY))
   const inFlight = useRef(false)
+  const [submitTried, setSubmitTried] = useState(false)
 
   useFocusTrap(isOpen)
 
@@ -67,8 +67,8 @@ export function ProspectFormModal() {
       ? fromRow(target)
       : { ...EMPTY, categoryId: categoryFilter.length === 1 ? categoryFilter[0] : '' }
     setForm(next); initial.current = JSON.stringify(next)
-    setError(''); setErrors({}); inFlight.current = false
-    setMore(openMore || Boolean(target && (target.contactName || target.contactPhone || target.designation || target.headcount !== null)))
+    setError(''); setErrors({}); setSubmitTried(false); inFlight.current = false
+    setMore(openMore || Boolean(target && (target.contactName || target.designation)))
     createM.reset(); updateM.reset()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, target?.id])
@@ -105,14 +105,13 @@ export function ProspectFormModal() {
     return errs
   }
   const liveErrors = validate()
-  const blocked = blockReason(liveErrors)
-
+  
   const submit = (e) => {
     e?.preventDefault?.()
     if (inFlight.current) return
     const errs = validate()
     if (Object.keys(errs).length) {
-      setErrors(errs)
+      setSubmitTried(true); setErrors(errs)
       document.getElementById(errs.company ? 'prospect-company' : 'prospect-category')?.focus()
       return
     }
@@ -138,13 +137,13 @@ export function ProspectFormModal() {
     <Modal
       open={isOpen}
       onClose={requestClose}
-      title={isEdit ? 'Edit prospect' : 'New prospect'}
+      title={isEdit ? 'Edit prospect' : 'Add prospect'}
+      subtitle="A duplicate company name in the same category is blocked."
       size="md"
       footer={
         <>
-          <button type="button" onClick={requestClose} disabled={pending} className="btn-secondary mr-auto">Cancel</button>
-          <BlockedHint reason={blocked} />
-          <button type="submit" form="prospect-form" className="btn-primary" disabled={pending || Boolean(blocked)} title={blocked || undefined}>
+          <button type="button" onClick={requestClose} disabled={pending} className="btn-secondary">Cancel</button>
+          <button type="submit" form="prospect-form" className="btn-primary" disabled={pending}>
             {pending ? 'Saving…' : isEdit ? 'Save changes' : 'Add prospect'}
           </button>
         </>
@@ -153,9 +152,9 @@ export function ProspectFormModal() {
       <form id="prospect-form" noValidate onSubmit={submit} onKeyDown={onKeyDown} className="flex-1 min-h-0 flex flex-col">
         <ModalBody>
           {error && <div className="mb-3"><FormError>{error}</FormError></div>}
-          <div className="space-y-3">
+          <div className="flex flex-col gap-[18px]">
             <div>
-              <FormField label="Company name" error={liveErrors.company} required>
+              <FormField label="Company name" error={liveErrors.company} required submitTried={submitTried}>
                 <input id="prospect-company" autoFocus className="input-base" placeholder="Company name"
                        value={form.company} onChange={set('company')} />
               </FormField>
@@ -166,52 +165,52 @@ export function ProspectFormModal() {
               )}
             </div>
 
-            <FormField label="Category" error={liveErrors.categoryId} required>
-              <select id="prospect-category" className="input-base" value={form.categoryId} onChange={set('categoryId')}>
-                <option value="">Select category…</option>
-                {options.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}{c.status !== 'active' ? ' (archived)' : ''}</option>
-                ))}
-              </select>
-            </FormField>
+            <div className="grid grid-cols-2 gap-4">
+              <FormField label="Category" error={liveErrors.categoryId} required submitTried={submitTried}>
+                <select id="prospect-category" className={`input-base ${SELECT_ARROW}`} value={form.categoryId} onChange={set('categoryId')}>
+                  <option value="">Choose a category</option>
+                  {options.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}{c.status !== 'active' ? ' (archived)' : ''}</option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField label="Headcount">
+                <input type="text" inputMode="numeric" className="input-base tabular-nums" placeholder="e.g. 120"
+                       value={form.headcount}
+                       onChange={(e) => setForm((f) => ({ ...f, headcount: sanitizeNumberInput(e.target.value) }))} />
+              </FormField>
+            </div>
 
-            <FormField label="Comment">
-              <textarea className="input-base resize-none" rows={3} placeholder="Anything worth remembering…"
+            <div className="grid grid-cols-2 gap-4">
+              <FormField label="Phone">
+                <input type="tel" className="input-base" placeholder="Phone"
+                       value={form.contactPhone} onChange={set('contactPhone')} />
+              </FormField>
+            </div>
+
+            <FormField label="Notes">
+              <textarea className="input-base resize-none" rows={3} placeholder="Anything worth knowing"
                         value={form.comment} onChange={set('comment')} />
             </FormField>
-          </div>
 
-          <div className="pt-4 mt-4 border-t border-gray-100">
-            <button type="button" onClick={() => setMore((o) => !o)} aria-expanded={more}
-                    className="flex items-center gap-1 text-xs uppercase tracking-wide text-gray-500 hover:text-gray-900">
-              <ChevronDown size={13} className={`transition-transform duration-120 ${more ? '' : '-rotate-90'}`} />
-              More details (optional)
-            </button>
-            {more && (
-              <div className="mt-3">
-                <FormSection first>
-                  <FormRow>
-                    <FormField label="Contact name">
-                      <input className="input-base" value={form.contactName} onChange={set('contactName')} />
-                    </FormField>
-                    <FormField label="Contact no">
-                      <input type="tel" className="input-base" placeholder="Phone number"
-                             value={form.contactPhone} onChange={set('contactPhone')} />
-                    </FormField>
-                  </FormRow>
-                  <FormRow>
-                    <FormField label="Designation">
-                      <input className="input-base" value={form.designation} onChange={set('designation')} />
-                    </FormField>
-                    <FormField label="Headcount">
-                      <input type="text" inputMode="numeric" className="input-base tabular-nums" placeholder="Employees"
-                             value={form.headcount}
-                             onChange={(e) => setForm((f) => ({ ...f, headcount: sanitizeNumberInput(e.target.value) }))} />
-                    </FormField>
-                  </FormRow>
-                </FormSection>
-              </div>
-            )}
+            {/* Kept from before, not drawn in the design: the prospect's contact person. */}
+            <div>
+              <button type="button" onClick={() => setMore((o) => !o)} aria-expanded={more}
+                      className="flex items-center gap-1 text-ds-12.5 text-gray-500 hover:text-gray-900">
+                <ChevronDown size={13} className={`transition-transform duration-120 ${more ? '' : '-rotate-90'}`} />
+                More details (optional)
+              </button>
+              {more && (
+                <div className="grid grid-cols-2 gap-4 mt-3">
+                  <FormField label="Contact name">
+                    <input className="input-base" value={form.contactName} onChange={set('contactName')} />
+                  </FormField>
+                  <FormField label="Designation">
+                    <input className="input-base" value={form.designation} onChange={set('designation')} />
+                  </FormField>
+                </div>
+              )}
+            </div>
           </div>
         </ModalBody>
       </form>

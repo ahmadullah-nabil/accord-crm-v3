@@ -48,9 +48,7 @@ import {
 // Opened from the header and from the tabs on this page.
 import { ContactFormModal }   from '../components/contacts/ContactFormModal.jsx'
 import { MeetingFormModal }   from '../components/meetings/MeetingFormModal.jsx'
-import { MeetingDetailPanel } from '../components/meetings/MeetingDetailPanel.jsx'
 import { TaskFormModal }      from '../components/tasks/TaskFormModal.jsx'
-import { TaskDetailPanel }    from '../components/tasks/TaskDetailPanel.jsx'
 
 export function ContactRecordPage() {
   const { id } = useParams()
@@ -163,9 +161,7 @@ export function ContactRecordPage() {
 
       <ContactFormModal />
       <MeetingFormModal />
-      <MeetingDetailPanel />
       <TaskFormModal />
-      <TaskDetailPanel />
     </>
   )
 }

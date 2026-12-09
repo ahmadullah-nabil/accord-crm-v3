@@ -3,7 +3,6 @@
 // when the category is empty (the database refuses otherwise — ON DELETE RESTRICT).
 // Renaming changes nothing else: prospects reference category_id.
 import React, { useState } from 'react'
-import { ArrowUp, ArrowDown, Pencil, Trash2, Archive, RotateCcw, Check, X } from 'lucide-react'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
 import { FormError } from '../ui/FormKit.jsx'
 import {
@@ -56,57 +55,66 @@ export function CategoriesModal({ open, onClose }) {
   }
   const shown = all.filter((c) => view === 'All' || (view === 'Active' ? c.status === 'active' : c.status === 'archived'))
   const busy = create.isPending || rename.isPending || setStatus.isPending || saveOrder.isPending || remove.isPending
-  const icon = 'p-1 rounded text-gray-400 hover:text-gray-900 hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent transition-colors duration-120'
+
+  const link = 'text-ds-13 font-medium text-gray-500 hover:text-gray-900 underline disabled:opacity-40 disabled:no-underline'
 
   return (
-    <Modal open onClose={onClose} size="md" title="Manage categories" subtitle="Archived categories disappear from pickers but stay on their prospects."
-           footer={<button type="button" className="btn-secondary ml-auto" onClick={onClose}>Close</button>}>
+    <Modal open onClose={onClose} size="md" title="Manage categories" subtitle="A category with companies in it cannot be deleted until it is empty."
+           footer={<button type="button" className="btn-primary" onClick={onClose}>Done</button>}>
       <ModalBody>
-        {error && <div className="mb-3"><FormError>{error}</FormError></div>}
-        <form onSubmit={add} className="flex gap-2 mb-3">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New category name"
-                 aria-label="New category name" className="input-base" />
-          <button type="submit" className="btn-primary" disabled={busy}>Add</button>
-        </form>
-        <div role="group" aria-label="Show" className="flex gap-1 mb-2">
-          {['Active', 'Archived', 'All'].map((v) => (
-            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
-                    className={`px-2 min-h-8 rounded-md text-xs font-medium ${view === v ? 'bg-teal-50 text-teal-700' : 'text-gray-500 hover:bg-gray-100'}`}>{v}</button>
-          ))}
+        <div className="flex flex-col gap-[18px]">
+          {error && <FormError>{error}</FormError>}
+          <form onSubmit={add} className="flex gap-2.5">
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New category name"
+                   aria-label="New category name" className="input-base" />
+            <button type="submit" className="btn-primary" disabled={busy}>Add</button>
+          </form>
+          {/* Kept from before, not drawn: Active / Archived / All view. */}
+          <div role="group" aria-label="Show" className="flex gap-3 -mb-2">
+            {['Active', 'Archived', 'All'].map((v) => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
+                      className={`text-ds-13 ${view === v ? 'font-semibold text-teal-800' : 'font-medium text-gray-500 hover:text-gray-900'}`}>{v}</button>
+            ))}
+          </div>
+          <div>
+            {shown.length === 0 && <div className="py-3 border-t border-gray-200 text-ds-13 text-gray-500 text-center">Nothing here.</div>}
+            {shown.map((c) => {
+              const n = count(c.id)
+              return (
+                <div key={c.id} className="flex items-center gap-3 py-3 border-t border-gray-200">
+                  {editId === c.id ? (
+                    <form className="flex items-center gap-2.5 flex-1" onSubmit={(e) => { e.preventDefault(); saveRename(c) }}>
+                      <input autoFocus value={editName} onChange={(e) => setEditName(e.target.value)} aria-label="Category name" className="input-base" />
+                      <button type="submit" className="btn-primary" aria-label="Save name">Save</button>
+                      <button type="button" className="btn-secondary" aria-label="Cancel rename" onClick={() => { setEditId(null); setError('') }}>Cancel</button>
+                    </form>
+                  ) : (
+                    <>
+                      <div className={`flex-1 min-w-0 truncate font-semibold ${c.status === 'archived' ? 'text-gray-500' : ''}`}>
+                        {c.name}{c.status === 'archived' && <span className="font-normal"> (archived)</span>}
+                      </div>
+                      <span className="text-gray-500 text-[13px] whitespace-nowrap tnum">{n.toLocaleString('en-US')} {n === 1 ? 'company' : 'companies'}</span>
+                      {view === 'All' && (
+                        <>
+                          <button type="button" className={link} aria-label={`Move ${c.name} up`} disabled={busy} onClick={() => move(c, -1)}>Up</button>
+                          <button type="button" className={link} aria-label={`Move ${c.name} down`} disabled={busy} onClick={() => move(c, 1)}>Down</button>
+                        </>
+                      )}
+                      {c.status === 'active'
+                        ? <button type="button" className={link} aria-label={`Archive ${c.name}`} disabled={busy} onClick={() => setStatus.mutate({ id: c.id, status: 'archived' }, { onError: fail })}>Archive</button>
+                        : <button type="button" className={link} aria-label={`Restore ${c.name}`} disabled={busy} onClick={() => setStatus.mutate({ id: c.id, status: 'active' }, { onError: fail })}>Restore</button>}
+                      <button type="button" className="btn-secondary" aria-label={`Rename ${c.name}`} onClick={() => { setEditId(c.id); setEditName(c.name); setError('') }}>Rename</button>
+                      <span title={n > 0 ? "A category with companies in it cannot be deleted until it is empty" : "Delete (empty category)"} className="inline-flex">
+                        <button type="button" className="btn-secondary" aria-label={`Delete ${c.name}`} disabled={busy || n > 0}
+                              onClick={() => { if (window.confirm(`Delete the empty category "${c.name}"?`)) remove.mutate(c.id, { onError: fail }) }}>Delete</button>
+                      </span>
+                    </>
+                  )}
+                </div>
+              )
+            })}
+          </div>
         </div>
-        <ul className="divide-y divide-gray-100 border border-gray-200 rounded-lg">
-          {shown.length === 0 && <li className="px-3 py-3 text-xs text-gray-400 text-center">Nothing here.</li>}
-          {shown.map((c) => {
-            const n = count(c.id)
-            return (
-              <li key={c.id} className="flex items-center gap-2 px-3 py-1.5">
-                {editId === c.id ? (
-                  <form className="flex items-center gap-1 flex-1" onSubmit={(e) => { e.preventDefault(); saveRename(c) }}>
-                    <input autoFocus value={editName} onChange={(e) => setEditName(e.target.value)} aria-label="Category name" className="input-base" />
-                    <button type="submit" className={icon} aria-label="Save name"><Check size={14} /></button>
-                    <button type="button" className={icon} aria-label="Cancel rename" onClick={() => { setEditId(null); setError('') }}><X size={14} /></button>
-                  </form>
-                ) : (
-                  <>
-                    <span className={`flex-1 min-w-0 truncate text-sm ${c.status === 'archived' ? 'text-gray-400' : 'text-gray-900'}`}>
-                      {c.name}{c.status === 'archived' && <span className="text-gray-400"> (archived)</span>}
-                    </span>
-                    <span className="text-xs text-gray-400 tnum" title="Prospects in this category">{n.toLocaleString()}</span>
-                    <button type="button" className={icon} aria-label={`Move ${c.name} up`} disabled={busy || view !== 'All'} title={view === 'All' ? 'Move up' : 'Switch to "All" to reorder'} onClick={() => move(c, -1)}><ArrowUp size={14} /></button>
-                    <button type="button" className={icon} aria-label={`Move ${c.name} down`} disabled={busy || view !== 'All'} title={view === 'All' ? 'Move down' : 'Switch to "All" to reorder'} onClick={() => move(c, 1)}><ArrowDown size={14} /></button>
-                    <button type="button" className={icon} aria-label={`Rename ${c.name}`} onClick={() => { setEditId(c.id); setEditName(c.name); setError('') }}><Pencil size={14} /></button>
-                    {c.status === 'active'
-                      ? <button type="button" className={icon} aria-label={`Archive ${c.name}`} title="Archive" disabled={busy} onClick={() => setStatus.mutate({ id: c.id, status: 'archived' }, { onError: fail })}><Archive size={14} /></button>
-                      : <button type="button" className={icon} aria-label={`Restore ${c.name}`} title="Restore" disabled={busy} onClick={() => setStatus.mutate({ id: c.id, status: 'active' }, { onError: fail })}><RotateCcw size={14} /></button>}
-                    <button type="button" className={icon} aria-label={`Delete ${c.name}`} disabled={busy || n > 0}
-                            title={n > 0 ? 'Has prospects — archive it instead' : 'Delete (empty category)'}
-                            onClick={() => { if (window.confirm(`Delete the empty category "${c.name}"?`)) remove.mutate(c.id, { onError: fail }) }}><Trash2 size={14} /></button>
-                  </>
-                )}
-              </li>
-            )
-          })}
-        </ul>
       </ModalBody>
     </Modal>
   )

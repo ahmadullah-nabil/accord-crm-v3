@@ -24,6 +24,7 @@
 import { supabase }        from '../lib/supabaseClient.js'
 import { throwClassified } from '../lib/supabaseErrors.js'
 import { getAllActiveTerms } from './commercialTermsService.js'
+import { termsMonthly } from '../lib/clientBilling.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -195,7 +196,11 @@ export async function getClients() {
     const byClient = new Map(terms.map((t) => [t.clientId, t]))
     return rows.map((c) => {
       const t = byClient.get(c.id)
-      return { ...c, hasTerms: Boolean(t), priceReviewDate: t?.priceReviewDate ?? null }
+      return {
+        ...c, hasTerms: Boolean(t), priceReviewDate: t?.priceReviewDate ?? null,
+        billingFrequencyMonths: t?.billingFrequencyMonths ?? null, billingTiming: t?.billingTiming ?? null,
+        termsMonthly: termsMonthly(t),
+      }
     })
   } catch {
     return rows

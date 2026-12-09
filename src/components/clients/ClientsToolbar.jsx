@@ -8,16 +8,16 @@
 // without a code change. Import is manager+, like leads and contacts.
 
 import React, { useMemo, useState } from 'react'
-import { Plus, Upload } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { useClientsStore } from '../../stores/clientsStore.js'
 import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { useAuthStore } from '../../stores/authStore.js'
 import { isManager } from '../../lib/permissions.js'
 import { useOrgModules } from '../../hooks/useOrgModules.js'
 import { moduleKey } from '../../lib/moduleList.js'
-import {
-  CLIENT_GROUPS, PAYMENT_STATUSES, optionsFrom,
-} from '../../lib/clientsData.js'
+import { optionsFrom } from '../../lib/clientsData.js'
+import { BILLING_OPTIONS } from '../../lib/clientBilling.js'
+import { ClientsSummaryBar } from './ClientsSummaryBar.jsx'
 import { useImportRefresh } from '../../hooks/useImportRefresh.js'
 import { ImportNotice } from '../ui/ImportNotice.jsx'
 import { ImportModal }  from '../import-export/ImportModal.jsx'
@@ -25,23 +25,20 @@ import { ExportButton } from '../import-export/ExportButton.jsx'
 import { ViewHeader }   from '../ui/ViewHeader.jsx'
 import { useImportRequest } from '../ui/ListEmpty.jsx'
 
-const PRICING_FILTER = ['Per employee', 'Fixed', 'No pricing model']
-const PRICING_VALUE  = { 'Per employee': 'per_employee', 'Fixed': 'fixed', 'No pricing model': 'none' }
 const REVIEW_DUE = 'Due within 90 days'
-const PRICING_LABEL  = { per_employee: 'Per employee', fixed: 'Fixed', none: 'No pricing model' }
+const REVIEW_NONE = 'No terms yet'
 
 export function ClientsToolbar({ clients = [], filtered = [], total }) {
   const {
     searchQuery, setSearchQuery,
-    groupFilter, setGroupFilter,
-    pricingFilter, setPricingFilter,
     moduleFilter, setModuleFilter,
-    paymentFilter, setPaymentFilter,
     assigneeFilter, setAssigneeFilter,
     reviewFilter, setReviewFilter,
+    billingFilter, setBillingFilter,
     statusFilter,
-    openAddModal, clearFilters,
+    clearFilters,
   } = useClientsStore()
+  const navigate = useNavigate()
 
   const user      = useAuthStore((s) => s.user)
   const canImport = isManager(user)
@@ -51,8 +48,6 @@ export function ClientsToolbar({ clients = [], filtered = [], total }) {
   const { names: assigneeNames } = useAssignableMembers()
   const { names: activeModuleNames, byName } = useOrgModules()
 
-  const groups   = useMemo(() => optionsFrom(CLIENT_GROUPS,    clients, 'clientGroup'),   [clients])
-  const payments = useMemo(() => optionsFrom(PAYMENT_STATUSES, clients, 'paymentStatus'), [clients])
   // step077: active managed modules, plus free-text names clients carry. An
   // ARCHIVED module is not offered here (it still shows as a chip on records).
   const modules  = useMemo(() => {
@@ -61,28 +56,23 @@ export function ClientsToolbar({ clients = [], filtered = [], total }) {
   }, [clients, activeModuleNames, byName])
 
   const hasFilters =
-    Boolean(searchQuery) || statusFilter !== 'All' || groupFilter !== 'All' ||
-    pricingFilter !== 'All' || moduleFilter !== 'All' || paymentFilter !== 'All' ||
-    assigneeFilter !== 'All' || reviewFilter !== 'All'
+    Boolean(searchQuery) || statusFilter !== 'All' || moduleFilter !== 'All' ||
+    assigneeFilter !== 'All' || reviewFilter !== 'All' || billingFilter !== 'All'
+  const noTerms = clients.filter((c) => c.hasTerms === false).length
 
   return (
     <>
       <ViewHeader
-        title="All clients"
-        count={filtered.length}
-        total={total}
-        search={{ value: searchQuery, onChange: setSearchQuery, placeholder: 'Search clients' }}
+        title="Clients"
+        count={total}
+        tabs={<ClientsSummaryBar clients={clients} />}
+        search={{ value: searchQuery, onChange: setSearchQuery, placeholder: 'Search clients', width: 280 }}
         filters={[
-          { label: 'Group',   value: groupFilter,   onChange: setGroupFilter,   options: groups },
-          { label: 'Pricing',
-            value: pricingFilter === 'All' ? 'All' : PRICING_LABEL[pricingFilter],
-            onChange: (v) => setPricingFilter(v === 'All' ? 'All' : PRICING_VALUE[v]),
-            options: PRICING_FILTER },
           { label: 'Module',  value: moduleFilter,  onChange: setModuleFilter,  options: modules },
-          { label: 'Payment', value: paymentFilter, onChange: setPaymentFilter, options: payments },
-          { label: 'Assigned manager', value: assigneeFilter, onChange: setAssigneeFilter, options: assigneeNames },
-          { label: 'Price review', value: reviewFilter === 'due90' ? REVIEW_DUE : 'All',
-            onChange: (v) => setReviewFilter(v === REVIEW_DUE ? 'due90' : 'All'), options: [REVIEW_DUE] },
+          { label: 'Assigned manager', wide: true, value: assigneeFilter, onChange: setAssigneeFilter, options: assigneeNames },
+          { label: 'Billing', value: billingFilter, onChange: setBillingFilter, options: BILLING_OPTIONS },
+          { label: 'Price review', width: 160, value: reviewFilter === 'due90' ? REVIEW_DUE : reviewFilter === 'noTerms' ? REVIEW_NONE : 'All',
+            onChange: (v) => setReviewFilter(v === REVIEW_DUE ? 'due90' : v === REVIEW_NONE ? 'noTerms' : 'All'), options: [REVIEW_DUE, REVIEW_NONE] },
         ]}
         hasFilters={hasFilters}
         onClearFilters={clearFilters}
@@ -91,12 +81,12 @@ export function ClientsToolbar({ clients = [], filtered = [], total }) {
             {canImport && (
               <button onClick={() => setShowImport(true)} className="btn-secondary"
                       title="Import clients from CSV">
-                <Upload size={14} /> Import
+                Import
               </button>
             )}
             <ExportButton entityType="client" records={filtered} />
-            <button onClick={openAddModal} className="btn-primary">
-              <Plus size={14} /> New client
+            <button onClick={() => navigate('/clients/new')} className="btn-primary">
+              New client
             </button>
           </>
         }
@@ -104,6 +94,13 @@ export function ClientsToolbar({ clients = [], filtered = [], total }) {
 
       {/* step101: the list and every dependent number reload as soon as the import succeeds; the
           result dialog stays open until the person closes it, and closing it goes to the top. */}
+      {noTerms > 0 && (
+        <div role="status" className="flex items-center justify-between gap-3 flex-wrap rounded-[10px] border border-[#F0D9A8] bg-[#FFF8EC] px-4 py-3 text-ds-13.5 text-gray-900">
+          <p><strong>{noTerms} of {clients.length} clients have no commercial terms yet.</strong> Add terms so billing, price review and renewal reminders can run.</p>
+          <button type="button" onClick={() => setReviewFilter('noTerms')} className="font-semibold text-teal-700 underline hover:text-teal-800">Add terms</button>
+        </div>
+      )}
+
       <ImportNotice module="clients" visible={filtered.length} hasFilters={hasFilters} onClear={clearFilters} />
 
       {showImport && (

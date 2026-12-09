@@ -316,13 +316,13 @@ export const useLeadsStore = create((set, get) => ({
   // One-click status change from the lead page. Goes through patchLead (the same
   // update path as the edit form) and logs "Status changed from X to Y" to the
   // activity history. Optimistic; reloads on failure.
-  setLeadStatus: async (id, status) => {
+  setLeadStatus: async (id, status, extra = {}) => {
     const prev = get().leads.find((l) => l.id === id)
     if (!prev || statusOf(prev) === status) return
     const from = statusOf(prev)
     set((s) => ({ leads: s.leads.map((l) => (l.id === id ? { ...l, status } : l)) }))
     try {
-      const updated = await patchLead(id, { status })
+      const updated = await patchLead(id, { status, ...extra })   // extra: lostReason / lostReasonNote
       set((s) => ({ leads: s.leads.map((l) => (l.id === id ? updated : l)) }))
       invalidateLeadQueries()
       const u = useAuthStore.getState().user

@@ -35,20 +35,22 @@
 // filter now — two controls for one filter is one more than can be right.
 
 import React from 'react'
-import { Plus, User } from 'lucide-react'
 import { useTasksStore }           from '../../stores/tasksStore.js'
 import { useAuthStore }            from '../../stores/authStore.js'
-import { TASK_PRIORITIES }         from '../../lib/tasksData.js'
+import { TASK_PRIORITIES, RELATED_TYPES } from '../../lib/tasksData.js'
+import { relatedTypeOptions }  from '../../config/modules.js'
 import { useAssignableMembers }    from '../../hooks/useTeam.js'
 import { ViewHeader }              from '../ui/ViewHeader.jsx'
 import { Segmented, SegButton }    from '../ui/Segmented.jsx'
+import { TasksSummaryBar }         from './TasksSummaryBar.jsx'
 
-export function TasksToolbar({ total, filtered }) {
+export function TasksToolbar({ tasks = [] }) {
   const {
     searchQuery,    setSearchQuery,
     statusFilter,   setStatusFilter,
     priorityFilter, setPriorityFilter,
     assigneeFilter, setAssigneeFilter,
+    relatedFilter,  setRelatedFilter,
     openAddModal,   clearFilters,
   } = useTasksStore()
 
@@ -62,13 +64,13 @@ export function TasksToolbar({ total, filtered }) {
 
   const hasFilters =
     Boolean(searchQuery) || statusFilter !== 'All' ||
-    priorityFilter !== 'All' || assigneeFilter !== 'All'
+    priorityFilter !== 'All' || assigneeFilter !== 'All' || relatedFilter !== 'All'
 
   return (
     <ViewHeader
-      title="All tasks"
-      count={filtered}
-      total={total}
+      title="Tasks"
+      subtitle={`${tasks.filter((t) => t.status !== 'Completed').length} open`}
+      tabs={<TasksSummaryBar tasks={tasks} />}
       leading={
         <Segmented>
           <SegButton active={!isMine} onClick={() => clearFilters()}>
@@ -78,7 +80,7 @@ export function TasksToolbar({ total, filtered }) {
             active={isMine}
             onClick={() => { clearFilters(); setAssigneeFilter(myName || 'All') }}
           >
-            <User size={11} /> Mine
+            Mine
           </SegButton>
         </Segmented>
       }
@@ -100,12 +102,19 @@ export function TasksToolbar({ total, filtered }) {
           onChange: setAssigneeFilter,
           options: assigneeNames,
         },
+        {
+          // 'None' = tasks with no related record; the other values are the record types a task can point at.
+          label: 'Related to',
+          value: relatedFilter,
+          onChange: setRelatedFilter,
+          options: relatedTypeOptions(RELATED_TYPES, ''),
+        },
       ]}
       hasFilters={hasFilters}
       onClearFilters={clearFilters}
       actions={
-        <button onClick={openAddModal} className="btn-primary py-1 text-sm">
-          <Plus size={14} /> Add Task
+        <button onClick={openAddModal} className="btn-primary">
+          Add task
         </button>
       }
     />

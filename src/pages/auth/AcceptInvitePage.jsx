@@ -5,7 +5,6 @@
 // go to the dashboard. Someone already signed in is signed out first, and told so.
 import React, { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient.js'
 import { useAuthStore } from '../../stores/authStore.js'
 import { previewInvite, acceptInvite } from '../../services/accountAdminService.js'
@@ -76,45 +75,47 @@ function AcceptInviteBody() {
   if (state === 'loading') return <PageSpinner />
   if (state === 'invalid') {
     return (
-      <div>
-        <h1 className="font-display font-semibold text-gray-900 text-h1 text-center mb-4">Invitation</h1>
+      <div className="flex flex-col gap-[18px]">
+        <h1 className="m-0 text-2xl font-bold text-gray-900">Invitation</h1>
         <AuthAlert type="error" message={error || INVALID_LINK_MESSAGE} />
-        <p className="text-sm text-gray-500 mt-6 text-center">
-          <button type="button" className="text-teal-700 hover:underline" onClick={() => navigate('/login')}>Go to sign in</button>
+        <p className="text-sm text-center">
+          <button type="button" className="font-semibold text-teal-600 hover:text-teal-700" onClick={() => navigate('/login')}>Go to sign in</button>
         </p>
       </div>
     )
   }
   if (state === 'done') {
     return (
-      <div>
-        <h1 className="font-display font-semibold text-gray-900 text-h1 text-center mb-4">All set</h1>
+      <div className="flex flex-col gap-[18px]">
+        <h1 className="m-0 text-2xl font-bold text-gray-900">All set</h1>
         <AuthAlert type="success" message={existingNote} />
-        <p className="text-sm text-center mt-6">
-          <button type="button" className="text-teal-700 hover:underline" onClick={() => navigate('/login', { replace: true })}>Go to sign in</button>
+        <p className="text-sm text-center">
+          <button type="button" className="font-semibold text-teal-600 hover:text-teal-700" onClick={() => navigate('/login', { replace: true })}>Go to sign in</button>
         </p>
       </div>
     )
   }
 
   return (
-    <div>
-      <h1 className="font-display font-semibold text-gray-900 text-h1 text-center mb-1">
+    <div className="flex flex-col gap-[18px]">
+      <div>
+      <h1 className="m-0 text-2xl font-bold text-gray-900">
         Welcome{info?.fullName ? `, ${info.fullName}` : ''}
       </h1>
-      <p className="text-sm text-gray-500 text-center mb-6">
+      <p className="text-ds-13.5 text-gray-500 mt-1">
         Set a password to join <strong className="text-gray-900">{info?.company}</strong> as {info?.role}.
       </p>
-      {signedOutNote && <div className="mb-4"><AuthAlert type="info" message="You were signed out of the account that was open in this browser, so you can join with this invitation." /></div>}
+      </div>
+      {signedOutNote && <div><AuthAlert type="info" message="You were signed out of the account that was open in this browser, so you can join with this invitation." /></div>}
 
-      <form onSubmit={submit} className="space-y-4" noValidate>
+      <form onSubmit={submit} className="flex flex-col gap-[18px]" noValidate>
         <PasswordField label="Password" id="invite-password" value={password} autoComplete="new-password"
           onChange={(e) => { setPassword(e.target.value); setError('') }} disabled={busy} inputClassName="min-h-11" toggleTabbable />
-        <PasswordRuleList password={password} name={info?.fullName} />
         <PasswordField label="Confirm password" id="invite-confirm" value={confirm} autoComplete="new-password"
-          onChange={(e) => { setConfirm(e.target.value); setError('') }} disabled={busy} inputClassName="min-h-11" toggleTabbable />
-        <div aria-live="polite">{error && <AuthAlert type="error" message={error} />}</div>
-        <AuthSubmitButton isLoading={busy} label="Create account" loadingLabel="Creating…" icon={ArrowRight} className="min-h-12" />
+          onChange={(e) => { setConfirm(e.target.value); setError('') }} disabled={busy} inputClassName="min-h-11" showToggle={false} />
+        <PasswordRuleList password={password} name={info?.fullName} />
+        <div aria-live="polite" className="contents">{error && <AuthAlert type="error" message={error} />}</div>
+        <AuthSubmitButton isLoading={busy} label="Create account" loadingLabel="Creating…" className="min-h-12" />
       </form>
     </div>
   )

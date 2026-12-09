@@ -51,9 +51,7 @@ import {
 // Opened from the header and from the tabs on this page.
 import { OppFormModal }         from '../components/opportunities/OppFormModal.jsx'
 import { MeetingFormModal }     from '../components/meetings/MeetingFormModal.jsx'
-import { MeetingDetailPanel }   from '../components/meetings/MeetingDetailPanel.jsx'
 import { TaskFormModal }        from '../components/tasks/TaskFormModal.jsx'
-import { TaskDetailPanel }      from '../components/tasks/TaskDetailPanel.jsx'
 
 export function OppRecordPage() {
   const { id } = useParams()
@@ -158,9 +156,7 @@ export function OppRecordPage() {
 
       <OppFormModal />
       <MeetingFormModal />
-      <MeetingDetailPanel />
       <TaskFormModal />
-      <TaskDetailPanel />
     </>
   )
 }

@@ -22,14 +22,14 @@ export const DEFAULT_SORT = { key: 'attention', dir: 'asc' }
 export const SORT_OPTIONS = [
   { key: 'attention', dir: 'asc',  label: 'Needs attention' },
   { key: 'activity', dir: 'desc', label: 'Last activity' },
-  { key: 'company',  dir: 'asc',  label: 'Company A–Z' },
+  { key: 'company',  dir: 'asc',  label: 'Company A to Z' },
   { key: 'created',  dir: 'desc', label: 'Newest' },
 ]
 
 export const STATUS_BADGE = {
-  prospect: 'bg-gray-100 text-gray-600',
-  lead:     'bg-blue-50 text-blue-700',
-  client:   'bg-emerald-50 text-emerald-700',
+  prospect: 'bg-chip-grey-bg text-chip-grey',
+  lead:     'bg-teal-50 text-teal-800',
+  client:   'bg-chip-green-bg text-chip-green',
 }
 
 export const STATUS_LABEL = { prospect: 'Untouched', lead: 'Lead', client: 'Client' }

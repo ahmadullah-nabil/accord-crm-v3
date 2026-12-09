@@ -26,15 +26,17 @@ import { useDeleteMeeting } from '../../hooks/useMeetings.js'
 import { useBatchTaskPermissions, useBatchMeetingPermissions } from '../../hooks/usePermissions.js'
 import { rowsForTab, tabCounts, visibleColumns, formatShortDate, KIND_LABEL } from '../../lib/leadActivity.js'
 
+// step115b: the old per-type colours (amber / purple / blue / teal / emerald / orange) collapsed under the blue/purple -> teal/grey
+// remap (call = task = update, meeting = email). Every kind is now the same grey text chip: the WORD says the type.
 const KIND_STYLE = {
-  note:     { icon: StickyNote,  cls: 'bg-amber-50 text-amber-700'   },
-  call:     { icon: Phone,       cls: 'bg-purple-50 text-purple-700' },
-  meeting:  { icon: Calendar,    cls: 'bg-blue-50 text-blue-700'     },
-  email:    { icon: Mail,        cls: 'bg-teal-50 text-teal-700'     },
-  visit:    { icon: MapPin,      cls: 'bg-emerald-50 text-emerald-700' },
-  followup: { icon: Clock,       cls: 'bg-orange-50 text-orange-700' },
-  task:     { icon: CheckSquare, cls: 'bg-gray-100 text-gray-600'    },
-  system:   { icon: Activity,    cls: 'bg-gray-100 text-gray-400'    },
+  note:     { icon: StickyNote,  cls: 'bg-chip-grey-bg text-chip-grey' },
+  call:     { icon: Phone,       cls: 'bg-chip-grey-bg text-chip-grey' },
+  meeting:  { icon: Calendar,    cls: 'bg-chip-grey-bg text-chip-grey' },
+  email:    { icon: Mail,        cls: 'bg-chip-grey-bg text-chip-grey' },
+  visit:    { icon: MapPin,      cls: 'bg-chip-grey-bg text-chip-grey' },
+  followup: { icon: Clock,       cls: 'bg-chip-grey-bg text-chip-grey' },
+  task:     { icon: CheckSquare, cls: 'bg-chip-grey-bg text-chip-grey' },
+  system:   { icon: Activity,    cls: 'bg-chip-grey-bg text-chip-grey' },
 }
 
 const TABS = [

@@ -135,12 +135,6 @@ export const DIGEST_FREQUENCIES = [
   { value: 'weekly',   label: 'Weekly digest' },
   { value: 'never',    label: 'Never' },
 ]
-export const ACCENT_COLORS = [
-  { value: 'teal',   label: 'Teal',   hex: '#14b8a6' },
-  { value: 'blue',   label: 'Blue',   hex: '#3b82f6' },
-  { value: 'purple', label: 'Purple', hex: '#8b5cf6' },
-  { value: 'orange', label: 'Orange', hex: '#f97316' },
-]
 export const MODULE_OPTIONS = [
   { value: 'dashboard',     label: 'Dashboard'     },
   { value: 'leads',         label: 'Leads'         },

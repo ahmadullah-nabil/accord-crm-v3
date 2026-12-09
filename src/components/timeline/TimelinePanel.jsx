@@ -22,24 +22,34 @@ import { Avatar }         from '../ui/Avatar.jsx'
 import { Skeleton }       from '../ui/Skeleton.jsx'
 import { TIMELINE_TYPES } from '../../services/timelineService.js'
 
+// step115b: the per-type tile colours (indigo / blue / purple / orange / amber / yellow / emerald) collapsed under the
+// blue/purple -> teal/grey remap, so every tile is now grey and every event carries its type as a text chip (EVENT_LABEL).
 // ── Event type → visual config ────────────────────────────────────────────────
 const EVENT_CONFIG = {
   // System events
-  [TIMELINE_TYPES.LEAD_CREATED]:       { icon: UserPlus,      bg: 'bg-indigo-50', fg: 'text-indigo-600'  },
-  [TIMELINE_TYPES.LEAD_STAGE_CHANGED]: { icon: ArrowRight,    bg: 'bg-teal-50',   fg: 'text-teal-600'    },
+  [TIMELINE_TYPES.LEAD_CREATED]:       { icon: UserPlus,      bg: 'bg-gray-100', fg: 'text-gray-600'  },
+  [TIMELINE_TYPES.LEAD_STAGE_CHANGED]: { icon: ArrowRight,    bg: 'bg-gray-100', fg: 'text-gray-600'    },
   [TIMELINE_TYPES.LEAD_UPDATED]:       { icon: FileText,      bg: 'bg-gray-100',  fg: 'text-gray-500'    },
-  [TIMELINE_TYPES.MEETING_SCHEDULED]:  { icon: Calendar,      bg: 'bg-blue-50',   fg: 'text-blue-600'    },
-  [TIMELINE_TYPES.MEETING_COMPLETED]:  { icon: CheckCircle2,  bg: 'bg-emerald-50',fg: 'text-emerald-600' },
-  [TIMELINE_TYPES.MEETING_UPDATED]:    { icon: Calendar,      bg: 'bg-blue-50',   fg: 'text-blue-600'    },
-  [TIMELINE_TYPES.TASK_CREATED]:       { icon: FileText,      bg: 'bg-amber-50',  fg: 'text-amber-600'   },
-  [TIMELINE_TYPES.TASK_COMPLETED]:     { icon: CheckCircle2,  bg: 'bg-emerald-50',fg: 'text-emerald-600' },
+  [TIMELINE_TYPES.MEETING_SCHEDULED]:  { icon: Calendar,      bg: 'bg-gray-100', fg: 'text-gray-600'    },
+  [TIMELINE_TYPES.MEETING_COMPLETED]:  { icon: CheckCircle2,  bg: 'bg-gray-100', fg: 'text-gray-600' },
+  [TIMELINE_TYPES.MEETING_UPDATED]:    { icon: Calendar,      bg: 'bg-gray-100', fg: 'text-gray-600'    },
+  [TIMELINE_TYPES.TASK_CREATED]:       { icon: FileText,      bg: 'bg-gray-100', fg: 'text-gray-600'   },
+  [TIMELINE_TYPES.TASK_COMPLETED]:     { icon: CheckCircle2,  bg: 'bg-gray-100', fg: 'text-gray-600' },
   [TIMELINE_TYPES.TASK_REOPENED]:      { icon: RotateCcw,     bg: 'bg-gray-100',  fg: 'text-gray-500'    },
   // User-generated entries
-  [TIMELINE_TYPES.NOTE_ADDED]:         { icon: StickyNote,    bg: 'bg-yellow-50', fg: 'text-yellow-600'  },
-  [TIMELINE_TYPES.FOLLOWUP_LOGGED]:    { icon: Phone,         bg: 'bg-purple-50', fg: 'text-purple-600'  },
-  [TIMELINE_TYPES.FOLLOWUP_SCHEDULED]: { icon: Clock,         bg: 'bg-orange-50', fg: 'text-orange-600'  },
-  [TIMELINE_TYPES.MEETING_NOTE_ADDED]: { icon: Users,         bg: 'bg-blue-50',   fg: 'text-blue-600'    },
-  [TIMELINE_TYPES.EMAIL_SENT]:         { icon: Mail,          bg: 'bg-teal-50',   fg: 'text-teal-600'    },
+  [TIMELINE_TYPES.NOTE_ADDED]:         { icon: StickyNote,    bg: 'bg-gray-100', fg: 'text-gray-600'  },
+  [TIMELINE_TYPES.FOLLOWUP_LOGGED]:    { icon: Phone,         bg: 'bg-gray-100', fg: 'text-gray-600'  },
+  [TIMELINE_TYPES.FOLLOWUP_SCHEDULED]: { icon: Clock,         bg: 'bg-gray-100', fg: 'text-gray-600'  },
+  [TIMELINE_TYPES.MEETING_NOTE_ADDED]: { icon: Users,         bg: 'bg-gray-100', fg: 'text-gray-600'    },
+  [TIMELINE_TYPES.EMAIL_SENT]:         { icon: Mail,          bg: 'bg-gray-100', fg: 'text-gray-600'    },
+}
+
+const EVENT_LABEL = {
+  [TIMELINE_TYPES.LEAD_CREATED]: 'Created', [TIMELINE_TYPES.LEAD_STAGE_CHANGED]: 'Stage', [TIMELINE_TYPES.LEAD_UPDATED]: 'Update',
+  [TIMELINE_TYPES.MEETING_SCHEDULED]: 'Meeting', [TIMELINE_TYPES.MEETING_COMPLETED]: 'Meeting', [TIMELINE_TYPES.MEETING_UPDATED]: 'Meeting',
+  [TIMELINE_TYPES.TASK_CREATED]: 'Task', [TIMELINE_TYPES.TASK_COMPLETED]: 'Task', [TIMELINE_TYPES.TASK_REOPENED]: 'Task',
+  [TIMELINE_TYPES.NOTE_ADDED]: 'Note', [TIMELINE_TYPES.FOLLOWUP_LOGGED]: 'Follow-up', [TIMELINE_TYPES.FOLLOWUP_SCHEDULED]: 'Follow-up',
+  [TIMELINE_TYPES.MEETING_NOTE_ADDED]: 'Meeting note', [TIMELINE_TYPES.EMAIL_SENT]: 'Email',
 }
 
 const FOLLOWUP_ICONS = { Call: Phone, Email: Mail, Visit: Users, Demo: Users, Meeting: Calendar }
@@ -85,6 +95,7 @@ function TimelineEvent({ event, isLast }) {
         <div className="flex items-start gap-1.5 justify-between">
           <div className="flex-1 min-w-0">
             <p className="text-xs text-gray-700 leading-snug">
+              {EVENT_LABEL[event.type] && <span className="badge bg-chip-grey-bg text-chip-grey mr-1.5 align-middle">{EVENT_LABEL[event.type]}</span>}
               {event.actor && (
                 <span className="font-semibold text-gray-900">{event.actor} </span>
               )}
@@ -96,7 +107,7 @@ function TimelineEvent({ event, isLast }) {
 
             {/* Follow-up type badge */}
             {meta.followupType && (
-              <span className="inline-flex items-center gap-0.5 mt-0.5 px-1.5 py-0.5 bg-purple-50 text-purple-600 rounded text-xs font-semibold">
+              <span className="inline-flex items-center gap-0.5 mt-0.5 px-1.5 py-0.5 bg-chip-grey-bg text-chip-grey rounded text-xs font-semibold">
                 {meta.followupType}
               </span>
             )}
@@ -132,14 +143,14 @@ function TimelineEvent({ event, isLast }) {
           <div className="mt-2 space-y-2">
             {/* Note body */}
             {meta.body && (
-              <p className="text-xs text-gray-700 bg-yellow-50 border border-yellow-100 rounded-lg p-2.5 leading-relaxed whitespace-pre-wrap">
+              <p className="text-xs text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-2.5 leading-relaxed whitespace-pre-wrap">
                 {meta.body}
               </p>
             )}
 
             {/* Follow-up outcome */}
             {meta.outcome && (
-              <p className="text-xs text-gray-700 bg-purple-50 border border-purple-100 rounded-lg p-2.5 leading-relaxed whitespace-pre-wrap">
+              <p className="text-xs text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-2.5 leading-relaxed whitespace-pre-wrap">
                 {meta.outcome}
               </p>
             )}
@@ -170,26 +181,26 @@ function TimelineEvent({ event, isLast }) {
 
             {/* Meeting note fields */}
             {meta.summary && (
-              <div className="bg-blue-50 border border-blue-100 rounded-lg p-2.5 space-y-2">
+              <div className="bg-gray-50 border border-gray-200 rounded-lg p-2.5 space-y-2">
                 <div>
-                  <p className="text-xs font-semibold text-blue-500 uppercase tracking-wide mb-0.5">Summary</p>
+                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-0.5">Summary</p>
                   <p className="text-xs text-gray-700 leading-relaxed whitespace-pre-wrap">{meta.summary}</p>
                 </div>
                 {meta.decisions && (
                   <div>
-                    <p className="text-xs font-semibold text-blue-500 uppercase tracking-wide mb-0.5">Decisions</p>
+                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-0.5">Decisions</p>
                     <p className="text-xs text-gray-700 leading-relaxed whitespace-pre-wrap">{meta.decisions}</p>
                   </div>
                 )}
                 {meta.nextActions && (
                   <div>
-                    <p className="text-xs font-semibold text-blue-500 uppercase tracking-wide mb-0.5">Next Actions</p>
+                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-0.5">Next Actions</p>
                     <p className="text-xs text-gray-700 leading-relaxed whitespace-pre-wrap">{meta.nextActions}</p>
                   </div>
                 )}
                 {Array.isArray(meta.attendees) && meta.attendees.length > 0 && (
                   <div>
-                    <p className="text-xs font-semibold text-blue-500 uppercase tracking-wide mb-0.5">Attendees</p>
+                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-0.5">Attendees</p>
                     <p className="text-xs text-gray-600">{meta.attendees.join(', ')}</p>
                   </div>
                 )}

@@ -17,6 +17,8 @@ import { PendingInviteBanner }  from '../components/auth/PendingInviteBanner.jsx
 import { ErrorBoundary } from '../components/ui/ErrorBoundary.jsx'
 import { CompanySessionBanner } from '../components/layout/CompanySessionBanner.jsx'
 import { useCompanySessionWatch } from '../hooks/useCompanySessionWatch.js'
+import { useDetailRedirects } from '../hooks/useDetailRedirects.js'
+import { ToastHost } from '../components/ui/ToastHost.jsx'
 
 export function AppLayout() {
   const { mobileMenuOpen, closeMobileMenu } = useUiStore()
@@ -38,6 +40,9 @@ export function AppLayout() {
   // Same rule as the two above: exactly once. A second mount would register a
   // second keydown listener and Ctrl+K would toggle twice per press.
   useCommandMenu()
+
+  // step115: openDetail(id) on the task / meeting stores navigates to the full page. Exactly once.
+  useDetailRedirects()
 
   // step073 — company switch. `epoch` changes once per completed switch: it is the
   // React key on the routed page and the command menu, so both remount with fresh
@@ -101,7 +106,7 @@ export function AppLayout() {
       {/* Sidebar — hidden on mobile unless open */}
       <div
         className={`
-          fixed inset-y-0 left-0 z-40 lg:relative lg:z-auto lg:flex lg:flex-col
+          fixed inset-y-0 left-0 z-40 lg:relative lg:z-30 lg:flex lg:flex-col
           transition-transform duration-120 ease-out
           ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
         `}
@@ -144,7 +149,7 @@ export function AppLayout() {
               overflow of its own. A page taller than the viewport overflows it
               exactly as before and <main> still scrolls; a shorter page just
               sits in a taller invisible box. */}
-          <div className="p-3 lg:p-4 animate-fade-in h-full">
+          <div className="p-6 animate-fade-in h-full">
             {membershipLoading
               ? (
                 <div aria-busy="true" aria-label="Loading" className="space-y-2">
@@ -161,6 +166,7 @@ export function AppLayout() {
           and outside <main> so page scroll position is untouched when it opens.
           It returns null when closed; there is no cost to mounting it here. */}
       <CommandMenu key={epoch} />
+      <ToastHost />
     </div>
   )
 }
