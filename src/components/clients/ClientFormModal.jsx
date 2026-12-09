@@ -89,7 +89,7 @@ export function ClientFormModal() {
   const { names: memberNames } = useAssignableMembers()
   const { getSelectableModules, splitModules, isError: modulesError } = useOrgModules()
   const { data: contacts = [] }      = useContacts({ enabled: isModuleEnabled('contacts') })
-  const { data: opportunities = [] } = useOpportunities()
+  const { data: opportunities = [] } = useOpportunities({ enabled: isModuleEnabled('opportunities') })
 
   const isOpen = addModalOpen || editModalOpen
   const isEdit = editModalOpen
@@ -392,6 +392,8 @@ export function ClientFormModal() {
                     </select>
                   </FormField>
                   )}
+                  {/* step113: Opportunities is off. A client that is already linked keeps showing it as plain text. */}
+                  {isModuleEnabled('opportunities') ? (
                   <FormField label="Opportunity">
                     <select className="input-base" value={form.opportunityId} onChange={set('opportunityId')}>
                       <option value="">— None</option>
@@ -400,6 +402,7 @@ export function ClientFormModal() {
                       ))}
                     </select>
                   </FormField>
+                  ) : null}
                 </FormRow>
 
                 <FormField label="Notes">

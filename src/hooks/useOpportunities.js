@@ -20,13 +20,13 @@ export const oppKeys = {
 }
 
 // ── useOpportunities ──────────────────────────────────────────────────────────
-export function useOpportunities() {
+export function useOpportunities({ enabled = true } = {}) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   return useQuery({
     queryKey: oppKeys.all(),
     queryFn:  getOpportunities,
     staleTime: 1000 * 60 * 2,
-    enabled:   isAuthenticated,
+    enabled:   isAuthenticated && enabled,
   })
 }
 

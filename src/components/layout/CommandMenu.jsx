@@ -36,7 +36,6 @@ import { useGlobalSearch }  from '../../hooks/useGlobalSearch.js'
 import { MIN_QUERY_LENGTH } from '../../services/searchService.js'
 import { useLeadsStore }         from '../../stores/leadsStore.js'
 import { useProspectsStore }     from '../../stores/prospectsStore.js'
-import { useOpportunitiesStore } from '../../stores/opportunitiesStore.js'
 import { useMeetingsStore }      from '../../stores/meetingsStore.js'
 import { useTasksStore }         from '../../stores/tasksStore.js'
 import { useClientsStore }       from '../../stores/clientsStore.js'
@@ -45,7 +44,6 @@ import { useClientsStore }       from '../../stores/clientsStore.js'
 const ENTITY_UI = {
   lead:        { icon: Target,      route: '/leads',         store: useLeadsStore },
   prospect:    { icon: ListChecks,  route: '/prospects',     store: useProspectsStore, detailRoute: (id) => `/prospects/${id}` },
-  opportunity: { icon: Briefcase,   route: '/opportunities', store: useOpportunitiesStore },
   meeting:     { icon: Calendar,    route: '/meetings',      store: useMeetingsStore },
   task:        { icon: CheckSquare, route: '/tasks',         store: useTasksStore },
 }
@@ -55,7 +53,6 @@ const NAV_COMMANDS = [
   { label: 'Leads',         to: '/leads',         icon: Target },
   { label: 'Prospects',     to: '/prospects',     icon: ListChecks },
   { label: 'Clients',       to: '/clients',       icon: BadgeCheck },
-  { label: 'Opportunities', to: '/opportunities', icon: Briefcase },
   { label: 'Tasks',         to: '/tasks',         icon: CheckSquare },
   { label: 'Meetings',      to: '/meetings',      icon: Calendar },
   { label: 'Notifications', to: '/notifications', icon: Bell },
@@ -78,7 +75,6 @@ const CREATE_COMMANDS = [
   { label: 'New prospect',    route: '/prospects',     store: useProspectsStore,     icon: ListChecks },
   { label: 'New lead',        route: '/leads',         store: useLeadsStore,         icon: Target },
   { label: 'New client',      route: '/clients',       store: useClientsStore,       icon: BadgeCheck },
-  { label: 'New opportunity', route: '/opportunities', store: useOpportunitiesStore, icon: Briefcase },
   { label: 'New task',        route: '/tasks',         store: useTasksStore,         icon: CheckSquare },
   { label: 'New meeting',     route: '/meetings',      store: useMeetingsStore,      icon: Calendar },
 ]

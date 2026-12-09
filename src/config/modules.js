@@ -5,11 +5,11 @@
 // Admin/account pages (Members, Modules, Settings…) are not modules.
 
 export const ENABLED_MODULES = [
-  'dashboard', 'leads', 'prospects', 'clients', 'opportunities',
+  'dashboard', 'leads', 'prospects', 'clients',
   'tasks', 'meetings', 'notifications', 'analytics',
 ]
 
-export const DISABLED_MODULES = ['contacts']
+export const DISABLED_MODULES = ['contacts', 'opportunities']
 
 export function isModuleEnabled(key, enabled = ENABLED_MODULES) {
   return enabled.includes(String(key || '').toLowerCase())
@@ -38,5 +38,6 @@ export function filterByModule(items, getKey, enabled = ENABLED_MODULES) {
 /** Related-to choices for tasks/meetings: 'Contact' is dropped while Contacts is off,
  *  but a record that already points at a contact still shows its current value. */
 export function relatedTypeOptions(types, current, enabled = ENABLED_MODULES) {
-  return types.filter((t) => t !== 'Contact' || isModuleEnabled('contacts', enabled) || t === current)
+  return types.filter((t) => (t !== 'Contact' || isModuleEnabled('contacts', enabled) || t === current)
+    && (t !== 'Opportunity' || isModuleEnabled('opportunities', enabled) || t === current))
 }

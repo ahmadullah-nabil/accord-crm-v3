@@ -25,6 +25,7 @@ import { todayLocal } from '../lib/dates.js'
 import { computeLeadValue, effectiveLeadValue, toAmount } from '../lib/leadValue.js'
 import { statusOf, LEAD_STATUS_KEYS } from '../lib/leadStatus.js'
 import { describeDbError } from '../lib/bulkDelete.js'
+import { withNotConverted } from '../lib/leadScope.js'
 
 // ── Field mappers ─────────────────────────────────────────────────────────────
 
@@ -71,6 +72,9 @@ function toApp(row) {
     ownerId:      row.owner_id      ?? null,
     contactId:    row.contact_id    ?? null,   // UUID of originating contact (if converted)
     orgId:        row.org_id        ?? null,   // step100: lets the UI see a company mismatch
+    // step113: set once the lead is converted. null = still a lead.
+    convertedClientId: row.converted_client_id ?? null,
+    convertedAt:  row.converted_at  ?? null,
   }
 }
 
@@ -140,10 +144,11 @@ function toDb(payload) {
 // ── Fetch all leads ───────────────────────────────────────────────────────────
 
 export async function getLeads() {
-  const { data, error } = await supabase
+  // step113: converted leads are not part of the Leads section.
+  const { data, error } = await withNotConverted(() => supabase
     .from('leads')
     .select('*')
-    .order('last_activity', { ascending: false })
+    .order('last_activity', { ascending: false }))
 
   if (error) throwClassified(error)
   return (data ?? []).map(toApp)
@@ -165,9 +170,9 @@ export async function getLeads() {
 // bucket a half-written row belongs to.
 
 export async function getLeadStageFacets() {
-  const { data, error } = await supabase
+  const { data, error } = await withNotConverted(() => supabase
     .from('leads')
-    .select('stage, assignee, status')
+    .select('stage, assignee, status'))
 
   if (error) throwClassified(error)
 

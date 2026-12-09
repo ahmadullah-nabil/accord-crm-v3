@@ -32,6 +32,8 @@ import {
 } from '../services/notificationsService.js'
 import { todayLocal, localISODate } from '../lib/dates.js'
 import { OPEN_LEAD_STATUSES } from '../lib/leadStatus.js'
+import { isModuleEnabled } from '../config/modules.js'
+import { withNotConverted } from '../lib/leadScope.js'
 
 // ── Thresholds ────────────────────────────────────────────────────────────────
 const STALE_OPP_DAYS     = 14    // opportunity with no activity for 14 days
@@ -132,7 +134,8 @@ async function runIntelligenceScan(userId, qc) {
   }
 
   // ── Stale opportunities ────────────────────────────────────────────────────
-  try {
+  // step113: skipped while the Opportunities module is off (no new alerts).
+  if (isModuleEnabled('opportunities')) try {
     const staleDate = (() => {
       const d = new Date(); d.setDate(d.getDate() - STALE_OPP_DAYS)
       return localISODate(d)
@@ -167,12 +170,12 @@ async function runIntelligenceScan(userId, qc) {
       return localISODate(d)
     })()
 
-    const { data: leads } = await supabase
+    const { data: leads } = await withNotConverted(() => supabase
       .from('leads')
       .select('id, name, company, stage, last_activity, assignee')
       .in('status', OPEN_LEAD_STATUSES)   // step099: only Active leads are "open"
       .not('stage', 'in', '("Won","Lost")')
-      .lt('last_activity', inactiveDate)
+      .lt('last_activity', inactiveDate))
 
     for (const lead of leads ?? []) {
       if (skip('lead_inactive', lead.id)) continue

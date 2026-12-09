@@ -15,6 +15,7 @@
 // the new lead is deleted again, so a failure never leaves an orphan lead.
 
 import { supabase }        from '../lib/supabaseClient.js'
+import { withNotConverted } from '../lib/leadScope.js'
 import { throwClassified } from '../lib/supabaseErrors.js'
 import { toProspect, convertBlockReason, statusParam, PAGE_SIZE } from '../lib/prospectsData.js'
 import { insertLead, removeLead } from './leadsService.js'
@@ -147,10 +148,15 @@ export async function searchClientsForLink(term) {
 }
 
 export async function searchLeadsForLink(term) {
-  let q = supabase.from('leads').select('id, company, name').order('company').limit(20)
   const t = txt(term)
-  if (t) q = q.ilike('company', `%${t.replace(/[%_\\]/g, (c) => `\\${c}`)}%`)
-  const { data, error } = await q
+  const pattern = t ? `%${t.replace(/[%_\\]/g, (c) => `\\${c}`)}%` : null
+  const build = () => {
+    let q = supabase.from('leads').select('id, company, name').order('company').limit(20)
+    if (pattern) q = q.ilike('company', pattern)
+    return q
+  }
+  // step113: a converted lead is not offered as a link target.
+  const { data, error } = await withNotConverted(build)
   if (error) throwClassified(error)
   return (data ?? []).map((l) => ({ id: l.id, title: l.company || 'Unnamed lead', subtitle: l.name || '' }))
 }

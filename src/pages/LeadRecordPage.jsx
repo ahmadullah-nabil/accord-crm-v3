@@ -19,10 +19,9 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { Target, RefreshCw, ArrowLeft, Mail, Phone, Pencil, Trash2, TrendingUp, Plus } from 'lucide-react'
+import { Target, RefreshCw, ArrowLeft, Mail, Phone, Pencil, Trash2, TrendingUp, Plus, BadgeCheck } from 'lucide-react'
 
 import { useLeadsStore }         from '../stores/leadsStore.js'
-import { useOpportunitiesStore } from '../stores/opportunitiesStore.js'
 import { useLeadPermissions }    from '../hooks/usePermissions.js'
 import { useTimeline }           from '../hooks/useTimeline.js'
 import { useLeadMeetings }       from '../hooks/useMeetings.js'
@@ -39,6 +38,9 @@ import { PRIORITY_COLORS }       from '../stores/leadsStore.js'
 import { LeadStatusChip, LeadStatusMenu } from '../components/leads/LeadStatus.jsx'
 import { statusOf } from '../lib/leadStatus.js'
 import { EmailComposer }         from '../components/email/EmailComposer.jsx'
+import { getLeadById } from '../services/leadsService.js'
+import { isConvertedLead } from '../lib/leadScope.js'
+import { useClients } from '../hooks/useClients.js'
 import { ConvertToClientButton } from '../components/clients/ConvertToClientButton.jsx'
 import { LeadRail }              from '../components/leads/LeadRail.jsx'
 import { LeadInfoBlock }         from '../components/leads/LeadInfoBlock.jsx'
@@ -55,7 +57,6 @@ import { MeetingDetailPanel } from '../components/meetings/MeetingDetailPanel.js
 import { TaskFormModal }      from '../components/tasks/TaskFormModal.jsx'
 import { TaskDetailPanel }    from '../components/tasks/TaskDetailPanel.jsx'
 import { ErrorBoundary } from '../components/ui/ErrorBoundary.jsx'
-import { OppFormModal }       from '../components/opportunities/OppFormModal.jsx'
 
 const HIDE_KEY = 'accord.leadHistory.hideSystem'
 
@@ -77,8 +78,27 @@ export function LeadRecordPage() {
   // holds leads (we came from the table) there is nothing to fetch.
   useEffect(() => { if (useLeadsStore.getState().leads.length === 0) initialize() }, [initialize])
 
-  const lead  = leads.find((l) => l.id === id) ?? null
-  const perms = useLeadPermissions(lead)
+  // step113: a converted lead is no longer in the store (the Leads section hides it),
+  // but its own page still opens by direct link — fetched by id, never filtered.
+  const storeLead = leads.find((l) => l.id === id) ?? null
+  const [direct, setDirect] = useState({ id: null, lead: null, done: false })
+  useEffect(() => {
+    if (storeLead || isLoading || !id) return undefined
+    let alive = true
+    getLeadById(id)
+      .then((row) => { if (alive) setDirect({ id, lead: row, done: true }) })
+      .catch(() => { if (alive) setDirect({ id, lead: null, done: true }) })
+    return () => { alive = false }
+  }, [id, storeLead, isLoading])
+  const directLead = direct.id === id ? direct.lead : null
+  const directDone = direct.id === id && direct.done
+  const lead  = storeLead ?? directLead
+  const converted = isConvertedLead(lead)
+  const { data: allClients = [] } = useClients()
+  const convertedClient = converted ? (allClients.find((c) => c.id === lead.convertedClientId) ?? null) : null
+  const basePerms = useLeadPermissions(lead)
+  // A converted lead is read-only: no edit, no status change, no convert.
+  const perms = converted ? { ...basePerms, canEdit: false, canConvert: false } : basePerms
 
   const [composerOpen, setComposerOpen] = useState(false)
   const [dialogOpen, setDialogOpen]     = useState(false)
@@ -128,21 +148,6 @@ export function LeadRecordPage() {
     timer.current = setTimeout(() => setHighlightId(null), 2500)
   }
 
-  const handleConvert = () => {
-    if (!lead) return
-    useOpportunitiesStore.getState().openAddModalWithPrefill({
-      name:         `${lead.company} — Opportunity`,
-      company:      lead.company,
-      contactName:  lead.name,
-      email:        lead.email,
-      phone:        lead.phone,
-      assignee:     lead.assignee,
-      value:        String(lead.value || ''),
-      sourceLeadId: lead.id,
-      stage:        'Qualified',
-      probability:  30,
-    })
-  }
 
   const handleDelete = () => {
     if (!lead) return
@@ -160,7 +165,7 @@ export function LeadRecordPage() {
   if (error && !isLoading) {
     return <CentredState title="Failed to load lead" detail={error} actionLabel="Retry" onAction={() => initialize()} />
   }
-  if (!lead && !isLoading && leads.length > 0) {
+  if (!lead && !isLoading && directDone) {
     return (
       <CentredState title="Lead not found"
         detail="It may have been deleted, or you may not have access to it."
@@ -208,10 +213,9 @@ export function LeadRecordPage() {
                   {perms.canEdit && <IconBtn onClick={() => openEditModal(lead.id)} label="Edit lead"><Pencil size={16} /></IconBtn>}
                   {hasValue(lead.email) && <IconBtn onClick={() => setComposerOpen(true)} label={`Email ${lead.name || lead.company}`}><Mail size={16} /></IconBtn>}
                   {hasValue(lead.phone) && <IconBtn href={`tel:${lead.phone}`} label={`Call ${lead.phone}`}><Phone size={16} /></IconBtn>}
-                  {perms.canConvert && <ConvertToClientButton lead={lead} />}
+                  {perms.canConvert && !converted && <ConvertToClientButton lead={lead} />}
                   {/* step091: rarely used / destructive actions live in the "…" menu, with words. */}
                   <OverflowMenu items={[
-                    perms.canConvert && { label: 'Convert to opportunity', icon: TrendingUp, onClick: handleConvert },
                     perms.canDelete && { label: 'Delete lead', icon: Trash2, danger: true, onClick: handleDelete },
                   ]} />
                   <button type="button" onClick={() => setDialogOpen(true)} className="btn-primary min-h-10 ml-1">
@@ -219,6 +223,20 @@ export function LeadRecordPage() {
                   </button>
                 </div>
               </header>
+
+              {converted && (
+                <div className="flex flex-wrap items-center gap-2 px-4 py-2 bg-emerald-50 border-b border-emerald-100 text-sm text-emerald-800 flex-shrink-0" role="status">
+                  <BadgeCheck size={14} />
+                  <span>
+                    Converted to client{' '}
+                    <strong className="font-semibold">{convertedClient?.name || 'this client'}</strong>
+                  </span>
+                  <button type="button" onClick={() => navigate(`/clients/${lead.convertedClientId}`)}
+                          className="underline font-medium hover:text-emerald-900 min-h-9 px-1">
+                    Open client
+                  </button>
+                </div>
+              )}
 
               {/* One scroll container for everything below the header */}
               <div className="flex-1 min-h-0 overflow-y-auto">
@@ -267,7 +285,6 @@ export function LeadRecordPage() {
       <MeetingDetailPanel />
       <TaskFormModal />
       <TaskDetailPanel />
-      <OppFormModal />
     </>
   )
 }

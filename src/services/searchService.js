@@ -29,6 +29,7 @@
 // policies do their job.
 
 import { isModuleEnabled } from '../config/modules.js'
+import { withNotConverted } from '../lib/leadScope.js'
 import { supabase } from '../lib/supabaseClient.js'
 import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
 import { statusOf, leadStatusLabel, DEFAULT_LEAD_STATUS } from '../lib/leadStatus.js'
@@ -114,21 +115,6 @@ const ENTITIES = [
     }),
   },
   {
-    type:    'opportunity',
-    label:   'Opportunities',
-    table:   'opportunities',
-    columns: 'id, title, company, email, stage, value, assignee',
-    search:  ['title', 'company', 'email'],
-    order:   { column: 'last_activity', ascending: false },
-    toResult: (r) => ({
-      id:        r.id,
-      type:      'opportunity',
-      title:     r.title || 'Untitled opportunity',
-      subtitle:  [r.company, r.assignee].filter(Boolean).join(' · '),
-      meta:      r.stage || '',
-    }),
-  },
-  {
     type:    'meeting',
     label:   'Meetings',
     table:   'meetings',
@@ -183,21 +169,24 @@ export async function searchAll(rawQuery, { limit = SEARCH_LIMIT, signal } = {})
 
   const settled = await Promise.allSettled(
     ENTITIES.filter((e) => e.type !== 'contact' || isModuleEnabled('contacts')).map(async (entity) => {
-      let request = supabase
-        .from(entity.table)
-        .select(entity.columns)
-        .or(orIlike(entity.search, term))
-        .limit(limit)
+      const build = () => {
+        let request = supabase
+          .from(entity.table)
+          .select(entity.columns)
+          .or(orIlike(entity.search, term))
+          .limit(limit)
 
-      if (entity.order) {
-        request = request.order(entity.order.column, {
-          ascending:   entity.order.ascending,
-          nullsFirst:  false,
-        })
+        if (entity.order) {
+          request = request.order(entity.order.column, {
+            ascending:   entity.order.ascending,
+            nullsFirst:  false,
+          })
+        }
+        if (signal) request = request.abortSignal(signal)
+        return request
       }
-      if (signal) request = request.abortSignal(signal)
-
-      const { data, error } = await request
+      // step113: converted leads are not searchable as leads.
+      const { data, error } = entity.type === 'lead' ? await withNotConverted(build) : await build()
       if (error) throw Object.assign(error, { entity: entity.type })
 
       return {

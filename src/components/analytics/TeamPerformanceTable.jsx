@@ -39,6 +39,7 @@ function RepRow({ rep, rank }) {
       <Avatar name={rep.name} size="sm" />
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-gray-900 leading-tight">{rep.name}</p>
+        {rep.quota != null && (
         <div className="flex items-center gap-3 mt-1">
           {/* Quota bar */}
           <div className="flex-1 max-w-[100px] h-1.5 bg-gray-100 rounded-full overflow-hidden">
@@ -51,18 +52,23 @@ function RepRow({ rep, rank }) {
             {rep.quota}% quota
           </span>
         </div>
+        )}
       </div>
 
       {/* Stats */}
       <div className="flex items-center gap-4 flex-shrink-0 text-right">
+        {rep.deals != null && (
         <div>
           <p className="text-xs font-bold text-gray-900">{rep.deals}</p>
           <p className="text-xs text-gray-400">deals</p>
         </div>
+        )}
+        {rep.revenue != null && (
         <div>
           <p className="text-xs font-bold text-gray-900">{fmtCurrency(rep.revenue)}</p>
           <p className="text-xs text-gray-400">revenue</p>
         </div>
+        )}
         <div>
           <p className="text-xs font-bold text-gray-900">{rep.meetings}</p>
           <p className="text-xs text-gray-400">meetings</p>

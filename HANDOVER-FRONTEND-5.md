@@ -1532,3 +1532,38 @@ A real browser render (the Node test renders the form on the server; the dialog'
 - **050:** new section 7c: `REVOKE ALL … FROM PUBLIC, anon` on all nine functions, `GRANT EXECUTE … TO authenticated` on all but the trigger function `client_terms_set_updated_at`. No function body or policy changed.
 - **049:** adds `user_admin_log_tenant_isolation` (RESTRICTIVE, FOR ALL, `org_id = current_org_id() AND is_org_member(org_id)`, using and with check) before the existing SELECT policy.
 - Not run anywhere. On your live database nothing needs to be re-run for the 069 fix (it is a read-only file); re-running 050 / 049 is optional and idempotent.
+
+## 45. step113 — Opportunities disabled · converted leads leave the Leads section
+
+### Run order
+Run `supabase/clean-install/051_leads_converted_client.sql` in the SQL Editor (after 050). Idempotent, one transaction, pre-check first. It prints a NOTICE with the backfill row count ("linked N lead(s) to their client; M of them were set to Onboarded"). Then run `069_migration_state.sql` (four new `051` rows). No RLS, grant, role or `custom_access_token_hook` change. **Until 051 is run the app still works:** the Leads queries fall back to the old unfiltered query (the converted lead simply stays visible).
+
+### Part 1 — Opportunities off (`src/config/modules.js`)
+Removed from: sidebar, command palette (go-to and "New opportunity"), global search (and its hint text), dashboard quick action "New Deal", the default-module redirect map, the lead page "Convert to opportunity" and the Opportunity modal mounted on the lead and Leads pages, the client form's Opportunity picker (its query is no longer fetched), the stale-opportunity notification scan, and the Related-to choice on tasks/meetings (a task or meeting already linked to an opportunity still shows it). `/opportunities` and `/opportunities/:id` redirect to the dashboard. Tables, data, policies, `clients.opportunity_id` and all shared code are untouched. The settings default-module list already had no Opportunities.
+**Analytics fallback (hidden, not replaced):** Total revenue, Avg deal size and Deals won tiles, and the Revenue chart, came only from won opportunities, so they are hidden (the lead-money tiles, Leads, Meetings, Task completion stay; the lead list widens). Team performance no longer queries opportunities: the deals, revenue and quota parts are hidden, and reps are ordered by meetings + tasks.
+
+### Part 2 — converted leads
+- **DB (051):** `leads.converted_client_id` (FK to clients, ON DELETE SET NULL), `leads.converted_at`, index `(org_id, converted_client_id)`; backfill from `clients.lead_id` (earliest client per lead) and set those leads to Onboarded; `convert_lead_to_client()` now also sets both columns in the same transaction (still SECURITY INVOKER, same signature, explicit REVOKE … FROM PUBLIC, anon / GRANT … TO authenticated; History entry unchanged).
+- **One helper:** `src/lib/leadScope.js` (`notConverted`, `withNotConverted` with the missing-column fallback, `isConvertedLead`). Applied to: `getLeads` (this feeds the Leads list, Kanban, summary counts, next/previous, the Leads filters and their options, bulk selection and "all matching" delete, export, the leads store, and the Dashboard "my leads"/workspace widgets), `getLeadStageFacets` (Dashboard Lead Overview: stage counts), global search (leads group), the inactive-lead notification scan, and the prospect "link to a lead" picker.
+- **Deliberately not filtered:** Analytics lead and conversion/win figures, `getLeadById` (direct link), and the importer's duplicate lookup. Status filter keeps its values; Onboarded now means Onboarded and not converted.
+- **Import:** a company that matches a converted lead is skipped, reported as "already exists (converted to a client)".
+- **Client deleted:** a `BEFORE DELETE` trigger on `clients` sets the origin lead back to Active (only if it is still Onboarded and linked to that client) and the FK then clears the link, so the lead reappears. This covers every delete path, no policy changed. The app reloads Leads after a client delete.
+- **Pages:** the client page header button reads **Origin lead** (only when the client has a `lead_id`). A converted lead's page (opened by direct link or from the client) shows "Converted to client <name>" with an **Open client** button; Edit, the status menu and Convert to client are disabled. After conversion the app goes to the new client and refreshes Leads, Clients, tasks and the dashboard with the shared helper (as before).
+- **Left out:** the optional "Include converted leads" filter (it would need a second query path for every count). Converted leads are reachable from the client.
+
+### Tests and checks
+`t113` (20): the filter in each place (list/counts source, stage facets, search, prospect picker), `getLeadById` unfiltered, fallback when 051 is missing, import skip of a converted lead (and when 051 is missing), module switch and route redirects, related-to options, no Opportunities entry in the nav files, and text checks of 051 (columns, FK, index, backfill, conversion sets both columns, trigger, REVOKE/GRANT, no policy change) and the 069 rows. Build clean; undefined-identifier lint clean on every changed file.
+
+### Manual tests
+1. Sidebar, mobile menu, Ctrl+K, global search, dashboard and lead/client pages: no Opportunities anywhere. A new task: Related to has no Opportunity.
+2. Open `/opportunities` and `/opportunities/<id>`: you land on the dashboard.
+3. Analytics: no revenue/deals tiles, no revenue chart; Team performance shows meetings and tasks.
+4. Convert a lead: you land on the client; the lead is gone from the Leads list, Kanban, counts, search, Dashboard lead overview and a Leads export.
+5. On the client, click **Origin lead**: the lead page opens with the "Converted to client …" banner; Edit, status and Convert are disabled; History shows "Converted to client".
+6. Re-import the tracker with that company: skipped as "already exists (converted to a client)".
+7. Analytics still counts the converted lead.
+8. Delete the test client: the lead is back in Leads as Active.
+9. Run 069: the four 051 rows are OK.
+
+### Could not test
+Migration 051 and the trigger (no database access): the text checks only; the backfill count is for you to read in the NOTICE. A browser run of the lead banner, Kanban and dashboard; the Analytics layout with the chart hidden.

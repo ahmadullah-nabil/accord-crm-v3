@@ -85,6 +85,7 @@ import {
 } from '../hooks/useAnalytics.js'
 
 import { AnalyticsKpiGrid }        from '../components/analytics/AnalyticsKpiGrid.jsx'
+import { isModuleEnabled } from '../config/modules.js'
 import { AnalyticsRevenueChart }   from '../components/analytics/AnalyticsRevenueChart.jsx'
 import { AnalyticsLeadList }       from '../components/analytics/AnalyticsLeadList.jsx'
 import { LeadStatsChart, LeadSourceChart } from '../components/analytics/LeadAnalyticsCharts.jsx'
@@ -183,10 +184,12 @@ export function AnalyticsPage() {
 
           {/* The one region that flexes. */}
           <div className={`grid grid-cols-1 xl:grid-cols-5 gap-2 ${SCROLL_REGION}`}>
+            {isModuleEnabled('opportunities') && (
             <div className={`xl:col-span-3 h-full ${CHART_FLOOR}`}>
               <AnalyticsRevenueChart data={revenue.data || []} isLoading={revenue.isLoading} fill />
             </div>
-            <div className={`xl:col-span-2 h-full ${CHART_FLOOR}`}>
+            )}
+            <div className={`${isModuleEnabled('opportunities') ? 'xl:col-span-2' : 'xl:col-span-5'} h-full ${CHART_FLOOR}`}>
               <AnalyticsLeadList data={leadStatuses.data} isLoading={leadStatuses.isLoading} fill />
             </div>
           </div>

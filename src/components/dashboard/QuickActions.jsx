@@ -11,7 +11,6 @@ const ACTIONS = [
   { id: 'new-task',   icon: CheckSquare, label: 'New Task',     color: 'text-purple-600', bg: 'bg-purple-50',  hover: 'hover:bg-purple-100', path: '/tasks'    },
   { id: 'log-call',   icon: Phone,       label: 'Log Call',     color: 'text-amber-600',  bg: 'bg-amber-50',   hover: 'hover:bg-amber-100',  path: '/leads'    },
   { id: 'new-report', icon: FileText,    label: 'New Report',   color: 'text-emerald-600',bg: 'bg-emerald-50', hover: 'hover:bg-emerald-100',path: '/analytics'},
-  { id: 'new-deal',   icon: Plus,        label: 'New Deal',     color: 'text-orange-600', bg: 'bg-orange-50',  hover: 'hover:bg-orange-100', path: '/leads'    },
 ]
 
 export function QuickActions() {

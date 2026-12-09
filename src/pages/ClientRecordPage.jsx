@@ -199,9 +199,9 @@ export function ClientRecordPage() {
                 <div className="flex flex-wrap items-center gap-1 justify-end">
                   {perms.canEdit && <IconBtn onClick={() => openEditModal(client.id)} label="Edit client"><Pencil size={16} /></IconBtn>}
                   {client.leadId && (
-                    <button type="button" onClick={() => navigate(`/leads/${client.leadId}`)} title="Open the lead this client came from"
+                    <button type="button" onClick={() => navigate(`/leads/${client.leadId}`)} title="Open the lead this client was converted from"
                       className="flex items-center gap-1 px-2.5 min-h-9 rounded-md text-sm font-medium text-gray-600 hover:text-teal-700 hover:bg-teal-50 transition-colors duration-120">
-                      <ExternalLink size={14} /> Original lead
+                      <ExternalLink size={14} /> Origin lead
                     </button>
                   )}
                   <OverflowMenu items={[

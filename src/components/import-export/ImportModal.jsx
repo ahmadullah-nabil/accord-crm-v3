@@ -410,11 +410,11 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                       </span>
                     </div>
                     <div className="max-h-[200px] overflow-y-auto divide-y divide-gray-50">
-                      {dedupeResult.duplicates.map(({ row, matchedOn }, i) => (
+                      {dedupeResult.duplicates.map(({ row, matchedOn, converted }, i) => (
                         <div key={i} className="px-4 py-2.5 bg-white flex items-center gap-3">
                           <div className="flex-1 min-w-0">
                             <p className="text-xs font-medium text-gray-700 truncate">{row.company || row.name}</p>
-                            <p className="text-xs text-gray-400">{matchedOn === 'company' ? 'already exists, skipped' : (row.email || row.phone)}</p>
+                            <p className="text-xs text-gray-400">{matchedOn === 'company' ? (converted ? 'already exists (converted to a client), skipped' : 'already exists, skipped') : (row.email || row.phone)}</p>
                           </div>
                           <span className="text-xs font-semibold px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full flex-shrink-0">
                             {matchedOn} match
@@ -482,7 +482,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                   </div>
                   {result.skipped?.length > 0 && (
                     <ResultList tone="amber" title={`${result.skipped.length} row${result.skipped.length !== 1 ? 's' : ''} skipped as duplicates (already exist)`}
-                      items={result.skipped.map((d) => `Row ${d.row._idx} · ${d.row.company || d.row.name}${d.inFile ? ' · repeated in this file' : ''}`)} />
+                      items={result.skipped.map((d) => `Row ${d.row._idx} · ${d.row.company || d.row.name}${d.inFile ? ' · repeated in this file' : ''}${d.converted ? ' · already exists (converted to a client)' : ''}`)} />
                   )}
                   {result.history.failures.length > 0 && (
                     <ResultList tone="red" title={`${result.history.failures.length} History or follow-up item${result.history.failures.length !== 1 ? 's' : ''} could not be saved (the leads were kept)`}

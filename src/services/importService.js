@@ -435,10 +435,12 @@ export async function detectDuplicates(validRows, entityTable) {
   // punctuation-insensitive) is never created again and never gets history a second time.
   // Also the second row of the same company inside the file. Not overridable.
   const companySeen = new Map()   // key → existing lead id | 'file'
+  const convertedIds = new Set()  // step113: ids of leads already converted to a client
   if (entityTable === 'leads') {
     for (const l of await fetchLeadCompanies()) {
       const k = companyKey(l.company)
       if (k && !companySeen.has(k)) companySeen.set(k, l.id)
+      if (l.converted_client_id) convertedIds.add(l.id)
     }
   }
 
@@ -449,7 +451,8 @@ export async function detectDuplicates(validRows, entityTable) {
 
     if (coKey && companySeen.has(coKey)) {
       duplicates.push({ row, existingId: companySeen.get(coKey), matchedOn: 'company', hard: true,
-                        inFile: companySeen.get(coKey) === 'file' })
+                        inFile: companySeen.get(coKey) === 'file',
+                        converted: convertedIds.has(companySeen.get(coKey)) })
       continue
     }
     if (coKey) companySeen.set(coKey, 'file')
@@ -466,11 +469,16 @@ export async function detectDuplicates(validRows, entityTable) {
   return { unique, duplicates }
 }
 
-/** Every lead's id + company in the active company (RLS-scoped), paged past the 1000-row cap. */
+/** Every lead's id + company in the active company (RLS-scoped), paged past the 1000-row cap.
+ *  step113: NOT scoped to non-converted leads — a converted lead still "exists". The
+ *  converted_client_id column is read for the message; if 051 is not run it is skipped. */
 async function fetchLeadCompanies() {
   const out = []
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from('leads').select('id, company').range(from, from + 999)
+    let { data, error } = await supabase.from('leads').select('id, company, converted_client_id').range(from, from + 999)
+    if (error && (error.code === '42703' || /converted_client_id/.test(error.message || ''))) {
+      ;({ data, error } = await supabase.from('leads').select('id, company').range(from, from + 999))
+    }
     if (error) throw new Error(error.message)
     out.push(...(data ?? []))
     if ((data?.length ?? 0) < 1000) break

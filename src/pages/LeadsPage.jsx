@@ -33,7 +33,6 @@ import { MeetingDetailPanel } from '../components/meetings/MeetingDetailPanel.js
 // Task modals — triggered when creating follow-up tasks from a meeting opened via leads
 import { TaskFormModal }      from '../components/tasks/TaskFormModal.jsx'
 import { TaskDetailPanel }    from '../components/tasks/TaskDetailPanel.jsx'
-import { OppFormModal }       from '../components/opportunities/OppFormModal.jsx'
 // step079: scroll position of <main> when the user opens a lead, restored when
 // they come back with the browser Back button (a POP navigation).
 let savedScroll = 0
@@ -123,7 +122,6 @@ export function LeadsPage() {
       {/* Task modals — triggered when creating follow-up tasks from a meeting in the lead context */}
       <TaskFormModal />
       <TaskDetailPanel />
-      <OppFormModal />
     </>
   )
 }

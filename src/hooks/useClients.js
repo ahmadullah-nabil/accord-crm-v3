@@ -4,6 +4,8 @@
 // modals) lives in stores/clientsStore.js, the same split Opportunities uses.
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../stores/authStore.js'
+import { useLeadsStore } from '../stores/leadsStore.js'
+import { TERMS_REFRESH_KEYS } from '../lib/commercialTerms.js'
 import {
   getClients, getClientById,
   insertClient, patchClient, removeClient,
@@ -70,6 +72,9 @@ export function useDeleteClient() {
     onSuccess: ({ id }) => {
       qc.setQueryData(clientKeys.all(), (old = []) => old.filter((c) => c.id !== id))
       qc.removeQueries({ queryKey: clientKeys.detail(id) })
+      // step113: the database trigger returns the origin lead to Active; bring it back into Leads.
+      TERMS_REFRESH_KEYS.forEach((queryKey) => qc.invalidateQueries({ queryKey }))
+      useLeadsStore.getState().reloadQuiet()
     },
   })
 }

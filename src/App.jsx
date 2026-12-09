@@ -27,8 +27,6 @@ import { MeetingsPage }  from './pages/MeetingsPage.jsx'
 import { MeetingRecordPage } from './pages/MeetingRecordPage.jsx'
 import { TasksPage }     from './pages/TasksPage.jsx'
 import { TaskRecordPage } from './pages/TaskRecordPage.jsx'
-import { OpportunitiesPage } from './pages/OpportunitiesPage.jsx'
-import { OppRecordPage } from './pages/OppRecordPage.jsx'
 import { AnalyticsPage }       from './pages/AnalyticsPage.jsx'
 import { SettingsPage }         from './pages/SettingsPage.jsx'
 import { UsersPage }            from './pages/UsersPage.jsx'
@@ -111,11 +109,11 @@ export default function App() {
           {/* step071 — Clients, with the same static-before-dynamic record route. */}
           <Route path="/clients"     element={<ClientsPage />} />
           <Route path="/clients/:id" element={<ClientRecordPage />} />
-          <Route path="/opportunities" element={<OpportunitiesPage />} />
+          <Route path="/opportunities" element={<Navigate to="/dashboard" replace />} />
           {/* step045 — the third record route. Same ordering rule as the two
               above: static segment declared first so the file reads the way
               react-router already ranks it. */}
-          <Route path="/opportunities/:id" element={<OppRecordPage />} />
+          <Route path="/opportunities/:id" element={<Navigate to="/dashboard" replace />} />
           <Route path="/analytics"      element={<AnalyticsPage />} />
           <Route path="/notifications"  element={<NotificationsPage />} />
 

@@ -27,7 +27,6 @@ import { useGlobalSearch } from '../../hooks/useGlobalSearch.js'
 import { MIN_QUERY_LENGTH } from '../../services/searchService.js'
 import { useLeadsStore }         from '../../stores/leadsStore.js'
 import { useProspectsStore }     from '../../stores/prospectsStore.js'
-import { useOpportunitiesStore } from '../../stores/opportunitiesStore.js'
 import { useMeetingsStore }      from '../../stores/meetingsStore.js'
 import { useTasksStore }         from '../../stores/tasksStore.js'
 
@@ -35,7 +34,6 @@ import { useTasksStore }         from '../../stores/tasksStore.js'
 const ENTITY_UI = {
   lead:        { icon: Target,      route: '/leads',         store: useLeadsStore },
   prospect:    { icon: ListChecks,  route: '/prospects',     store: useProspectsStore, detailRoute: (id) => `/prospects/${id}` },
-  opportunity: { icon: Briefcase,   route: '/opportunities', store: useOpportunitiesStore },
   meeting:     { icon: Calendar,    route: '/meetings',      store: useMeetingsStore },
   task:        { icon: CheckSquare, route: '/tasks',         store: useTasksStore },
 }
@@ -197,7 +195,7 @@ export function GlobalSearch() {
             <div className="px-4 py-6 text-center">
               <Search size={20} className="mx-auto text-gray-300 mb-2" />
               <p className="text-xs text-gray-500">
-                Search leads, prospects, clients, opportunities, meetings and tasks
+                Search leads, prospects, clients, meetings and tasks
               </p>
               <p className="text-xs text-gray-400 mt-1">
                 Type at least {MIN_QUERY_LENGTH} characters

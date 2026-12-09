@@ -1540,6 +1540,44 @@ checks(mig, what, ok, detail) AS (
          'absent = some leads already have two clients; clean them up, then re-run 050'
 
   UNION ALL
+  SELECT '051', 'leads.converted_client_id and converted_at columns exist',
+         (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'leads'
+            AND column_name IN ('converted_client_id','converted_at')) = 2,
+         'absent = run 051'
+
+  UNION ALL
+  SELECT '051', 'leads.converted_client_id is a FK to clients with ON DELETE SET NULL',
+         EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('public.leads') AND contype = 'f'
+                   AND confrelid = to_regclass('public.clients') AND confdeltype = 'n'
+                   AND conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = to_regclass('public.leads') AND attname = 'converted_client_id')]),
+         'absent or wrong delete rule = run 051'
+
+  UNION ALL
+  SELECT '051', 'index on leads (org_id, converted_client_id) exists',
+         EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'leads' AND indexname = 'leads_org_converted_idx'),
+         'absent = run 051'
+
+  UNION ALL
+  SELECT '051', 'no lead has a client while converted_client_id is null',
+         CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'leads' AND column_name = 'converted_client_id')
+              THEN NOT EXISTS (SELECT 1 FROM public.clients c JOIN public.leads l ON l.id = c.lead_id WHERE l.converted_client_id IS NULL)
+              ELSE false END,
+         'FAIL = converted leads still showing in Leads: run 051 (its backfill) '
+
+  UNION ALL
+  SELECT '051', 'client delete returns the lead (trigger) and 051 functions are not open to anon/PUBLIC',
+         EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('public.clients') AND tgname = 'clients_return_lead_trg' AND NOT tgisinternal)
+         AND to_regprocedure('public.clients_return_lead()') IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                  WHERE n.nspname = 'public' AND p.proname IN ('clients_return_lead','convert_lead_to_client')
+                    AND (has_function_privilege('anon', p.oid, 'EXECUTE')
+                         OR EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
+                                    WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE')))
+         AND NOT COALESCE((SELECT bool_or(p.prosecdef) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                  WHERE n.nspname = 'public' AND p.proname IN ('clients_return_lead','convert_lead_to_client')), false),
+         'FAIL = trigger missing, or a function is SECURITY DEFINER / runnable by anon or PUBLIC: re-run 051'
+
+  UNION ALL
   SELECT 'ALL', 'every auth user has an active membership',
          d.users_no_membership = 0,
          'users without one = ' || COALESCE(d.users_no_membership::text, 'n/a')

@@ -20,7 +20,6 @@ const MODULE_ROUTES = {
   clients:       '/clients',
   tasks:         '/tasks',
   meetings:      '/meetings',
-  opportunities: '/opportunities',
   analytics:     '/analytics',
   notifications: '/notifications',
 }

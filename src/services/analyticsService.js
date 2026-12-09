@@ -22,6 +22,13 @@ import { supabase } from '../lib/supabaseClient.js'
 import { isRowOverdue, localISODate } from '../lib/dates.js'
 import { leadMoneyTotals } from '../lib/analyticsMath.js'
 import { countByStatus } from '../lib/leadStatus.js'
+import { isModuleEnabled } from '../config/modules.js'
+
+// step113: Opportunities is off. These figures come only from opportunities,
+// so they are left out of the payload (the grid renders nothing for a missing
+// key) and the revenue chart / deals columns are hidden. Lead figures stay.
+const OPP_ON = () => isModuleEnabled('opportunities')
+const NO_ROWS = { data: [] }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -59,7 +66,7 @@ export async function getKpiSummary(range) {
 
   try {
     const [oppsRes, leadsRes, tasksRes, meetingsRes] = await Promise.all([
-      supabase.from('opportunities').select('stage, value, created_at').gte('created_at', dateFrom),
+      OPP_ON() ? supabase.from('opportunities').select('stage, value, created_at').gte('created_at', dateFrom) : NO_ROWS,
       // step090: no stage. Money columns for the derived lead value.
       supabase.from('leads').select('value, otc, mmc, amc, recurring_type, created_at').gte('created_at', dateFrom),
       supabase.from('tasks').select('status, created_at').gte('created_at', dateFrom),
@@ -81,7 +88,7 @@ export async function getKpiSummary(range) {
       ? Math.round(totalRevenue / wonOpps.length)
       : 0
 
-    return {
+    const out = {
       totalRevenue:       { value: totalRevenue,             trend: 0, label: 'Total Revenue',     suffix: '' },
       leadCount:          { value: leadMoney.count,          trend: 0, label: 'Leads',             suffix: '' },
       dealsWon:           { value: wonOpps.length,           trend: 0, label: 'Deals Won',          suffix: '' },
@@ -92,6 +99,8 @@ export async function getKpiSummary(range) {
       leadOtc:            { value: leadMoney.otc,            trend: 0, label: 'One-time (OTC)',     suffix: '' },
       leadRecurring:      { value: leadMoney.recurringYear,  trend: 0, label: 'Recurring / yr',     suffix: '' },
     }
+    if (!OPP_ON()) { delete out.totalRevenue; delete out.dealsWon; delete out.avgDealSize }
+    return out
   } catch (err) {
     console.error('[analyticsService] getKpiSummary:', err.message)
     return {
@@ -106,6 +115,7 @@ export async function getKpiSummary(range) {
 // Buckets won opportunities by their close period to build the revenue trend.
 
 export async function getRevenueTimeSeries(range) {
+  if (!OPP_ON()) return []
   const dateFrom = rangeToDate(range)
 
   try {
@@ -421,7 +431,7 @@ export async function getTeamPerformance(range) {
       : {}
 
     const [oppsRes, tasksRes, meetingsRes] = await Promise.all([
-      supabase.from('opportunities').select('assignee, value, stage, created_at').gte('created_at', dateFrom),
+      OPP_ON() ? supabase.from('opportunities').select('assignee, value, stage, created_at').gte('created_at', dateFrom) : NO_ROWS,
       supabase.from('tasks').select('assignee, status, created_at').gte('created_at', dateFrom),
       supabase.from('meetings').select('organizer, status, created_at').gte('created_at', dateFrom),
     ])
@@ -449,9 +459,9 @@ export async function getTeamPerformance(range) {
       const myWon      = myOpps.filter((o) => o.stage === 'Won')
       const myTasks    = tasks.filter((t) => t.assignee === name)
       const myMeetings = meetings.filter((m) => m.organizer === name)
-      const revenue    = myWon.reduce((s, o) => s + Number(o.value || 0), 0)
-      const deals      = myWon.length
-      const quota      = myOpps.length > 0 ? Math.round((myWon.length / myOpps.length) * 100) : 0
+      const revenue    = !OPP_ON() ? null : myWon.reduce((s, o) => s + Number(o.value || 0), 0)
+      const deals      = OPP_ON() ? myWon.length : null
+      const quota      = OPP_ON() ? (myOpps.length > 0 ? Math.round((myWon.length / myOpps.length) * 100) : 0) : null
 
       return {
         name,
@@ -462,7 +472,7 @@ export async function getTeamPerformance(range) {
         tasks:    myTasks.length,
         quota,
       }
-    }).sort((a, b) => b.revenue - a.revenue)
+    }).sort((a, b) => (OPP_ON() ? b.revenue - a.revenue : (b.meetings + b.tasks) - (a.meetings + a.tasks)))
   } catch (err) {
     console.error('[analyticsService] getTeamPerformance:', err.message)
     return []

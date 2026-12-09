@@ -58,7 +58,6 @@ const WORKSPACE_ITEMS = [
   { label: 'Leads',         to: '/leads',         icon: Target },
   { label: 'Prospects',     to: '/prospects',     icon: ListChecks },
   { label: 'Clients',       to: '/clients',       icon: BadgeCheck },
-  { label: 'Opportunities', to: '/opportunities', icon: Briefcase },
   { label: 'Tasks',         to: '/tasks',         icon: CheckSquare },
   { label: 'Meetings',      to: '/meetings',      icon: Calendar },
   { label: 'Notifications', to: '/notifications', icon: Bell },
