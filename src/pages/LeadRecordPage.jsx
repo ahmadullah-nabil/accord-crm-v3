@@ -26,7 +26,7 @@ import { useOrgModules }          from '../hooks/useOrgModules.js'
 import { useMeetingsStore }       from '../stores/meetingsStore.js'
 import { buildHistoryRows, nextFollowUp, formatShortDate } from '../lib/leadActivity.js'
 import {
-  historyRowsForPage, followUpHeadline, offerFields, companySubline, proposalVersionText, stepperSteps, PRIORITY_CHIP,
+  historyRowsForPage, followUpHeadline, companySubline, stepperSteps, PRIORITY_CHIP,
 } from '../lib/leadDetail.js'
 import { todayLocal }             from '../lib/dates.js'
 import { hasValue, hasAmount }    from '../lib/hasValue.js'
@@ -36,6 +36,7 @@ import { getLeadById }            from '../services/leadsService.js'
 import { isConvertedLead }        from '../lib/leadScope.js'
 import { ConvertToClientButton }  from '../components/clients/ConvertToClientButton.jsx'
 import { LeadTimeline }           from '../components/leads/LeadTimeline.jsx'
+import { LeadOfferSection }       from '../components/leads/LeadOfferSection.jsx'
 import { LeadStatusCard }         from '../components/leads/LeadStatusCard.jsx'
 import { AddActivityDialog }      from '../components/leads/AddActivityDialog.jsx'
 import { EmailComposer }          from '../components/email/EmailComposer.jsx'
@@ -173,9 +174,6 @@ export function LeadRecordPage() {
   const scope = hasValue(lead.scopeOfCustomization) ? lead.scopeOfCustomization.trim() : ''
   const sub = companySubline(lead)
   const hasContact = [lead.name, lead.designation, lead.phone, lead.email].some(hasValue)
-  const offer = offerFields(lead)
-  const version = proposalVersionText(lead.proposalVersion)
-  const sent = formatShortDate(lead.proposalSentDate)
 
   const lostReason = (LOST_REASONS.find(([v]) => v === lead.lostReason) ?? [])[1]
   const lostLine = (status === 'lost' || status === 'unlikely') && (lostReason || hasValue(lead.lostReasonNote))
@@ -241,6 +239,9 @@ export function LeadRecordPage() {
             ))}
           </div>
         </div>
+
+        {/* step117a: Offer and proposal, as versions (design-reference/lead-offer.html, 700px wide) */}
+        <LeadOfferSection lead={lead} canEdit={Boolean(perms.canEdit)} />
 
         <div className="flex gap-5 items-start">
           {/* About */}
@@ -321,31 +322,6 @@ export function LeadRecordPage() {
 
           {/* Right */}
           <div className="w-[340px] flex-none flex flex-col gap-4">
-            <div className={`${CARD} gap-3.5`}>
-              <div className="flex justify-between items-center">
-                <div className="text-[15px] font-bold">Offer</div>
-                {perms.canEdit && <button type="button" className={LINK} onClick={() => navigate(`/leads/${lead.id}/edit`)}>Edit</button>}
-              </div>
-              {offer.length > 0 ? (
-                <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
-                  {offer.map(([k, v]) => <Field key={k} label={k}>{v}</Field>)}
-                </div>
-              ) : <div className="text-ds-13.5 text-gray-500">No offer details yet.</div>}
-            </div>
-
-            <div className={`${CARD} gap-3`}>
-              <div className="text-[15px] font-bold">Proposal</div>
-              {version || sent ? (
-                <div className="flex justify-between">
-                  <Field label="Version">{version || '—'}</Field>
-                  <Field label="Sent">{sent || '—'}</Field>
-                </div>
-              ) : <div className="text-ds-13.5 text-gray-500">No proposal recorded yet.</div>}
-              {perms.canEdit && (
-                <button type="button" className={`${LINK} text-left`} onClick={() => navigate(`/leads/${lead.id}/edit`)}>Record a new version</button>
-              )}
-            </div>
-
             <LeadStatusCard current={status} canEdit={Boolean(perms.canEdit)} lostLine={lostLine}
                             onPick={(k, extra) => setLeadStatus(lead.id, k, extra)} />
           </div>

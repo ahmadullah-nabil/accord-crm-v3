@@ -56,14 +56,18 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 export const everyText = (months) => (Number(months) === 1 ? 'every month' : `every ${months} months`)
 
 /** The eight Commercial terms cells, in the order the design draws them: [{ label, value }] (value '—' when not set). */
-export function termsCells(terms) {
+export function termsCells(terms, { headcountNow = null } = {}) {
   if (!terms) return []
   const amc = isAmc(terms.recurringType)
   const tier = terms.pricingMode === 'per_employee' ? null : pickTier(terms.tiers, terms.headcount)
   const pricing = terms.pricingMode === 'per_employee'
     ? `Per employee, ${bdt(terms.ratePerEmployee)} each ${amc ? 'year' : 'month'}`
     : tier ? `Flat tier, up to ${tier.up_to} employees` : 'Flat tier'
-  const subscription = `${bdt(terms.selectedPrice)} per ${amc ? 'year' : 'month'}`
+  // step117a: per-employee bills rate x the headcount of the month, so the figure is not the price frozen at the last terms save.
+  const perEmp = terms.pricingMode === 'per_employee' && Number.isFinite(Number(terms.ratePerEmployee)) && Number(headcountNow) > 0
+  const subscription = perEmp
+    ? `${bdt(Number(terms.ratePerEmployee) * Number(headcountNow) * (amc ? 12 : 1))} per ${amc ? 'year' : 'month'}`
+    : `${bdt(terms.selectedPrice)} per ${amc ? 'year' : 'month'}`
   let oneTime
   if (terms.otcWaived) oneTime = 'Waived'
   else {

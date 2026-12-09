@@ -66,7 +66,7 @@ export function termsFormFromTerms(t) {
 }
 
 /** Terms form + the client's contract dates → calculator input. */
-export function termsCalcInput(form, contract, today) {
+export function termsCalcInput(form, contract, today, headcountForMonth) {
   return {
     pricingMode: form.pricingMode, tiers: form.tiers, ratePerEmployee: form.ratePerEmployee, headcount: form.headcount,
     recurringType: form.recurringType, otcAmount: form.otcAmount, otcWaived: form.otcWaived,
@@ -77,7 +77,7 @@ export function termsCalcInput(form, contract, today) {
     priceStepEveryMonths: form.priceStepEveryMonths, priceStepToBeAgreed: form.priceStepToBeAgreed,
     vatSoftwarePercent: form.vatSoftwarePercent, managedSupportEnabled: form.managedSupportEnabled,
     managedSupportFee: form.managedSupportFee, managedSupportBasis: form.managedSupportBasis,
-    vatManagedPercent: form.vatManagedPercent, employeeCap: form.employeeCap, overageRevisesPrice: form.overageRevisesPrice, today,
+    vatManagedPercent: form.vatManagedPercent, today, headcountForMonth,
   }
 }
 
@@ -87,6 +87,7 @@ export function termsPayload(f, contract) {
   return {
     pricing_mode: perEmployee ? 'per_employee' : 'flat_tier',
     rate_per_employee: perEmployee ? numOrNull(f.ratePerEmployee) : null,
+    // step117a: not shown or read any more. The stored values are carried through so saving terms does not erase them.
     employee_cap: numOrNull(f.employeeCap), overage_revises_price: !!f.overageRevisesPrice,
     recurring_type: f.recurringType, headcount: Number(f.headcount),
     tiers: perEmployee ? [] : (f.tiers ?? []).map((t) => ({ up_to: Number(t.up_to), price: Number(t.price) })),
@@ -118,7 +119,6 @@ export function termsPayload(f, contract) {
 /** Required-to-save problems that the calculator does not cover (messages for the blocked hint). */
 export function termsFormProblems(f) {
   const out = []
-  if (f.pricingMode === 'per_employee' && f.employeeCap !== '' && !(Number(f.employeeCap) > 0)) out.push('Employee cap must be above 0.')
   if (f.managedSupportEnabled && (f.managedSupportFee === '' || !(Number(f.managedSupportFee) >= 0))) out.push('Enter the managed support fee.')
   if (f.otcPlanOn && !f.otcWaived && !f.otcPlan.length) out.push('Add the one-time instalments, or switch the plan off.')
   return out

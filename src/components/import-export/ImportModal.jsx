@@ -21,7 +21,7 @@ import {
 } from '../../services/importService.js'
 import { autoMapLeadColumns } from '../../lib/leadImport.js'
 import {
-  CLIENT_IMPORT_FIELDS, autoMapClientColumns, validateClientRows,
+  CLIENT_IMPORT_FIELDS, autoMapClientColumns, validateClientRows, ignoredClientColumns,
   importClients, downloadClientTemplate,
 } from '../../services/clientImport.js'
 import { useAuthStore }        from '../../stores/authStore.js'
@@ -201,6 +201,8 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
     ? (includeDups ? dedupeResult.unique.length + dedupeResult.duplicates.filter((d) => !d.hard).length : dedupeResult.unique.length)
     : 0
   const pickFile = () => document.getElementById('csv-file-input').click()
+  // step117a: old columns that are accepted but not imported (Employees Covered), named in the mapping step and the check.
+  const ignoredCols = isClient && csvData ? ignoredClientColumns(csvData.headers) : []
   const canChoose = !isClient && entityType === 'lead'   // only the lead importer has a duplicate choice
 
   const footer = (
@@ -324,6 +326,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                   )
                 })}
               </div>
+              {ignoredCols.map((c) => <p key={c.header} className="text-ds-13 text-chip-amber" data-testid="ignored-column">{c.message}</p>)}
               <p className="text-ds-12.5 text-gray-500">
                 {csvData.rows.length} rows in file · {csvData.parseErrors.length} parse warnings
               </p>
@@ -346,6 +349,8 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                   <span className={chip('red')}>{validation.invalid.length} error{validation.invalid.length === 1 ? '' : 's'}</span>
                 )}
               </div>
+
+              {ignoredCols.map((c) => <p key={c.header} className="text-ds-13 text-chip-amber" data-testid="ignored-column">{c.message}</p>)}
 
               {validation.invalid.length > 0 && (
                 <div className="text-ds-13.5 text-chip-red max-h-40 overflow-y-auto">

@@ -77,17 +77,9 @@ export function TermsCards({ form, setForm, errors = {}, submitTried = false }) 
         </div>
 
         <Grid cols={3}>
-          <FormField label="Headcount" required error={errors.headcount} submitTried={tp}>
+          <FormField label="Headcount" required error={errors.headcount} submitTried={tp}
+                     hint="Entered once. This is the only headcount field.">
             <input id="terms-headcount" className="input-base tabular-nums" inputMode="numeric" value={form.headcount} onChange={setNum('headcount', digits)} />
-          </FormField>
-          <FormField label="Employee cap" hint="Optional" error={errors.cap} submitTried={tp}>
-            <input className="input-base tabular-nums" inputMode="numeric" value={form.employeeCap} onChange={setNum('employeeCap', digits)} />
-          </FormField>
-          <FormField label="Over the cap">
-            <SelectInput value={String(form.overageRevisesPrice)} onChange={(e) => setBool('overageRevisesPrice')(e.target.value === 'true')}>
-              <option value="true">Price is revised</option>
-              <option value="false">Price stays the same</option>
-            </SelectInput>
           </FormField>
         </Grid>
 

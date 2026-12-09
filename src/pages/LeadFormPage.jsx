@@ -34,6 +34,9 @@ import { DateField } from '../components/ui/DateField.jsx'
 import { ErrorCard, LoadingCard, NotFoundCard } from '../components/ui/StateCards.jsx'
 import { useConfirm } from '../hooks/useConfirm.js'
 import { UNSAVED_CHANGES } from '../lib/confirmCore.js'
+import { toast } from '../stores/toastStore.js'
+import { getOfferVersions, reviseLeadOffer } from '../services/leadOffersService.js'
+import { currentVersion, offerOfPayload, offerDiffers, payloadFromOffer } from '../lib/leadOffer.js'
 
 const FIELD_ORDER = ['company', 'headcount', 'name', 'email', 'assignee', 'ratePerEmployee']
 const CARD = 'bg-white border border-gray-200 rounded-3xl p-[22px] flex flex-col gap-4'
@@ -186,6 +189,19 @@ export function LeadFormPage() {
     }
     setSaving(true); setSaveFailed(false)
     const payload = buildLeadPayload(form, manager, members, lead)
+    // step117a: an edited offer or proposal is a NEW version (the old one stays as it was). The revision runs BEFORE the lead is
+    // saved, so a lead that only has its old columns gets its real v1 from the values they held before this edit.
+    if (isEdit) {
+      try {
+        const before = currentVersion(await getOfferVersions(lead.id), lead)
+        const after = offerOfPayload(payload)
+        if (before && offerDiffers(before, after)) await reviseLeadOffer(lead.id, payloadFromOffer(after))
+      } catch (err) {
+        toast.error(err?.message ?? 'Could not record the new offer version.')
+        setSaving(false); setSaveFailed(true)
+        return
+      }
+    }
     if (isEdit) await updateLead(lead.id, payload)
     else await addLead(payload)
     // The store actions re-open the old modal flag when the save fails.

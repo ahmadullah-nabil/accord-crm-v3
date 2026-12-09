@@ -24,7 +24,9 @@
 import { supabase }        from '../lib/supabaseClient.js'
 import { throwClassified } from '../lib/supabaseErrors.js'
 import { getAllActiveTerms } from './commercialTermsService.js'
-import { termsMonthly } from '../lib/clientBilling.js'
+import { getAllHeadcountMonths } from './headcountService.js'
+import { groupByClient, headcountForMonth, termsMonthlyForMonth, currentMonth } from '../lib/headcount.js'
+import { pickTier } from '../lib/commercialTerms.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -88,7 +90,6 @@ export function toApp(row) {
     pricingModel:     row.pricing_model ?? null,
     ratePerEmployee:  row.rate_per_employee === null || row.rate_per_employee === undefined ? null : Number(row.rate_per_employee),
     fixedFee:         row.fixed_fee === null || row.fixed_fee === undefined ? null : Number(row.fixed_fee),
-    employeesCovered: row.employees_covered === null || row.employees_covered === undefined ? null : Number(row.employees_covered),
     monthlyOverride:  row.monthly_override === null || row.monthly_override === undefined ? null : Number(row.monthly_override),
     otc:              row.otc === null || row.otc === undefined ? null : Number(row.otc),
     currency:         row.currency ?? null,
@@ -145,7 +146,6 @@ export function toDb(p) {
   }
   if (has('ratePerEmployee'))  row.rate_per_employee = toNumberOrNull(p.ratePerEmployee)
   if (has('fixedFee'))         row.fixed_fee         = toNumberOrNull(p.fixedFee)
-  if (has('employeesCovered')) row.employees_covered = toIntOrNull(p.employeesCovered)
   if (has('monthlyOverride'))  row.monthly_override  = toNumberOrNull(p.monthlyOverride)
   if (has('otc'))              row.otc               = toNumberOrNull(p.otc)
   if (has('currency')) {
@@ -194,12 +194,25 @@ export async function getClients() {
   try {
     const terms = await getAllActiveTerms()
     const byClient = new Map(terms.map((t) => [t.clientId, t]))
-    return rows.map((c) => {
-      const t = byClient.get(c.id)
+    // step117a: the headcount of THIS month (the last known entry, or the client's own Headcount) drives per-employee billing.
+    // Best effort: without migration 057 there is no history and every client simply uses its own Headcount.
+    let monthsBy = new Map()
+    try { monthsBy = groupByClient(await getAllHeadcountMonths()) } catch { /* no history yet */ }
+    const month = currentMonth()
+    return rows.map((c0) => {
+      const t = byClient.get(c0.id)
+      const entries = monthsBy.get(c0.id) ?? []
+      const c = { ...c0, headcount: headcountForMonth(entries, month, c0.headcount) ?? c0.headcount }
+      const tier = t && t.pricingMode !== 'per_employee' ? pickTier(t.tiers, t.headcount) : null
+      const perEmp = t?.pricingMode === 'per_employee'
       return {
         ...c, hasTerms: Boolean(t), priceReviewDate: t?.priceReviewDate ?? null,
         billingFrequencyMonths: t?.billingFrequencyMonths ?? null, billingTiming: t?.billingTiming ?? null,
-        termsMonthly: termsMonthly(t),
+        termsMonthly: termsMonthlyForMonth(t, { entries, clientHeadcount: c.headcount, month }),
+        coveredUpTo: tier ? Number(tier.up_to) : null,
+        // A per-employee terms client bills rate x headcount, whatever the old pricing_model column says.
+        pricingModel: perEmp ? 'per_employee' : c.pricingModel,
+        ratePerEmployee: perEmp ? t.ratePerEmployee : c.ratePerEmployee,
       }
     })
   } catch {

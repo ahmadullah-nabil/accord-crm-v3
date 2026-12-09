@@ -57,7 +57,7 @@ export function MonthlyCell({ client }) {
       {label && <span className="text-xs text-gray-500 tnum">{label}</span>}
       {overCovered && (
         <span className="text-xs text-amber-700 inline-flex items-center gap-1"
-              title={`Headcount ${client.headcount} is above the ${client.employeesCovered} employees the fixed fee covers`}>
+              title={`Headcount ${client.headcount} is above the ${client.coveredUpTo} employees the flat price covers`}>
           <AlertTriangle size={11} /> over covered headcount
         </span>
       )}

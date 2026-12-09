@@ -148,7 +148,6 @@ const CLIENT_EXPORT_FIELDS = [
   { key: 'pricingModel',     header: 'Pricing Model', format: (v) => PRICING_TEXT[v] ?? '' },
   { key: 'ratePerEmployee',  header: 'Rate Per Employee' },
   { key: 'fixedFee',         header: 'Fixed Fee' },
-  { key: 'employeesCovered', header: 'Employees Covered' },
   { key: 'monthlyOverride',  header: 'Monthly Override' },
   { key: 'currency',         header: 'Currency' },
   { key: 'otc',              header: 'OTC' },

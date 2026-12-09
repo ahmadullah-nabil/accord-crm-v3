@@ -40,7 +40,9 @@ export function monthlyAmount(c) {
   if (!c) return { amount: null, source: null, overCovered: false }
 
   const headcount = toNum(c.headcount)
-  const covered   = toNum(c.employeesCovered)
+  // step117a: the number a flat price covers is the "up to" of the tier the active terms picked (attached to the row as
+  // coveredUpTo). clients.employees_covered is still stored but no longer read.
+  const covered   = toNum(c.coveredUpTo)
   const overCovered =
     c.pricingModel === 'fixed' && headcount !== null && covered !== null && headcount > covered
 
@@ -93,7 +95,7 @@ export function pricingLabel(c) {
   }
   if (c.pricingModel === 'fixed') {
     const fee     = bare(toNum(c.fixedFee))
-    const covered = toNum(c.employeesCovered)
+    const covered = toNum(c.coveredUpTo)
     if (!fee) return 'Fixed'
     return covered !== null ? `${fee} fixed (${covered} emp)` : `${fee} fixed`
   }

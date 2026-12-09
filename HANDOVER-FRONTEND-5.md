@@ -1992,3 +1992,43 @@ A real phone (emulated touch only), iOS Safari, screen readers, a PC set to anot
 - Every date field, including the task and meeting forms, uses the placeholder `Choose a date` (the task-form and meeting-form designs still draw DD/MM/YYYY; you chose date-picker.html).
 - The follow-up fields (`NextFollowUpLine`, the follow-up date and quick chips in `AddActivityDialog`) now take their minimum and their quick choices from the same Dhaka today as the picker (`todayDhaka()`), not the PC's own date. Test: browser zone Los Angeles, clock 9 Dec 20:00 UTC (9 Dec in Los Angeles, 10 Dec in Dhaka): 9 Dec is disabled, 10 Dec allowed, Tomorrow = 11 Dec.
 - The design's typing hint is drawn once as a sample; it is not added under every field.
+
+## 50. step117a — offer and proposal versions on leads, one Headcount on clients (migration 057)
+
+Designs: `lead-offer.html`, `client-headcount.html` (plus `lead-detail`, `lead-form`, `client-form`, `client-detail`, `terms-dialog`, `convert-dialog` where they change).
+
+### Database (migration 057, run it yourself; nothing is deployed)
+- Files, in this order: `supabase/verification/057_*_preview.sql` (3 read-only previews, run BEFORE) → `supabase/clean-install/057_offer_versions_headcount.sql` → `supabase/verification/057_offer_versions_state.sql` (all rows must say PASS).
+- Idempotent, one transaction, never deletes data. The old columns (`leads.otc/mmc/amc/...`, `clients.employees_covered`, `client_commercial_terms.employee_cap/overage_revises_price`) stay stored and are simply not read any more.
+- `lead_offer_versions`: one row per version (v1, v2 ...). One-time, recurring amount and its type (monthly `mmc` or yearly `amc`, kept as entered, never converted), pricing mode, rate, "covers up to", billing start offset, sent date, proposal label, note. Users can read and add; there is no update or delete (a trigger also refuses UPDATE).
+- Backfill: every lead with offer or proposal data gets v1 copied exactly from its old columns (preview file shows which).
+- `revise_lead_offer(lead, offer)`: next version + the lead's old columns kept in step + History line "Offer revised to vN" (from v2 on), one transaction. An absent `billing_start_offset_months` carries forward.
+- `client_headcount_months` + `set_client_headcount_month(client, month, headcount)`: monthly headcount; History line on the client "Headcount for Nov 2026 changed from 45 to 47"; keeps `clients.headcount` equal to the current month's value. `client_headcount_for(client, month)` = last known entry on or before the month, else the client's own Headcount.
+- Triggers: editing `clients.headcount` while a history exists updates the current month's entry; a client whose active terms are per-employee is stored as `per_employee` with the terms' rate (the old terms save stored such clients as "fixed" with a frozen price).
+
+### App
+- Lead page: "Offer and proposal" card (`LeadOfferSection`) under the header: current offer, versions table with old prices next to the new one, "Revise offer" (`ReviseOfferDialog`: monthly or yearly, flat or per employee, covers up to, sent date, note, "Compared with vN"). The old Offer and Proposal cards are gone. A lead with offer data but no stored version shows a virtual v1 read from its columns; the first revision stores the real v1.
+- Lead form: if an edit changes the offer or proposal part, it records a NEW version before the lead is saved.
+- Convert to client reads the CURRENT version (`leadWithCurrentOffer`), falling back to the lead's columns.
+- Clients: one Headcount. "Employee cap" and "Over the cap" are removed from the terms form (stored values are carried through unchanged on save); "Employees covered" is removed from detail, list, import and export. Client import accepts the old "Employees Covered" column and says in the mapping step and the Check step that it is ignored.
+- Client Terms tab: `HeadcountCard`. Per employee: "Dec 2026: 47 employees × ৳600 = ৳28,200 before VAT", "Headcount by month" with Add month / Edit. Flat price: "Covers up to N employees · ৳X per employee" (N = up_to of the tier the active terms picked, X = monthly fee ÷ current headcount, display only) and the amber note when headcount is above N ("Edit the terms if the price should change").
+- Billing: the clients list, analytics figure, terms cell and invoice schedule use the headcount of the month for per-employee terms; flat prices never change with headcount.
+
+### Tests (scratchpad, not in the repo)
+`t131/t131a.mjs` (32 logic checks, bundle with `t131/run.cjs`), `t131/t131b.cjs` (11 browser checks in the design harness), `pgl/t130.mjs` (migration, PGlite), `pgl/t129.mjs` (the three preview queries).
+
+### Manual checklist
+1. Run the three previews; compare with the numbers you already checked (31 leads get v1, 2 annual, 0 per-employee, 0 headcount differences).
+2. Back up `leads`, `clients`, `client_commercial_terms`, `client_commercial_terms_history`, `activities`, `tasks`. Run 057, then the state file: every row PASS.
+3. Open Prime Bank (an annual lead): it shows "per year" and its yearly amount; no monthly figure was made up.
+4. Open any lead with an offer: v1 matches the old Offer card numbers. Revise offer: monthly 30,000 → 28,000, save: v2 appears as Current, v1 unchanged, the lead History says "Offer revised to v2", the lead list value follows.
+5. Revise again and pick Yearly: it is stored as yearly.
+6. Edit a lead's offer in the lead form and save: a new version appears.
+7. Convert a lead that has 2 versions: the terms dialog starts from the newest one.
+8. Client with flat price: "Covers up to N employees · ৳X per employee". Raise its headcount above N (edit client): amber note; the monthly bill does not change.
+9. Per-employee client: Add month (next month, new headcount): the table, the top line and the clients list amount follow; History shows "Headcount for ... changed from A to B". A month without an entry uses the last one.
+10. Import a client CSV with an "Employees Covered" column: the mapping step and the Check step say it is ignored; rows import.
+11. Terms dialog: no Employee cap / Over the cap; saving terms keeps working.
+
+### Not verified by me
+Migration 057 and the three RPCs against the real Supabase (tested only in an in-memory Postgres with stand-in functions; RLS policies were checked from the catalogs, not exercised); the previews on your data (you ran them); real emails (none are sent by this step); phone layout of the new dialogs; the "Revise offer" and headcount screens next to the real database (only the fake Supabase of the design harness). design:diff for lead-detail and the other changed screens is measured against designs that still draw the OLD Offer / Proposal cards or the old terms fields. Several older scratch tests are stale and fail for reasons unrelated to this step (t109s nav and px, t116 meeting types) or because this step removed the behaviour they assert (t114c "3b" employee cap warning).

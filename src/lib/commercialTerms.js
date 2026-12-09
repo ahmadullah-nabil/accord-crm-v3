@@ -370,8 +370,9 @@ function monthPriceAt(m, base, { lock, pct, repeat, every }) {
  *   otcAmount, otcWaived, otcPlan[{label,percent,due_date}], billingFrequencyMonths, billingTiming,
  *   billingStartOffsetMonths, termMonths, startDate, lockMonths, increasePercent,
  *   priceStepRepeat, priceStepEveryMonths, priceStepToBeAgreed, vatSoftwarePercent,
- *   managedSupportEnabled, managedSupportFee, managedSupportBasis, vatManagedPercent,
- *   employeeCap, overageRevisesPrice, today
+ *   managedSupportEnabled, managedSupportFee, managedSupportBasis, vatManagedPercent, today,
+ *   headcountForMonth (optional, per-employee only): (isoMonthStart) => headcount of that month. When given, each month of the
+ *   schedule bills rate x THAT month's headcount (step117a); without it every month uses `headcount`, as before.
  */
 export function computeTerms(i) {
   const errors = []
@@ -398,10 +399,7 @@ export function computeTerms(i) {
     const rate = num(i.ratePerEmployee)
     if (!Number.isFinite(rate) || rate < 0) errors.push('Rate per employee is required.')
     else if (Number.isInteger(headcount) && headcount > 0) price = r2(rate * headcount * (type === 'amc' ? 12 : 1))
-    const cap = num(i.employeeCap)
-    if (Number.isFinite(cap) && cap > 0 && headcount > cap && i.overageRevisesPrice) {
-      warnings.push(`Headcount ${headcount} is above the cap of ${cap}: the price is to be revised.`)
-    }
+    // step117a: the employee cap and "over the cap" switch are no longer read (the stored values are kept, unread).
   } else {
     const tierErrs = validateTiers(i.tiers)
     errors.push(...tierErrs)
@@ -449,6 +447,13 @@ export function computeTerms(i) {
   if (errors.length || price === null || !Number.isInteger(term) || !Number.isInteger(freq)) return out
 
   const baseMonthly = type === 'amc' ? price / 12 : price
+  // Per-employee: the rate is monthly, so a month bills rate x the headcount of that month (carried forward when it has no entry).
+  const rateNow = perEmployee ? num(i.ratePerEmployee) : null
+  const baseAt = (monthIndex) => {
+    if (!perEmployee || typeof i.headcountForMonth !== 'function' || !parse(i.startDate)) return baseMonthly
+    const hc = i.headcountForMonth(addMonths(i.startDate, monthIndex).slice(0, 7) + '-01')
+    return Number.isInteger(hc) && hc > 0 ? rateNow * hc : baseMonthly
+  }
   const billable = Math.max(0, term - offset)
   const today = i.today || null
   const rules = { lock: applyInc ? lock : 0, pct: applyInc ? pct : 0, repeat, every }
@@ -473,7 +478,7 @@ export function computeTerms(i) {
     const startM = offset + k * freq
     const months = Math.min(freq, billable - k * freq)
     let net = 0
-    for (let j = 0; j < months; j++) net += monthPriceAt(startM + j, baseMonthly, rules)
+    for (let j = 0; j < months; j++) net += monthPriceAt(startM + j, baseAt(startM + j), rules)
     const sub = vatLine(net, vatS)
     const periodStart = addMonths(i.startDate, startM)
     const periodEnd = addDays(addMonths(i.startDate, startM + months), -1)

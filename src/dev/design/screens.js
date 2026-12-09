@@ -14,6 +14,8 @@ export const SCREENS = {
   analytics: { path: '/analytics' },
   'lead-detail': { path: '/leads/lead-100' },
   'client-detail': { path: '/clients/client-9' },
+  'lead-offer': { path: '/leads/lead-100' },
+  'client-headcount': { path: '/clients/client-10?tab=terms' },
   'task-detail': { path: '/tasks/task-2' },
   'meeting-detail': { path: '/meetings/meeting-3' },
   'prospect-detail': { path: '/prospects/p1' },

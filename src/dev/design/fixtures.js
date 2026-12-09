@@ -177,7 +177,30 @@ const meetingAttendees = [
   { id: 'att-3', org_id: ORG_ID, meeting_id: 'meeting-1', kind: 'external', user_id: null, email: null, name: 'Old Name', legacy: true, rsvp: 'pending', last_invited_at: null, last_invite_sequence: null, last_send_error: null, created_at: '2026-12-08T04:00:00Z' },
 ]
 
+// ── step117a: offer versions (design-reference/lead-offer.html) and headcount by month (client-headcount.html) ─────────────────
+const lead_offer_versions = [
+  { id: 'ov-2', lead_id: 'lead-100', version: 2, recurring_type: 'mmc', one_time: 200000, recurring_amount: 30000, pricing_mode: 'flat_tier', rate_per_employee: null,
+    covers_up_to: 50, billing_start_offset_months: 3, sent_date: '2026-12-04', proposal_label: 'v2', change_note: null, created_by: 'Nabil', created_at: '2026-12-04T09:00:00Z' },
+  { id: 'ov-1', lead_id: 'lead-100', version: 1, recurring_type: 'mmc', one_time: 180000, recurring_amount: 25000, pricing_mode: 'flat_tier', rate_per_employee: null,
+    covers_up_to: 50, billing_start_offset_months: 3, sent_date: '2026-11-12', proposal_label: 'v1', change_note: null, created_by: 'Nabil', created_at: '2026-11-12T09:00:00Z' },
+]
+const hcClient = (n, name, headcount, terms) => {
+  clients.push(C(n, name, headcount, { _detail_only: true, assigned_manager_user_id: USER_ID, signing_date: '2026-12-03', contract_start_date: '2026-12-09', term_months: 24, contract_end_date: '2028-12-08' }))
+  client_commercial_terms.push({ id: 'terms-' + n, client_id: id('client', n), status: 'active', recurring_type: 'mmc', headcount, otc_amount: 0, start_date: '2026-12-09', lock_months: 24,
+    increase_percent: 0, billing_frequency_months: 1, billing_timing: 'arrears', payment_due_days: 15, price_review_date: '2028-10-09', renewal_mode: 'mutual', vat_software_percent: 5,
+    managed_support_enabled: false, extras: [], ...terms })
+}
+hcClient(10, 'Per-employee sample', 47, { pricing_mode: 'per_employee', rate_per_employee: 600, tiers: [], selected_price: 28200 })
+hcClient(11, 'Flat 50 sample', 50, { pricing_mode: 'flat_tier', tiers: [{ up_to: 50, price: 30000 }], selected_price: 30000 })
+hcClient(12, 'Flat 54 sample', 54, { pricing_mode: 'flat_tier', headcount: 50, tiers: [{ up_to: 50, price: 30000 }], selected_price: 30000 })
+const client_headcount_months = [
+  { id: 'hm-12', client_id: id('client', 10), month: '2026-12-01', headcount: 47 },
+  { id: 'hm-11', client_id: id('client', 10), month: '2026-11-01', headcount: 46 },
+  { id: 'hm-10', client_id: id('client', 10), month: '2026-10-01', headcount: 45 },
+]
+
 export const tables = {
+  lead_offer_versions, client_headcount_months,
   meeting_attendees: meetingAttendees,
   profiles: [{ id: USER_ID, name: 'Nabil', email: 'nabil@example.com', department: 'Accord', avatar_url: null, is_active: true, role: 'Admin' }],
   org_modules: ['HR & Admin Portal','Payroll','Attendance','Leave','Provident Fund','Gratuity','FMS'].map((name, i) => ({ id: 'mod-' + (i + 1), org_id: ORG_ID, name, status: 'active', sort_order: (i + 1) * 10 })),
@@ -187,6 +210,8 @@ export const tables = {
 }
 
 export const rpcs = {
+  set_client_headcount_month: (a) => ({ id: 'hm-new', client_id: a.p_client_id, month: a.p_month, headcount: a.p_headcount, created_at: '2026-12-09T09:00:00Z' }),
+  revise_lead_offer: (a) => ({ id: 'ov-new', lead_id: a.p_lead_id, version: 3, recurring_type: a.p_offer.recurring_type, one_time: a.p_offer.one_time, recurring_amount: a.p_offer.recurring_amount, created_at: '2026-12-09T09:00:00Z' }),
   prospects_with_status: () => prospectRows,
   prospect_category_usage: () => prospectCategories.map((c) => ({ category_id: c.id, prospects: c._n })),
   my_organizations: () => [

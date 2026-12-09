@@ -15,6 +15,9 @@ import {
   taka, increasedPrice, billingSchedule, reviewState, pickTier, clientMessage, cycleAmount, isAmc, computeTerms,
 } from '../../lib/commercialTerms.js'
 import { termsCells, totalsRows, invoiceRows, num0, everyText, formatDate } from '../../lib/clientDetailView.js'
+import { useHeadcountMonths } from '../../hooks/useHeadcountMonths.js'
+import { HeadcountCard } from './HeadcountCard.jsx'
+import { headcountForMonth, currentMonth } from '../../lib/headcount.js'
 
 const ACTION_LABEL = { created: 'Terms created', edited: 'Terms edited', price_increase_applied: 'Price increase applied' }
 const LINK = 'text-[13px] font-semibold text-teal-600 hover:text-[#095A4D] underline'
@@ -23,6 +26,8 @@ export function useClientTermsView(client) {
   const { data: terms, isLoading, isError, error: loadError, refetch } = useClientTerms(client.id)
   const { data: historyRaw } = useTermsHistory(client.id)
   const history = Array.isArray(historyRaw) ? historyRaw : []
+  // step117a: per-employee terms bill rate x the headcount of each month (the last known entry carries forward).
+  const { data: hcEntries = [] } = useHeadcountMonths(client.id)
   const today = todayLocal()
 
   const view = useMemo(() => {
@@ -42,11 +47,13 @@ export function useClientTermsView(client) {
   const contract = { startDate: client.contractStartDate || terms?.startDate || '', termMonths: client.termMonths ?? null }
   const calc = useMemo(() => {
     if (!terms || !Array.isArray(terms.tiers) || !contract.termMonths) return null
-    return computeTerms(termsCalcInput(termsFormFromTerms(terms), contract, today))
+    const hcFor = hcEntries.length ? (m) => headcountForMonth(hcEntries, m, client.headcount ?? terms.headcount) : undefined
+    return computeTerms(termsCalcInput(termsFormFromTerms(terms), contract, today, hcFor))
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [terms, contract.startDate, contract.termMonths, today])
+  }, [terms, contract.startDate, contract.termMonths, today, hcEntries, client.headcount])
 
-  return { terms, isLoading, isError, loadError, refetch, history, view, calc, today }
+  const headcountNow = headcountForMonth(hcEntries, currentMonth(), client.headcount ?? terms?.headcount)
+  return { terms, isLoading, isError, loadError, refetch, history, view, calc, today, headcountNow }
 }
 
 function Title({ children, right = null }) {
@@ -116,7 +123,7 @@ export function TermsTab({ client, canEdit, tv, onEditTerms }) {
         <Title>Commercial terms</Title>
         {error && <p className="text-xs text-chip-red" role="alert">{error}</p>}
         <div className="grid grid-cols-2 gap-x-7 gap-y-4">
-          {termsCells(terms).map((c) => (
+          {termsCells(terms, { headcountNow: tv.headcountNow }).map((c) => (
             <div key={c.label}>
               <div className="text-ds-12.5 text-gray-500">{c.label}</div>
               <div className="font-semibold">{c.value}</div>
@@ -124,6 +131,8 @@ export function TermsTab({ client, canEdit, tv, onEditTerms }) {
           ))}
         </div>
       </div>
+
+      <HeadcountCard client={client} terms={terms} canEdit={canEdit} />
 
       {msg !== null && (
         <div>

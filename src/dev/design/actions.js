@@ -189,3 +189,34 @@ REGIONS['add-member-dialog'] = [{
 ACTIONS.members = async (page) => { await page.waitForTimeout(800) }
 ACTIONS['members-invitations'] = async (page) => { await page.waitForTimeout(800) }
 ACTIONS.modules = async (page) => { await page.waitForTimeout(800) }
+
+// ── step117a: lead-offer.html (the section on the lead page + the Revise offer dialog) and client-headcount.html (three cards) ──
+const designCards = (page) => page.locator('div[style*="border-radius:12px"][style*="padding:22px"]')
+const clientTermsCard = (path) => async (page) => {
+  await page.goto(new URL(path, page.url()).href, { waitUntil: 'networkidle' })
+  await page.waitForTimeout(900)
+  return page.locator('[data-testid="headcount-card"]')
+}
+Object.assign(REGIONS, {
+  'lead-offer': [
+    {
+      label: 'section',
+      design: (page) => designCards(page).first(),
+      app: async (page) => { await page.waitForTimeout(900); return page.locator('[data-testid="offer-section"]') },
+    },
+    {
+      label: 'revise dialog',
+      design: panel(0),
+      app: async (page) => {
+        await page.getByRole('button', { name: 'Revise offer' }).first().click()
+        const dlg = page.getByRole('dialog'); await dlg.waitFor(); await page.waitForTimeout(400)
+        return dlg
+      },
+    },
+  ],
+  'client-headcount': [
+    { label: 'per employee', design: (page) => designCards(page).nth(0), app: clientTermsCard('/clients/client-10?tab=terms') },
+    { label: 'flat', design: (page) => designCards(page).nth(1), app: clientTermsCard('/clients/client-11?tab=terms') },
+    { label: 'flat, above', design: (page) => designCards(page).nth(2), app: clientTermsCard('/clients/client-12?tab=terms') },
+  ],
+})

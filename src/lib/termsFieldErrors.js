@@ -4,7 +4,6 @@
 const RULES = [
   ['headcount', /^Headcount/i],
   ['rate', /^Rate per employee/i],
-  ['cap', /^Employee cap/i],
   ['contract', /^(Contract start date|Start date|Choose the contract term)/i],
   ['tiers', /^(Tier \d|Add at least one price tier)/i],
   ['lock', /^Price lock/i],

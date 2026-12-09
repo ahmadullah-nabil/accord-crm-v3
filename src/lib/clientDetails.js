@@ -35,7 +35,6 @@ export function clientDetailGroups(client) {
     ['model',   'Model',              model, false],
     ['rate',    'Rate per employee',  money(client.ratePerEmployee), true],
     ['fixed',   'Fixed fee',          money(client.fixedFee), true],
-    ['covered', 'Employees covered',  count(client.employeesCovered), true],
     ['override','Monthly override',   money(client.monthlyOverride), true],
     ['otc',     'One-time cost (OTC)',money(client.otc), true],
   ]

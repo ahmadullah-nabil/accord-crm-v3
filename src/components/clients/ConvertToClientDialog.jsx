@@ -16,13 +16,28 @@ import { Grid } from './FormParts.jsx'
 import { ManagerField, SigningField, StartField, TermField, EndField, ModulesField } from './ClientCoreFields.jsx'
 import { useConvertWithTerms } from '../../hooks/useCommercialTerms.js'
 import { useOrgModules } from '../../hooks/useOrgModules.js'
+import { useLeadOffers } from '../../hooks/useLeadOffers.js'
+import { leadWithCurrentOffer } from '../../lib/leadOffer.js'
 import { todayLocal } from '../../lib/dates.js'
 import { computeTerms, buildTermsReminders, conversionGuard, taka } from '../../lib/commercialTerms.js'
 import { termsFormFromLead, termsCalcInput, termsFormProblems } from '../../lib/termsForm.js'
 import { termsFieldErrors } from '../../lib/termsFieldErrors.js'
 import { coreFromLead, coreProblems, coreRpc, termMonthsOf } from '../../lib/clientCore.js'
 
-export function ConvertToClientDialog({ open, lead, existingClient, onClose }) {
+/**
+ * step117a: terms are pre-filled from the CURRENT offer version of the lead (leadWithCurrentOffer), not from the lead's own
+ * columns. The versions are read first, so the form below starts from them. If they cannot be read, the columns (which the
+ * database keeps in step with the current version) are used.
+ */
+export function ConvertToClientDialog(props) {
+  const { open, lead } = props
+  const offers = useLeadOffers(open ? lead?.id : null)
+  if (!open) return null
+  if (offers.isLoading) return null
+  return <ConvertToClientDialogInner {...props} lead={leadWithCurrentOffer(lead, offers.data)} />
+}
+
+function ConvertToClientDialogInner({ open, lead, existingClient, onClose }) {
   const navigate = useNavigate()
   const convert = useConvertWithTerms()
   const { splitModules } = useOrgModules()

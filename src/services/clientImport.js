@@ -56,7 +56,6 @@ export const CLIENT_IMPORT_FIELDS = [
   { key: 'pricingModel',     label: 'Pricing Model',      aliases: ['pricingmodel', 'pricing'] },
   { key: 'ratePerEmployee',  label: 'Rate Per Employee',  aliases: ['rateperemployee', 'rateperhead', 'rate'] },
   { key: 'fixedFee',         label: 'Fixed Fee',          aliases: ['fixedfee', 'fixedmonthlyfee'] },
-  { key: 'employeesCovered', label: 'Employees Covered',  aliases: ['employeescovered', 'coveredemployees', 'covered'] },
   { key: 'monthlyOverride',  label: 'Monthly Override',   aliases: ['monthlyoverride', 'override', 'monthlyamount'] },
   { key: 'currency',         label: 'Currency',           aliases: ['currency'] },
   { key: 'otc',              label: 'OTC',                aliases: ['otc', 'onetimecharge', 'onetimecost'] },
@@ -64,6 +63,17 @@ export const CLIENT_IMPORT_FIELDS = [
 ]
 
 const norm = (h) => String(h ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
+
+// step117a: a client has ONE Headcount. A file that still has the old "Employees Covered" column is accepted, not rejected:
+// the column is read by nobody and the preview says so. (The stored column in the database is kept, unread.)
+const IGNORED_CLIENT_ALIASES = ['employeescovered', 'coveredemployees', 'covered', 'upto', 'uptoemployees']
+export const IGNORED_COLUMN_NOTE = 'is ignored. A client has one Headcount, taken from the Headcount column.'
+
+/** The CSV headers that match a column we no longer import: [{ header, message }]. */
+export function ignoredClientColumns(csvHeaders = []) {
+  return csvHeaders.filter((h) => IGNORED_CLIENT_ALIASES.includes(norm(h)))
+    .map((h) => ({ header: h, message: `The column "${h}" ${IGNORED_COLUMN_NOTE}` }))
+}
 
 /**
  * { csvHeader: fieldKey | '' }. Each field is bound to AT MOST ONE header (the
@@ -246,7 +256,6 @@ export function validateClientRows(rawRows, columnMap, memberList = [], moduleNa
     row.pricingModel     = note('Pricing Model',      parsePricingModel(cells.pricingModel))
     row.ratePerEmployee  = note('Rate Per Employee',  parseMoney(cells.ratePerEmployee))
     row.fixedFee         = note('Fixed Fee',          parseMoney(cells.fixedFee))
-    row.employeesCovered = note('Employees Covered',  parseCount(cells.employeesCovered))
     row.monthlyOverride  = note('Monthly Override',   parseMoney(cells.monthlyOverride))
     row.otc              = note('OTC',                parseMoney(cells.otc))
     row.currency         = note('Currency',           parseCurrency(cells.currency))
