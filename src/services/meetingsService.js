@@ -46,6 +46,10 @@ function toApp(row) {
     relatedId:     row.related_id     ?? '',
     relatedLabel:  row.related_label  ?? '',
     notes:         row.notes          ?? '',
+    // step116 Batch 4: what was discussed and decided, written by "Mark as completed" (column from 053).
+    outcomeNotes:  row.outcome_notes  ?? '',
+    // UTC instant the reminder job reads (053). Read only: the database computes it from date + time + timezone.
+    startsAt:      row.starts_at      ?? null,
     tags:          Array.isArray(row.tags) ? row.tags : [],
     createdAt:     row.created_at     ?? '',
     createdBy:     row.created_by     ?? '',
@@ -79,6 +83,7 @@ function toDb(payload) {
   if (payload.location     !== undefined) row.location     = payload.location
   if (payload.organizer    !== undefined) row.organizer    = payload.organizer
   if (payload.notes        !== undefined) row.notes        = payload.notes
+  if (payload.outcomeNotes !== undefined) row.outcome_notes = payload.outcomeNotes
 
   if (payload.scheduledDate !== undefined)
     row.scheduled_date = payload.scheduledDate || null

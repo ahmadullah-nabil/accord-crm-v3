@@ -6,11 +6,15 @@
 // Step 116 Batch 3 added the answer chips (Yes / Maybe / No / No reply), the count summary and the "Answers come from…" line.
 // They show only for people who CAN answer (a stored attendee with an email who was sent an invitation); the organizer is not
 // an attendee row, so no answer is drawn or counted for them (the design draws a Yes for the organizer; there is no data behind it).
-// STILL LEFT OUT (Batch 4): the Reminders card (it promises a 30-minute notification that does not exist yet).
+// Step 116 Batch 4 added: the header Resend (the design's second button, beside Reschedule: the current invitation again to everyone who has
+// not answered), the Reminders card (what was sent, to whom, when, and what is still scheduled; a failed one has Retry), and the outcome area
+// (a text box while the meeting is open; "Mark as completed" saves it as the outcome notes, then it reads as text).
+// The Reminders card's sentence says what is built: attendees get an email 30 minutes before (owner decision: no organizer bell reminder for now,
+// so the design's "You get a notification" was reworded).
 // KEPT THOUGH NOT DRAWN, because they are real and permission-gated today: Delete (a quiet link under the buttons)
 // and the calendar sync card (the only control that adds the event to a calendar). Step 116: the card is hidden on a meeting
 // whose attendees are managed by the meetings engine (it would send a second invitation to the same people).
-import React from 'react'
+import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
 import { Avatar } from '../ui/Avatar.jsx'
@@ -18,6 +22,7 @@ import { CalendarSyncCard } from './CalendarSyncCard.jsx'
 import { attendeesToShow, isEngineManaged, answerCounts } from '../../lib/meetingAttendees.js'
 import { daysFromToday } from '../../lib/meetingsData.js'
 import { parseLocalDate } from '../../lib/dates.js'
+import { reminderRows, shortStamp } from '../../lib/meetingReminders.js'
 
 const CHIP = 'badge leading-[1.45]'
 // The design's answer chips: Yes green, Maybe amber, No red, No reply grey. The words carry the meaning, never colour alone.
@@ -85,6 +90,7 @@ export function attendeeList(meeting, rows) {
     sent: Boolean(a.lastInvitedAt),
     error: a.lastSendError ?? '',
     rsvp: a.rsvp ?? 'pending',
+    reminderFor: a.reminderFor ?? null, reminderAt: a.reminderAt ?? null, reminderStatus: a.reminderStatus ?? null, reminderError: a.reminderError ?? '',
     canAnswer: Boolean(a.id && !a.legacy && a.email && a.lastInvitedAt),
   }))
 }
@@ -101,8 +107,13 @@ function DateTile({ date }) {
   )
 }
 
+const REMINDER_CHIP = {
+  sent: ['Sent', 'bg-chip-green-bg text-chip-green'], failed: ['Not sent', 'bg-chip-red-bg text-chip-red'], sending: ['Sending', 'bg-chip-grey-bg text-chip-grey'],
+  scheduled: ['Scheduled', 'bg-chip-grey-bg text-chip-grey'], no_answer: ['Not sent, answered No', 'bg-chip-grey-bg text-chip-grey'],
+}
+
 export function MeetingDetailView({
-  meeting, attendeeRows, onResend, resendingId, organizerRole, perms = {}, tasks = [], onReschedule, onCancel, onComplete, onDelete, onCreateFollowUp, busy,
+  meeting, attendeeRows, onResend, resendingId, onResendPending, resendingAll, onRetryReminder, retryingId, organizerRole, perms = {}, tasks = [], onReschedule, onCancel, onComplete, onDelete, onCreateFollowUp, busy,
 }) {
   const navigate = useNavigate()
   const open = meeting.status === 'Scheduled' || meeting.status === 'Rescheduled'
@@ -113,6 +124,14 @@ export function MeetingDetailView({
   const counts = answerCounts(people)
   const href = meeting.relatedType && meeting.relatedType !== 'None' ? relatedHref(meeting.relatedType, meeting.relatedId) : null
   const hasRelated = meeting.relatedType && meeting.relatedType !== 'None'
+  // Outcome notes: typed while the meeting is open; written by "Mark as completed".
+  const stored = meeting.outcomeNotes || meeting.notes || ''
+  const [notes, setNotes] = useState(stored)
+  useEffect(() => { setNotes(stored) }, [meeting.id, stored])
+  const canWriteOutcome = Boolean(perms.canEdit && open)
+  // The header Resend: only when some person who can be mailed has not answered (someone never invited counts: they have not answered).
+  const hasUnanswered = people.some((p) => p.canSend && p.rsvp === 'pending')
+  const reminders = reminderRows(meeting, people)
 
   return (
     <>
@@ -137,7 +156,13 @@ export function MeetingDetailView({
             <a href={meeting.locationUrl} target="_blank" rel="noopener noreferrer" className="btn-primary">{joinLabel(meeting.location)}</a>
           )}
           {perms.canEdit && open && (
-            <button type="button" className="btn-secondary !min-h-10 !text-ds-13" onClick={onReschedule}>Reschedule</button>
+            <div className="flex gap-2">
+              <button type="button" className="btn-secondary !min-h-10 !text-ds-13 flex-1" onClick={onReschedule}>Reschedule</button>
+              {onResendPending && hasUnanswered && (
+                <button type="button" className="btn-secondary !min-h-10 !text-ds-13 flex-1" disabled={resendingAll} onClick={onResendPending}
+                        title="Send the invitation again to everyone who has not answered">{resendingAll ? 'Sending…' : 'Resend'}</button>
+              )}
+            </div>
           )}
           {perms.canEdit && open && (
             <button type="button" disabled={busy} onClick={onCancel}
@@ -162,14 +187,20 @@ export function MeetingDetailView({
           <div className={`${CARD} gap-3`}>
             <div className="flex justify-between items-center">
               <div className="text-ds-15 font-bold">Outcome notes</div>
-              {perms.canEdit && open && (
-                <button type="button" disabled={busy} onClick={onComplete} className="btn-secondary !min-h-10 !px-3.5 !text-ds-13">Mark as completed</button>
+              {canWriteOutcome && (
+                <button type="button" disabled={busy} onClick={() => onComplete(notes)} className="btn-secondary !min-h-10 !px-3.5 !text-ds-13">Mark as completed</button>
               )}
             </div>
-            <div className="border border-dashed border-gray-300 rounded-[10px] p-5 text-sm box-content min-h-[80px] whitespace-pre-wrap"
-                 style={meeting.notes ? undefined : { color: '#5B6672' }}>
-              {meeting.notes || 'After the meeting, write what was discussed and decided. Completing the meeting adds a line to the lead History.'}
-            </div>
+            {canWriteOutcome ? (
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Outcome notes"
+                        placeholder="After the meeting, write what was discussed and decided. Completing the meeting adds a line to the lead History."
+                        className="block w-full border border-dashed border-gray-300 rounded-[10px] p-5 text-sm min-h-[80px] bg-white resize-y placeholder:text-gray-500 focus:outline-none focus:border-teal-600" />
+            ) : (
+              <div className="border border-dashed border-gray-300 rounded-[10px] p-5 text-sm box-content min-h-[80px] whitespace-pre-wrap"
+                   style={stored ? undefined : { color: '#5B6672' }}>
+                {stored || (meeting.status === 'Completed' ? 'No outcome notes were written.' : 'After the meeting, write what was discussed and decided. Completing the meeting adds a line to the lead History.')}
+              </div>
+            )}
           </div>
 
           <div className={`${CARD} gap-3`}>
@@ -254,6 +285,32 @@ export function MeetingDetailView({
               )}
             </div>
           )}
+
+          {/* Batch 4: the Reminders card (design-reference/meeting-detail.html). Its sentence is the design's; below it, what was sent / is scheduled. */}
+          <div className={`${CARD} gap-2`}>
+            <div className="text-[13px] font-bold">Reminders</div>
+            {reminders.open
+              ? <div className="text-[13.5px] text-gray-500">Attendees get an email 30 minutes before, unless they answered No. If you change the date or time, attendees get an updated invitation and their answers reset.</div>
+              : <div className="text-[13.5px] text-gray-500">No reminders are sent for a {meeting.status === 'Completed' ? 'completed' : 'cancelled'} meeting.</div>}
+            {reminders.rows.length > 0 && (
+              <div className="flex flex-col gap-2 pt-1" aria-label="Reminder emails">
+                {reminders.rows.map((r) => {
+                  const [word, cls] = REMINDER_CHIP[r.state]
+                  return (
+                    <div key={r.id} className="flex items-center gap-2.5 text-ds-13" title={r.error || undefined}>
+                      <div className="flex-1 min-w-0 truncate font-semibold">{r.name}</div>
+                      {r.state === 'failed' && perms.canEdit && reminders.open && onRetryReminder && (
+                        <button type="button" disabled={retryingId === r.id} onClick={() => onRetryReminder(r.id)}
+                                className="text-ds-12.5 font-semibold text-teal-700 hover:underline disabled:opacity-50">Retry</button>
+                      )}
+                      <span className={`px-2.5 py-[3px] rounded-full text-ds-12 font-semibold whitespace-nowrap ${cls}`}>{word}</span>
+                      {r.at && <span className="text-ds-12.5 text-gray-500 whitespace-nowrap">{shortStamp(r.at)}</span>}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
 
           {/* step116: invitations for a meeting with attendees are handled by the meetings engine, so the old calendar-sync card is hidden for it. */}
           {attendeeRows !== undefined && !isEngineManaged(attendeeRows) && <CalendarSyncCard meeting={meeting} />}

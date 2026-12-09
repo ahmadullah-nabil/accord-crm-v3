@@ -7,7 +7,7 @@
 // All the rules live in _shared/rsvpApi.ts, which the Node tests run as well.
 import { adminClient } from '../_shared/supabase.ts'
 import { corsHeaders } from '../_shared/http.ts'
-import { handleRsvp, type Found, type Loaded, type RsvpDeps } from '../_shared/rsvpApi.ts'
+import { handleRsvp, type AnswerNotification, type Found, type Loaded, type RsvpDeps } from '../_shared/rsvpApi.ts'
 
 const admin = adminClient()
 
@@ -35,35 +35,64 @@ const deps = (req: Request): RsvpDeps => ({
   },
 
   async load(attendeeId): Promise<Loaded | null> {
-    const a = await admin.from('meeting_attendees').select('name, email, rsvp, meeting_id').eq('id', attendeeId).maybeSingle()
+    const a = await admin.from('meeting_attendees').select('name, email, rsvp, meeting_id, user_id').eq('id', attendeeId).maybeSingle()
     if (a.error) throw a.error
     if (!a.data) return null
     const m = await admin.from('meetings')
-      .select('id, org_id, title, status, starts_at, ends_at, timezone, related_type, related_id, related_label')
+      .select('id, org_id, title, status, starts_at, ends_at, timezone, related_type, related_id, related_label, organizer_id, organizer')
       .eq('id', a.data.meeting_id).maybeSingle()
     if (m.error) throw m.error
     if (!m.data) return null
     return {
-      name: a.data.name ?? '', email: a.data.email ?? null, rsvp: a.data.rsvp ?? 'pending',
+      name: a.data.name ?? '', email: a.data.email ?? null, userId: a.data.user_id ?? null, rsvp: a.data.rsvp ?? 'pending',
       meeting: {
         id: m.data.id, orgId: m.data.org_id, title: m.data.title ?? '', status: m.data.status ?? '',
         startsAt: m.data.starts_at ?? null, endsAt: m.data.ends_at ?? null, timezone: m.data.timezone ?? null,
         relatedType: m.data.related_type ?? null, relatedId: m.data.related_id ?? null, relatedLabel: m.data.related_label ?? null,
+        organizerId: m.data.organizer_id ?? null, organizer: m.data.organizer ?? null,
       },
     }
   },
 
   async record(attendeeId, hash, answer, nowIso) {
     // Only while `hash` is still the attendee's CURRENT token: a send that replaced it a moment ago wins.
-    const { data, error } = await admin.from('meeting_attendees')
+    // The row is updated only if the answer is DIFFERENT, so "changed" is decided by the write itself: two overlapping
+    // requests with the same answer cannot both change it (and so cannot both notify the organizer).
+    const upd = await admin.from('meeting_attendees')
       .update({ rsvp: answer, rsvp_at: nowIso })
-      .eq('id', attendeeId).eq('rsvp_token_hash', hash).select('id')
-    if (error) throw error
-    return (data?.length ?? 0) > 0
+      .eq('id', attendeeId).eq('rsvp_token_hash', hash).neq('rsvp', answer).select('id')
+    if (upd.error) throw upd.error
+    if ((upd.data?.length ?? 0) > 0) return { matched: true, changed: true }
+    // Nothing changed: either the same answer again (link still current) or the link was replaced just now.
+    const still = await admin.from('meeting_attendees').select('id').eq('id', attendeeId).eq('rsvp_token_hash', hash).maybeSingle()
+    if (still.error) throw still.error
+    return { matched: !!still.data, changed: false }
   },
 
   async history(row) {
     const { error } = await admin.from('activities').insert(row)
+    if (error) throw error
+  },
+
+  async notify(n: AnswerNotification) {
+    // Who is the organizer? meetings.organizer_id when it is set; otherwise the ONE active member of this company whose
+    // name equals the organizer's name. No match, or more than one, means nobody is notified (never a guess).
+    let userId = n.organizerId
+    if (!userId && n.organizerName?.trim()) {
+      const ms = await admin.from('memberships').select('user_id').eq('org_id', n.orgId).eq('is_active', true)
+      if (ms.error) throw ms.error
+      const ids = (ms.data ?? []).map((r: { user_id: string }) => r.user_id)
+      if (ids.length) {
+        const ps = await admin.from('profiles').select('id, name').in('id', ids)
+        if (ps.error) throw ps.error
+        const want = n.organizerName.trim().toLowerCase()
+        const hits = (ps.data ?? []).filter((p: { name: string | null }) => (p.name ?? '').trim().toLowerCase() === want)
+        if (hits.length === 1) userId = hits[0].id
+      }
+    }
+    if (!userId) { console.error('[meeting-rsvp] organizer could not be identified; no notification'); return }
+    if (userId === n.attendeeUserId) return          // the organizer answering their own invitation is not news
+    const { error } = await admin.from('notifications').insert({ ...n.row, user_id: userId, org_id: n.orgId })
     if (error) throw error
   },
 })

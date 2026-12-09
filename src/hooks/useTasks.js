@@ -26,6 +26,7 @@ import {
 import { useInvalidateActivities }      from './useActivities.js'
 import { ownershipStamp }               from '../lib/users.js'
 import { todayLocal } from '../lib/dates.js'
+import { followUpTasksOf } from '../lib/meetingReminders.js'
 
 // ── Stable query keys ─────────────────────────────────────────────────────────
 export const taskKeys = {
@@ -208,7 +209,9 @@ export function useDeleteTask() {
 // task list re-derives its filtered view automatically via `select`.
 //
 // relatedType is stored as 'Meeting' to match RELATED_TYPES in tasksData.js.
-export function useMeetingTasks(meetingId) {
+// step116 Batch 4: pass the meeting too and a follow-up made from its page (linked to the meeting's lead or client, since a task has one
+// link) is listed as well: see followUpTasksOf in lib/meetingReminders.js.
+export function useMeetingTasks(meetingId, meeting = null) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
 
   return useQuery({
@@ -217,12 +220,12 @@ export function useMeetingTasks(meetingId) {
     staleTime: 1000 * 60 * 2,
     enabled:   isAuthenticated && Boolean(meetingId),
     select: (tasks) =>
-      tasks
-        .filter(
+      (meeting ? followUpTasksOf(meeting, tasks) : tasks.filter(
           (t) =>
             t.relatedId === String(meetingId) &&
             t.relatedType === 'Meeting',
-        )
+        ))
+        .slice()
         .sort((a, b) => {
           // Soonest due date first; null dates at end
           if (!a.dueDate) return 1

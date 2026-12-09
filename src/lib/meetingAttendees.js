@@ -75,6 +75,9 @@ export function fromRow(row) {
   const base = {
     id: row.id, name: row.name ?? '', rsvp: row.rsvp ?? 'pending',
     lastSendError: row.last_send_error ?? null, lastInvitedAt: row.last_invited_at ?? null,
+    // step116 Batch 4: the 30-minute reminder record (reminderFor = the meeting start it was for)
+    reminderFor: row.reminder_for ?? null, reminderAt: row.reminder_at ?? null,
+    reminderStatus: row.reminder_status ?? null, reminderError: row.reminder_error ?? null,
   }
   if (row.legacy) return { ...base, legacy: true, kind: 'external' }
   if (row.kind === 'user') return { ...base, kind: 'user', userId: row.user_id ?? null, email: row.email ?? '' }

@@ -11,7 +11,7 @@ import { throwClassified } from '../lib/supabaseErrors.js'
 import { diffAttendees, fromRow, toInsertRow } from '../lib/meetingAttendees.js'
 
 export const ATTENDEE_COLUMNS =
-  'id, meeting_id, kind, user_id, email, name, legacy, rsvp, rsvp_at, token_expires_at, last_invited_at, last_invite_sequence, last_send_error, created_at'
+  'id, meeting_id, kind, user_id, email, name, legacy, rsvp, rsvp_at, token_expires_at, last_invited_at, last_invite_sequence, last_send_error, last_send_error_at, reminder_for, reminder_at, reminder_status, reminder_error, created_at'
 
 /** Attendee rows of one meeting (raw database rows, oldest first). */
 export async function getMeetingAttendeeRows(meetingId) {

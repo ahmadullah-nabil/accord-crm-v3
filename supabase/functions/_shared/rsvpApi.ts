@@ -31,11 +31,14 @@ export type Found  = { attendeeId: string; state: 'current' | 'replaced'; expire
 export type Loaded = {
   name: string
   email: string | null
+  /** The CRM user behind this attendee (kind 'user'), else null. */
+  userId: string | null
   rsvp: StoredAnswer
   meeting: {
     id: string; orgId: string; title: string; status: string
     startsAt: string | null; endsAt: string | null; timezone: string | null
     relatedType: string | null; relatedId: string | null; relatedLabel: string | null
+    organizerId: string | null; organizer: string | null
   }
 }
 
@@ -47,9 +50,15 @@ export interface RsvpDeps {
   noteFailure: (ip: string) => Promise<void>
   find: (hash: string) => Promise<Found | null>
   load: (attendeeId: string) => Promise<Loaded | null>
-  /** Writes the answer ONLY if `hash` is still the attendee's current token. Returns whether a row was changed. */
-  record: (attendeeId: string, hash: string, answer: RsvpAnswer, nowIso: string) => Promise<boolean>
+  /**
+   * Writes the answer ONLY if `hash` is still the attendee's current token.
+   * matched: the link was still current. changed: the stored answer actually changed (decided by the write itself, so two
+   * overlapping requests with the same answer cannot both report a change).
+   */
+  record: (attendeeId: string, hash: string, answer: RsvpAnswer, nowIso: string) => Promise<{ matched: boolean; changed: boolean }>
   history: (row: Record<string, unknown>) => Promise<void>
+  /** Batch 4: tells the organizer in the bell. Called once per real change of answer, never for a repeated answer. */
+  notify: (n: AnswerNotification) => Promise<void>
 }
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -79,6 +88,42 @@ export function viewFor(state: RsvpState, loaded: Loaded | null) {
     status: loaded.meeting.status,
     answer: loaded.rsvp,
     name: loaded.name,
+  }
+}
+
+/** What the bell entry says (design-reference/notifications.html: "Name said Yes" + meeting title and time, Open meeting). */
+export interface AnswerNotification {
+  orgId: string
+  organizerId: string | null
+  organizerName: string | null
+  attendeeUserId: string | null
+  row: { actor: string; category: 'Meetings'; type: 'meeting_answer'; title: string; body: string; entity_type: 'meeting'; entity_id: string; metadata: Record<string, unknown> }
+}
+
+/** "24 Dec 09:00" in the meeting's own zone (falls back to Asia/Dhaka for an unknown zone). */
+export function shortWhen(startsAt: string | null, timeZone: string | null): string {
+  if (!startsAt) return ''
+  let tz = timeZone || 'Asia/Dhaka'
+  try { new Intl.DateTimeFormat('en-GB', { timeZone: tz }) } catch { tz = 'Asia/Dhaka' }
+  const d = new Date(startsAt)
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: 'numeric', month: 'short' }).format(d)
+  const hm = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d)
+  return `${day} ${hm}`
+}
+
+export function answerNotification(l: Loaded, answer: RsvpAnswer): AnswerNotification {
+  const m = l.meeting
+  const who = l.name || l.email || 'An attendee'
+  const when = shortWhen(m.startsAt, m.timezone)
+  return {
+    orgId: m.orgId, organizerId: m.organizerId, organizerName: m.organizer, attendeeUserId: l.userId,
+    row: {
+      actor: who, category: 'Meetings', type: 'meeting_answer',
+      title: `${who} said ${LABEL[answer]}`,
+      body: [m.title, when].filter(Boolean).join(', '),
+      entity_type: 'meeting', entity_id: m.id,
+      metadata: { meetingId: m.id, answer },
+    },
   }
 }
 
@@ -152,14 +197,15 @@ export async function handleRsvp(req: Request, deps: RsvpDeps): Promise<Response
 
   const a = answer as RsvpAnswer
   const previous = loaded!.rsvp
-  const wrote = await deps.record(found!.attendeeId, hash, a, new Date(deps.now()).toISOString())
-  if (!wrote) {
+  const rec = await deps.record(found!.attendeeId, hash, a, new Date(deps.now()).toISOString())
+  if (!rec.matched) {
     // The link was replaced between the lookup and the write. Treat exactly like a replaced link.
     return send({ ok: false, state: 'replaced' }, 200, cors)
   }
-  if (previous !== a) {
-    // Best effort: a History failure never undoes or hides the recorded answer.
+  if (rec.changed) {
+    // Best effort: a History or bell failure never undoes or hides the recorded answer.
     try { await deps.history(answerHistoryRow(loaded!, a, previous)) } catch (e) { console.error('[meeting-rsvp] history failed:', (e as Error)?.message ?? 'error') }
+    try { await deps.notify(answerNotification(loaded!, a)) } catch (e) { console.error('[meeting-rsvp] notification failed:', (e as Error)?.message ?? 'error') }
   }
-  return send({ ok: true, ...viewFor('current', { ...loaded!, rsvp: a }), changed: previous !== a }, 200, cors)
+  return send({ ok: true, ...viewFor('current', { ...loaded!, rsvp: a }), changed: rec.changed }, 200, cors)
 }

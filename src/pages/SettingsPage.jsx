@@ -48,8 +48,14 @@ import { NotificationsSection }   from '../components/settings/NotificationsSect
 import { AppearanceSection }      from '../components/settings/AppearanceSection.jsx'
 import { SecuritySection }        from '../components/settings/SecuritySection.jsx'
 import { IntegrationsSection }    from '../components/settings/IntegrationsSection.jsx'
+import { EmailSendingCard }       from '../components/settings/EmailSendingCard.jsx'
 import { PreferencesSection }     from '../components/settings/PreferencesSection.jsx'
 import { SETTINGS_SECTIONS }      from '../lib/settingsData.js'
+
+// step116 Batch 4: the Integrations pane is the Integrations card plus the read-only Email sending card (Admin only, hidden for others).
+function IntegrationsPane() {
+  return (<><IntegrationsSection /><EmailSendingCard /></>)
+}
 
 const ALL_SECTIONS = {
   profile:       ProfileSection,
@@ -57,7 +63,7 @@ const ALL_SECTIONS = {
   notifications: NotificationsSection,
   appearance:    AppearanceSection,
   security:      SecuritySection,
-  integrations:  IntegrationsSection,
+  integrations:  IntegrationsPane,
   preferences:   PreferencesSection,
 }
 

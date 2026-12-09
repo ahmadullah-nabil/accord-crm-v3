@@ -20,7 +20,7 @@ import {
 } from '../services/meetingsService.js'
 import { getMeetingAttendeeRows, syncMeetingAttendees } from '../services/meetingAttendeesService.js'
 import { historyTarget } from '../lib/meetingAttendees.js'
-import { syncInvites, resendInvite, cancelInvites } from '../services/meetingInvitesService.js'
+import { syncInvites, resendInvite, cancelInvites, resendPending, retryReminder } from '../services/meetingInvitesService.js'
 import { toast } from '../stores/toastStore.js'
 import { logActivity, ACTIVITY_TYPES } from '../services/activityService.js'
 import {
@@ -185,6 +185,40 @@ export function useResendInvite(meetingId) {
   })
 }
 
+// ── useResendPending — the header Resend: everyone who has not answered ──────────
+export function useResendPending(meetingId) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => resendPending(meetingId),
+    onSuccess: (res) => {
+      const failed = (res?.results ?? []).filter((r) => r.status === 'failed')
+      const skipped = res?.skipped ?? []
+      const sent = res?.sent ?? 0
+      if (failed.length) toast.error(`Not sent to ${names(failed).join(', ')}: ${failed[0].error}`)
+      if (sent) toast.success(`Invitation sent again to ${sent} ${plural(sent, 'person', 'people')}.`)
+      if (skipped.length) toast.success(`${names(skipped).join(', ')} ${skipped.length === 1 ? 'was' : 'were'} sent an invitation less than a minute ago, so ${skipped.length === 1 ? 'was' : 'were'} skipped.`)
+      if (!sent && !failed.length && !skipped.length) toast.success('Everyone has already answered.')
+    },
+    onError: (err) => toast.error(err?.message || 'Could not send. Please try again.'),
+    onSettled: () => qc.invalidateQueries({ queryKey: meetingKeys.attendees(meetingId) }),
+  })
+}
+
+// ── useRetryReminder — Retry on a reminder that failed ────────────────────────
+export function useRetryReminder(meetingId) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (attendeeId) => retryReminder(meetingId, attendeeId),
+    onSuccess: (res) => {
+      const r = res?.results?.[0]
+      if (r?.status === 'failed') toast.error(`Reminder not sent to ${r.name || r.email}: ${r.error}`)
+      else toast.success(`Reminder sent to ${r?.name || r?.email || 'the attendee'}.`)
+    },
+    onError: (err) => toast.error(err?.message || 'Could not send. Please try again.'),
+    onSettled: () => qc.invalidateQueries({ queryKey: meetingKeys.attendees(meetingId) }),
+  })
+}
+
 // ── useCreateMeeting ──────────────────────────────────────────────────────────
 export function useCreateMeeting() {
   const qc            = useQueryClient()
@@ -309,17 +343,21 @@ export function useUpdateMeeting() {
         const authUser = useAuthStore.getState().user
         const actor   = authUser?.name ?? 'Unknown'
         const actorId = authUser?.id   ?? null
+        // Batch 4: on the related lead / client's History (the design says so), as a quiet system line; otherwise on the meeting.
+        const target = historyTarget(updated)
+        const excerpt = (updated.outcomeNotes || '').trim().replace(/\s+/g, ' ').slice(0, 140)
         logActivity({
           type:        ACTIVITY_TYPES.MEETING_COMPLETED,
           actor,
           actorId,
           action:      'completed meeting',
           subject:     updated.title,
-          detail:      updated.relatedLabel ? `Re: ${updated.relatedLabel}` : '',
-          entityType:  'meeting',
-          entityId:    updated.id,
-          entityLabel: updated.title,
-        }).then(() => invalidateAct('meeting', updated.id))
+          detail:      excerpt,
+          entityType:  target.type,
+          entityId:    target.id,
+          entityLabel: target.label,
+          metadata:    { engine: true, meetingId: updated.id },
+        }).then(() => { invalidateAct(target.type, target.id); if (target.type !== 'meeting') invalidateAct('meeting', updated.id) })
       }
     },
     onError: () => {

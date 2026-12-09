@@ -6,13 +6,14 @@
 //
 // PERMISSIONS: unchanged. Reschedule (opens the edit form), Cancel meeting, Mark as completed and Edit-type changes
 // need canEdit; Delete needs canDelete; Create follow-up task needs canFollowUp. All from useMeetingPermissions.
+// Batch 4: Mark as completed saves the outcome notes; Resend (header) re-invites everyone who has not answered; Retry re-sends a failed reminder.
 // MODALS ARE MOUNTED HERE: Reschedule opens MeetingFormModal; Create follow-up task opens TaskFormModal.
 import React from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 
 import { useMeetingsStore } from '../stores/meetingsStore.js'
 import { useTasksStore } from '../stores/tasksStore.js'
-import { useMeeting, useMeetingAttendees, useDeleteMeeting, useUpdateMeeting, useResendInvite } from '../hooks/useMeetings.js'
+import { useMeeting, useMeetingAttendees, useDeleteMeeting, useUpdateMeeting, useResendInvite, useResendPending, useRetryReminder } from '../hooks/useMeetings.js'
 import { useMeetingTasks } from '../hooks/useTasks.js'
 import { useMeetingPermissions } from '../hooks/usePermissions.js'
 import { useRoleByName } from '../hooks/useTeam.js'
@@ -23,6 +24,7 @@ import { MeetingDetailView } from '../components/meetings/MeetingDetailView.jsx'
 import { MeetingFormModal } from '../components/meetings/MeetingFormModal.jsx'
 import { TaskFormModal } from '../components/tasks/TaskFormModal.jsx'
 import { localISODate, parseLocalDate } from '../lib/dates.js'
+import { followUpPrefill } from '../lib/meetingReminders.js'
 
 const CRUMB = { label: 'Meetings', to: '/meetings' }
 
@@ -35,9 +37,11 @@ export function MeetingRecordPage() {
   const { data: meeting, isLoading, isError, error, refetch } = useMeeting(id)
   const deleteMutation = useDeleteMeeting()
   const updateMutation = useUpdateMeeting()
-  const { data: tasks = [] } = useMeetingTasks(meeting?.id ?? null)
+  const { data: tasks = [] } = useMeetingTasks(meeting?.id ?? null, meeting ?? null)
   const { data: attendeeRows } = useMeetingAttendees(meeting?.id ?? null, { poll: true })
   const resend = useResendInvite(meeting?.id ?? null)
+  const resendAll = useResendPending(meeting?.id ?? null)
+  const retry = useRetryReminder(meeting?.id ?? null)
   const perms = useMeetingPermissions(meeting)
   const organizerRole = useRoleByName(meeting?.organizer)
 
@@ -62,17 +66,18 @@ export function MeetingRecordPage() {
   } else {
     body = (
       <MeetingDetailView
-        meeting={meeting} attendeeRows={attendeeRows} onResend={(attendeeId) => resend.mutate(attendeeId)} resendingId={resend.isPending ? resend.variables : null} organizerRole={organizerRole} perms={perms} tasks={tasks} busy={updateMutation.isPending}
+        meeting={meeting} attendeeRows={attendeeRows} onResend={(attendeeId) => resend.mutate(attendeeId)} resendingId={resend.isPending ? resend.variables : null}
+        onResendPending={() => resendAll.mutate()} resendingAll={resendAll.isPending}
+        onRetryReminder={(attendeeId) => retry.mutate(attendeeId)} retryingId={retry.isPending ? retry.variables : null} organizerRole={organizerRole} perms={perms} tasks={tasks} busy={updateMutation.isPending}
         onReschedule={() => openEditModal(meeting.id)}
         onCancel={() => { if (window.confirm(`Cancel meeting "${meeting.title}"?`)) setStatus('Cancelled') }}
-        onComplete={() => setStatus('Completed')}
+        // Batch 4: Mark as completed saves what was typed in the outcome box as the outcome notes, together with the status.
+        onComplete={(notes) => updateMutation.mutate({ id: meeting.id, data: { status: 'Completed', outcomeNotes: (notes ?? '').trim() } })}
         onDelete={() => {
           if (window.confirm(`Delete meeting "${meeting.title}"?`)) deleteMutation.mutate(meeting.id, { onSuccess: () => navigate('/meetings') })
         }}
-        onCreateFollowUp={() => openTask({
-          relatedType: 'Meeting', relatedId: meeting.id, relatedLabel: meeting.title,
-          title: `Follow-up: ${meeting.title}`, dueDate: suggestDueDate(), assignee: meeting.organizer || '', priority: 'Medium',
-        })}
+        // Batch 4: the normal task form, linked to the meeting's lead or client (else to the meeting itself).
+        onCreateFollowUp={() => openTask(followUpPrefill(meeting, suggestDueDate()))}
       />
     )
   }

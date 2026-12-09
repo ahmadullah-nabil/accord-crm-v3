@@ -3,6 +3,8 @@
 //   POST { meetingId, action: 'sync',   removeAttendeeIds?: string[] }   after "Save and send invitations"
 //   POST { meetingId, action: 'resend', attendeeId }                     one person, at most once a minute
 //   POST { meetingId, action: 'cancel' }                                 cancel the meeting and tell everyone invited
+//   POST { meetingId, action: 'resend_pending' }                         (Batch 4) the header Resend: everyone who has not answered, each at most once a minute
+//   POST { meetingId, action: 'remind', attendeeId }                     (Batch 4) Retry of a FAILED 30-minute reminder for one person
 //
 // WHO MAY CALL: a signed-in member of the meeting's company who can SEE the meeting under the app's own row level
 // security (the check runs with the caller's JWT, so the rules are the app's, not a copy of them here).
@@ -23,6 +25,8 @@ import { send } from '../_shared/mailSend.ts'
 import { buildIcs } from '../_shared/ics.ts'
 import { buildMeetingEmail, formatWhen, rsvpLinks } from '../_shared/meetingEmail.ts'
 import { newRsvpToken, tokenExpiry } from '../_shared/rsvpToken.ts'
+import { planRetry } from '../_shared/reminderEngine.ts'
+import { deliverReminder, toReminderMeeting, toReminderAttendee } from '../_shared/reminderDeliver.ts'
 import {
   planSync, planResend, planRemove, inviteKey,
   type AttendeeFacts, type MeetingFacts, type PlannedSend,
@@ -33,12 +37,21 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ALL_ROLES = ['Admin', 'AGM', 'Manager', 'Executive', 'Employee']
 
+const RESEND_REFUSALS: Record<string, [number, string]> = {
+  rate_limited: [429, 'An invitation was sent to this person less than a minute ago. Wait a moment, then try again.'],
+  no_email: [409, 'This person has no email address, so nothing can be sent to them.'],
+  completed: [409, 'This meeting is completed, so it cannot be re-invited.'],
+  cancelled: [409, 'This meeting is cancelled.'],
+  meeting_over: [409, 'This meeting is already over.'],
+  no_time: [409, 'Set a date and time before sending invitations.'],
+}
+
 type Admin = Awaited<ReturnType<typeof requireOrgRole>>['admin']
 type Row = Record<string, any>
 
 interface Result {
   attendeeId: string; email: string | null; name: string
-  action: 'invite' | 'update' | 'cancel'
+  action: 'invite' | 'update' | 'cancel' | 'reminder'
   status: 'sent' | 'failed'
   errorKind?: string; error?: string
 }
@@ -52,7 +65,7 @@ const toAttendeeFacts = (a: Row): AttendeeFacts => ({
   lastInviteSequence: a.last_invite_sequence, lastInviteMethod: a.last_invite_method, lastInviteKey: a.last_invite_key,
 })
 
-const ATT_COLS = 'id, email, name, legacy, rsvp, last_invited_at, last_invite_sequence, last_invite_method, last_invite_key, last_send_error'
+const ATT_COLS = 'id, email, name, legacy, rsvp, last_invited_at, last_invite_sequence, last_invite_method, last_invite_key, last_send_error, reminder_for, reminder_status, reminder_at'
 const MEET_COLS = 'id, org_id, title, description, status, starts_at, ends_at, timezone, ics_uid, ics_sequence, location, location_url, organizer, related_type, related_id'
 
 serveAccount('send-meeting-invites', async (req, cors) => {
@@ -61,7 +74,7 @@ serveAccount('send-meeting-invites', async (req, cors) => {
   const meetingId = String(b.meetingId ?? '')
   const action = String(b.action ?? '')
   if (!UUID.test(meetingId)) throw new AccountError(400, 'Choose a meeting.', 'bad_request')
-  if (!['sync', 'resend', 'cancel'].includes(action)) throw new AccountError(400, 'Unknown action.', 'bad_request')
+  if (!['sync', 'resend', 'cancel', 'resend_pending', 'remind'].includes(action)) throw new AccountError(400, 'Unknown action.', 'bad_request')
 
   // Can the caller see this meeting under the app's own rules? (404 either way, so existence is not revealed.)
   const seen = await userClient(req).from('meetings').select('id').eq('id', meetingId).maybeSingle()
@@ -160,21 +173,53 @@ serveAccount('send-meeting-invites', async (req, cors) => {
   }
 
   // ── actions ─────────────────────────────────────────────────────────────────
-  if (action === 'resend') {
+  if (action === 'remind') {
+    // Retry of a failed 30-minute reminder. The clock never retries on its own; this is the person pressing Retry.
+    const attendeeId = String(b.attendeeId ?? '')
+    const row = attendees.find((a) => a.id === attendeeId)
+    if (!row) throw new AccountError(404, 'That attendee is no longer on the meeting.', 'not_found')
+    const p = planRetry(toReminderMeeting(meeting), toReminderAttendee(row), now)
+    if (!p.ok) {
+      const msg: Record<string, string> = {
+        closed: 'This meeting is not open, so no reminder is sent.', no_time: 'Set a date and time first.', started: 'This meeting has already started.',
+        no_email: 'This person has no email address.', said_no: 'This person answered No, so no reminder is sent.', not_failed: 'There is no failed reminder to retry.',
+      }
+      throw new AccountError(409, msg[p.reason], 'conflict')
+    }
+    const claimed = await c.admin.rpc('meeting_reminder_claim', { p_attendee_id: attendeeId, p_starts_at: meeting.starts_at, p_retry: true })
+    if (claimed.error || claimed.data !== true) throw new AccountError(409, 'This reminder is already being sent. Check again in a moment.', 'conflict')
+    const d = await deliverReminder(c.admin, meetingId, attendeeId)
+    const at = new Date().toISOString()
+    if (d.ok) await c.admin.from('meeting_attendees').update({ reminder_status: 'sent', reminder_at: at, reminder_error: null }).eq('id', attendeeId)
+    else await c.admin.from('meeting_attendees').update({ reminder_status: 'failed', reminder_at: at, reminder_error: d.message.slice(0, 300) }).eq('id', attendeeId)
+    results.push({ attendeeId, email: row.email, name: row.name ?? '', action: 'reminder', status: d.ok ? 'sent' : 'failed', ...(d.ok ? {} : { errorKind: d.kind, error: d.message }) })
+  } else if (action === 'resend_pending') {
+    // The header Resend: everyone who has not answered, each at most once a minute. A person who was sent something under a
+    // minute ago is skipped (reported), not an error for the others. If NOBODY can be sent because the meeting itself does not
+    // allow it (cancelled, completed, over, no time), that is the answer.
+    const plans: PlannedSend[] = []
+    const skipped: Array<{ attendeeId: string; name: string; reason: string }> = []
+    let meetingRefusal: string | null = null
+    for (const a of attendees) {
+      if (a.legacy || !a.email || a.rsvp !== 'pending') continue
+      const p = planResend(mf, toAttendeeFacts(a), now)
+      if (p.ok) plans.push(p.send)
+      else if (p.reason === 'rate_limited' || p.reason === 'no_email') skipped.push({ attendeeId: a.id, name: a.name ?? '', reason: p.reason })
+      else meetingRefusal = p.reason
+    }
+    if (!plans.length && meetingRefusal) throw new AccountError(RESEND_REFUSALS[meetingRefusal][0], RESEND_REFUSALS[meetingRefusal][1], 'conflict')
+    await runAll(plans)
+    return json({
+      ok: true, sent: results.filter((r) => r.status === 'sent').length, failed: results.filter((r) => r.status === 'failed').length,
+      results, skipped, removed, mailConfigured: !cfgError,
+    }, 200, cors)
+  } else if (action === 'resend') {
     const attendeeId = String(b.attendeeId ?? '')
     const row = attendees.find((a) => a.id === attendeeId)
     if (!row) throw new AccountError(404, 'That attendee is no longer on the meeting.', 'not_found')
     const p = planResend(mf, toAttendeeFacts(row), now)
     if (!p.ok) {
-      const why: Record<string, [number, string]> = {
-        rate_limited: [429, 'An invitation was sent to this person less than a minute ago. Wait a moment, then try again.'],
-        no_email: [409, 'This person has no email address, so nothing can be sent to them.'],
-        completed: [409, 'This meeting is completed, so it cannot be re-invited.'],
-        cancelled: [409, 'This meeting is cancelled.'],
-        meeting_over: [409, 'This meeting is already over.'],
-        no_time: [409, 'Set a date and time before sending invitations.'],
-      }
-      const [status, message] = why[p.reason]
+      const [status, message] = RESEND_REFUSALS[p.reason]
       throw new AccountError(status, message, p.reason === 'rate_limited' ? 'rate_limited' : 'conflict')
     }
     await runAll([p.send])

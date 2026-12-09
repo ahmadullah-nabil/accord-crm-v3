@@ -71,11 +71,17 @@ verify_jwt = true          # the signed-in person, for their own account only
 [functions.send-meeting-invites]
 verify_jwt = true          # a signed-in member who can see the meeting (re-checked inside, with the caller's own row level security)
 
-[functions.mail-test]
-verify_jwt = true          # TEMPORARY. Admin only, sends one test email to the caller's own address. Removed in Batch 4.
-
 # ── step116 Batch 3: answer links ────────────────────────────────────────────────
 [functions.meeting-rsvp]
 # MUST be false: the person answering from an email has no account and no session. Authenticity is the
 # hashed, per-send token; failed lookups are limited per IP; only the confirm button's POST records anything.
 verify_jwt = false
+
+# ── step116 Batch 4: reminders and the Email sending card ────────────────────────────
+[functions.send-meeting-reminders]
+# MUST be false: the clock (pg_cron + pg_net) has no user session. The function refuses every request that does not carry
+# the header x-cron-secret equal to the CRON_SECRET secret (and refuses all of them if that secret is not set).
+verify_jwt = false
+
+[functions.email-sending]
+verify_jwt = true          # Admin only (re-checked inside): provider / sender / recent errors, and a test email to the caller's own address

@@ -14,5 +14,11 @@ export const syncInvites = (meetingId, removeAttendeeIds = []) =>
 /** One person again. The function allows it once a minute per person. */
 export const resendInvite = (meetingId, attendeeId) => callFunction(FN, { meetingId, action: 'resend', attendeeId })
 
+/** The header Resend: the current invitation to everyone who has not answered. A person sent something under a minute ago is skipped (listed in `skipped`). */
+export const resendPending = (meetingId) => callFunction(FN, { meetingId, action: 'resend_pending' })
+
+/** Retry of a FAILED 30-minute reminder for one person (the clock never retries on its own). */
+export const retryReminder = (meetingId, attendeeId) => callFunction(FN, { meetingId, action: 'remind', attendeeId })
+
 /** Cancel the meeting (status Cancelled) and send METHOD:CANCEL to everyone who was invited. */
 export const cancelInvites = (meetingId) => callFunction(FN, { meetingId, action: 'cancel' })

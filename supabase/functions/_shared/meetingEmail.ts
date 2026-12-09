@@ -9,7 +9,9 @@
 // The buttons open APP_URL + /meeting-rsvp?t=<raw token>&a=yes|maybe|no. Nothing is recorded by opening the link
 // (Batch 3: the page asks for a confirming click, so a mail scanner cannot answer for the person).
 
-export type EmailKind = 'invite' | 'update' | 'cancel'
+export type EmailKind = 'invite' | 'update' | 'cancel' | 'reminder'
+// Batch 4 adds 'reminder': "Starts in 30 minutes: <title>", the same details, a Join button when there is a link, and the same
+// three answer buttons as the invitation (a fresh token each time, same rules). No calendar file: nothing in the calendar changed.
 
 export const RSVP_LINE = 'Please reply with these buttons so your answer is recorded in the CRM.'
 
@@ -23,8 +25,10 @@ export interface EmailInput {
   agenda?: string | null
   recipientName?: string | null
   organizerName?: string | null
-  /** Required for invite and update. */
+  /** Required for invite, update and reminder. */
   links?: { yes: string; maybe: string; no: string }
+  /** Reminder only: the text of the Join button, e.g. "Join Google Meet". */
+  joinLabel?: string
 }
 
 const esc = (s: unknown) =>
@@ -49,6 +53,7 @@ export function rsvpLinks(appUrl: string, token: string): { yes: string; maybe: 
 }
 
 export function subjectFor(kind: EmailKind, title: string, when: string): string {
+  if (kind === 'reminder') return `Starts in 30 minutes: ${title}`
   const prefix = kind === 'invite' ? 'Invitation' : kind === 'update' ? 'Updated invitation' : 'Cancelled'
   return `${prefix}: ${title} (${when})`
 }
@@ -61,6 +66,7 @@ export function buildMeetingEmail(i: EmailInput): { subject: string; text: strin
   const leadText =
     i.kind === 'invite' ? (i.organizerName && i.organizerName.trim() ? `${i.organizerName.trim()} has invited you to a meeting.` : 'You have been invited to a meeting.')
     : i.kind === 'update' ? 'This meeting has changed. The details below replace the earlier invitation.'
+    : i.kind === 'reminder' ? 'This meeting starts in 30 minutes.'
     : 'This meeting has been cancelled. It is removed from your calendar if your calendar supports it.'
   const cancelled = i.kind === 'cancel'
   const subject = subjectFor(i.kind, i.title, i.when)
@@ -68,7 +74,9 @@ export function buildMeetingEmail(i: EmailInput): { subject: string; text: strin
   const rows: Array<[string, string, string]> = [['When', i.when, esc(i.when)]]
   const place = (i.where ?? '').trim()
   if (place) rows.push(['Where', place, esc(place)])
-  if (isHttp(i.link)) rows.push(['Link', i.link!.trim(), `<a href="${esc(i.link!.trim())}" style="color:#0E7C6B">${esc(i.link!.trim())}</a>`])
+  const joinButton = i.kind === 'reminder' && isHttp(i.link)       // the reminder shows a Join button instead of the Link row
+  if (joinButton) { /* drawn below */ }
+  else if (isHttp(i.link)) rows.push(['Link', i.link!.trim(), `<a href="${esc(i.link!.trim())}" style="color:#0E7C6B">${esc(i.link!.trim())}</a>`])
   else if (i.link && i.link.trim()) rows.push(['Address', i.link.trim(), esc(i.link.trim())])
   if (i.agenda && i.agenda.trim()) rows.push(['Agenda', i.agenda.trim(), esc(i.agenda.trim()).replace(/\n/g, '<br>')])
 
@@ -77,6 +85,7 @@ export function buildMeetingEmail(i: EmailInput): { subject: string; text: strin
     leadText, '',
     i.title, '',
     ...rows.map(([k, t]) => `${k}: ${t}`),
+    ...(joinButton ? [`${i.joinLabel || 'Join meeting'}: ${i.link!.trim()}`] : []),
     ...(!cancelled && i.links ? ['', RSVP_LINE, `Yes: ${i.links.yes}`, `Maybe: ${i.links.maybe}`, `No: ${i.links.no}`] : []),
     '', 'Sent by Accord CRM.',
   ].join('\n')
@@ -84,6 +93,10 @@ export function buildMeetingEmail(i: EmailInput): { subject: string; text: strin
   const detailRows = rows
     .map(([k, , h]) => `<tr><td style="padding:6px 16px 6px 0;color:#5F6B76;font-size:14px;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:6px 0;font-size:15px;color:#1B232B">${h}</td></tr>`)
     .join('')
+
+  const join = joinButton
+    ? `<p style="margin:20px 0 0"><a href="${esc(i.link!.trim())}" style="display:inline-block;padding:12px 22px;border-radius:8px;background:#0E7C6B;color:#ffffff;font-weight:600;font-size:15px;text-decoration:none">${esc(i.joinLabel || 'Join meeting')}</a></p>`
+    : ''
 
   const buttons = !cancelled && i.links
     ? `<p style="margin:24px 0 12px;font-size:14px;color:#1B232B">${esc(RSVP_LINE)}</p>
@@ -101,6 +114,7 @@ export function buildMeetingEmail(i: EmailInput): { subject: string; text: strin
 <p style="margin:0 0 20px;font-size:15px;color:#1B232B">${esc(leadText)}</p>
 <h1 style="margin:0 0 16px;font-size:22px;line-height:1.25;color:#1B232B;${cancelled ? 'text-decoration:line-through;' : ''}">${esc(i.title)}</h1>
 <table role="presentation" cellpadding="0" cellspacing="0">${detailRows}</table>
+${join}
 ${buttons}
 <p style="margin:28px 0 0;font-size:12px;color:#5F6B76">Sent by Accord CRM.</p>
 </td></tr></table></td></tr></table></body></html>`

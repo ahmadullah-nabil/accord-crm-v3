@@ -44,7 +44,7 @@ const M = (n, title, date, time, mins, type, label, extra = {}) => ({
 const meetings = [
   M(1, 'Follow-up call, Prime Bank (FMS)', '2026-12-14', '11:00', 30, 'Follow-up', 'Partha, Prime Bank (FMS)', { location: 'Phone' }),
   M(2, 'Negotiation, Nevian Lifescience PLC', '2026-12-17', '15:00', 45, 'Negotiation', 'Nevian Lifescience PLC (Novartis)', { location: 'In person' }),
-  M(3, 'Product demo, Carnival Internet', '2026-12-24', '09:00', 60, 'Demo', 'Saidar Rahman, Carnival Internet', { location: 'Google Meet', location_url: 'https://meet.google.com/abc-defg-hij', related_id: 'lead-902', description: 'Walk through payroll and attendance modules, confirm headcount and customization scope, agree the next step on the financial proposal.', attendees: [{ name: 'Saidar Rahman', email: 'saidar@carnival.example' }, { name: 'Rafiq Hasan', email: 'rafiq@carnival.example' }, { name: 'Tania Akter', email: 'tania@carnival.example' }] }),
+  M(3, 'Product demo, Carnival Internet', '2026-12-24', '09:00', 60, 'Demo', 'Saidar Rahman, Carnival Internet', { location: 'Google Meet', starts_at: '2026-12-24T03:00:00.000Z', location_url: 'https://meet.google.com/abc-defg-hij', related_id: 'lead-902', description: 'Walk through payroll and attendance modules, confirm headcount and customization scope, agree the next step on the financial proposal.', attendees: [{ name: 'Saidar Rahman', email: 'saidar@carnival.example' }, { name: 'Rafiq Hasan', email: 'rafiq@carnival.example' }, { name: 'Tania Akter', email: 'tania@carnival.example' }] }),
 ]
 
 // ── Leads ─────────────────────────────────────────────────────────────────────
