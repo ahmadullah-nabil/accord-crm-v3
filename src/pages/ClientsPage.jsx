@@ -55,7 +55,7 @@ export function ClientsPage() {
   // Subscribe to every filter so the list re-derives when any of them changes.
   useClientsStore((s) => [
     s.searchQuery, s.statusFilter, s.groupFilter, s.pricingFilter, s.moduleFilter,
-    s.paymentFilter, s.assigneeFilter, s.reviewFilter, s.billingFilter, s.sortField, s.sortDir,
+    s.paymentFilter, s.assigneeFilter, s.reviewFilter, s.billingFilter, s.sortField, s.sortDir, s.viewFilter, s.endingChip,
   ].join('|'))
 
   const filtered = applyFilters(all)

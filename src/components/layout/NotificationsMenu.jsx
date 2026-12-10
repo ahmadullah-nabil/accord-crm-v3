@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { visibleNotifications, rowText } from '../../lib/notificationsView.js'
 import { useTasks } from '../../hooks/useTasks.js'
+import { useContractReminders } from '../../hooks/useContractReminders.js'
 import { localISODate } from '../../lib/calendarView.js'
 import { useNotifications, useUnreadCount, useMarkAllRead, useMarkRead } from '../../hooks/useNotifications.js'
 
@@ -19,6 +20,7 @@ export function NotificationsMenu({ forceOpen = false }) {
   const { data: unread = 0 } = useUnreadCount()
   const markAll = useMarkAllRead()
   const markOne = useMarkRead()
+  const { items: contractItems, markSeen } = useContractReminders()   // step117b: derived 90 / 60 / 30 day reminders
 
   useEffect(() => {
     if (!open || forceOpen) return undefined
@@ -31,22 +33,23 @@ export function NotificationsMenu({ forceOpen = false }) {
 
   const today = localISODate(new Date())
   // Same rule as the Notifications page: one overdue line per task (the newest), day count from the task's due date.
-  const recent = visibleNotifications(raw, { tasks: Array.isArray(tasks) ? tasks : null, today }).slice(0, 3)
-  const openRow = (n) => { if (!n.isRead) markOne.mutate(n.id); setOpen(false); navigate('/notifications') }
+  const recent = [...contractItems, ...visibleNotifications(raw, { tasks: Array.isArray(tasks) ? tasks : null, today })].slice(0, 3)
+  const unreadAll = unread + contractItems.filter((n) => !n.isRead).length
+  const openRow = (n) => { if (!n.isRead) { if (n.derived) markSeen([n.id]); else markOne.mutate(n.id) } setOpen(false); navigate('/notifications') }
 
   return (
     <div ref={wrap} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}
               className={`relative text-ds-13 text-gray-500 hover:text-gray-900 rounded-lg px-2 py-1.5 ${RING}`}>
         Notifications
-        {unread > 0 && <span className="sr-only"> ({unread} unread)</span>}
+        {unreadAll > 0 && <span className="sr-only"> ({unreadAll} unread)</span>}
       </button>
       {open && (
         <div role="menu" className="absolute right-0 top-full mt-2 z-50 w-[420px] bg-white rounded-[14px] shadow-overlay overflow-hidden text-left">
           <div className="px-[18px] py-3.5 flex justify-between items-center border-b border-gray-200">
             <b>Notifications</b>
-            {unread > 0 && (
-              <button type="button" onClick={() => markAll.mutate()} className={`text-ds-13 font-semibold text-teal-600 hover:text-teal-700 underline ${RING}`}>
+            {unreadAll > 0 && (
+              <button type="button" onClick={() => { markAll.mutate(); markSeen(contractItems.map((n) => n.id)) }} className={`text-ds-13 font-semibold text-teal-600 hover:text-teal-700 underline ${RING}`}>
                 Mark all read
               </button>
             )}

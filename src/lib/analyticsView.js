@@ -53,3 +53,19 @@ export function sourceRows(sources) {
 export function termsLine({ total = 0, withTerms = 0 }) {
   return { text: `${withTerms} of ${total}`, tail: `${total === 1 ? 'client has' : 'clients have'} commercial terms recorded`, pct: total ? Math.round((withTerms / total) * 100) : 0 }
 }
+
+/**
+ * step117b. From the offboarding rows: how many clients left this month (the date they left, not the day it was recorded) and
+ * the reasons for leaving, most common first. Every row counts: a reactivated client that left once is still a departure.
+ */
+export function offboardingFigures(list, today) {
+  const month = String(today ?? '').slice(0, 7)
+  const rows = list ?? []
+  const by = new Map()
+  for (const o of rows) by.set(o.reason, (by.get(o.reason) || 0) + 1)
+  return {
+    total: rows.length,
+    thisMonth: rows.filter((o) => String(o.leftOn ?? '').slice(0, 7) === month).length,
+    reasons: [...by.entries()].map(([name, count]) => ({ name, count })).sort((x, y) => y.count - x.count || x.name.localeCompare(y.name)),
+  }
+}

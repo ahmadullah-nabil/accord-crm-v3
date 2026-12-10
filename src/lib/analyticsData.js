@@ -11,6 +11,7 @@
 import {
   getKpiSummary,
   getClientFigures,
+  getOffboardingStats,
   getProspectTotal,
   getLeadStatuses,
   getLeadsBySource,
@@ -27,6 +28,10 @@ export async function fetchKpiSummary(range) {
 
 export async function fetchClientFigures() {
   return getClientFigures()
+}
+
+export async function fetchOffboardingStats(today) {
+  return getOffboardingStats(today)
 }
 
 export async function fetchProspectTotal() {

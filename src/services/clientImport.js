@@ -222,6 +222,10 @@ export function validateClientRows(rawRows, columnMap, memberList = [], moduleNa
     const row = { _idx: rowNo }
     row.name            = text(cells.name)
     row.status          = suggest(CLIENT_STATUSES, cells.status)
+    if (row.status === 'Offboarded') {   // step117b: only Offboard client can set it (the database refuses an import)
+      row.status = null
+      notes.push({ row: rowNo, label, field: 'status', message: 'Offboarded is set from the client page (Offboard client). Imported without a status.' })
+    }
     row.visit           = text(cells.visit)
     row.signingCeremony = text(cells.signingCeremony)
     row.notes           = text(cells.notes)

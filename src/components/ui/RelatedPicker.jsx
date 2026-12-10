@@ -21,7 +21,10 @@ export function RelatedPicker({ value, onChange, className = 'input-base' }) {
   }, [open])
 
   const pick = (next) => { onChange(next); setOpen(false); setQ('') }
+  // step117b: an offboarded client is not offered for a new meeting or task (existing records keep their link).
   const shown = groups.filter((g) => PICKABLE[g.type])
+    .map((g) => (g.type === 'client' ? { ...g, items: g.items.filter((it) => !it.offboarded) } : g))
+    .filter((g) => g.items.length > 0)
 
   return (
     <div className="relative" ref={wrap}>

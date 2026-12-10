@@ -99,7 +99,8 @@ const ENTITIES = [
       title:     r.name || 'Unnamed client',
       subtitle:  [r.assigned_manager_name || r.assignee].filter(Boolean).join(' · '),
       detail:    clientDetail(r),
-      meta:      '',
+      meta:      r.status === 'Offboarded' ? 'Offboarded' : '',
+      offboarded: r.status === 'Offboarded',   // step117b: pickers for new meetings and tasks leave these out
     }),
   },
   {

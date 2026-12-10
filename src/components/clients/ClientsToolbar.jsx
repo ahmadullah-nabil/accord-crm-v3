@@ -15,7 +15,10 @@ import { useAuthStore } from '../../stores/authStore.js'
 import { isManager } from '../../lib/permissions.js'
 import { useOrgModules } from '../../hooks/useOrgModules.js'
 import { moduleKey } from '../../lib/moduleList.js'
-import { optionsFrom } from '../../lib/clientsData.js'
+import { optionsFrom, CLIENT_STATUSES } from '../../lib/clientsData.js'
+import { Segmented, SegButton } from '../ui/Segmented.jsx'
+import { ENDING_CHIPS, OFFBOARDED } from '../../lib/clientOffboarding.js'
+import { clientViewCounts } from './ClientsSummaryBar.jsx'
 import { BILLING_OPTIONS } from '../../lib/clientBilling.js'
 import { ClientsSummaryBar } from './ClientsSummaryBar.jsx'
 import { useImportRefresh } from '../../hooks/useImportRefresh.js'
@@ -35,7 +38,8 @@ export function ClientsToolbar({ clients = [], filtered = [], total }) {
     assigneeFilter, setAssigneeFilter,
     reviewFilter, setReviewFilter,
     billingFilter, setBillingFilter,
-    statusFilter,
+    statusFilter, setStatusFilter,
+    viewFilter, endingChip, setEndingChip,
     clearFilters,
   } = useClientsStore()
   const navigate = useNavigate()
@@ -58,22 +62,34 @@ export function ClientsToolbar({ clients = [], filtered = [], total }) {
   const hasFilters =
     Boolean(searchQuery) || statusFilter !== 'All' || moduleFilter !== 'All' ||
     assigneeFilter !== 'All' || reviewFilter !== 'All' || billingFilter !== 'All'
-  const noTerms = clients.filter((c) => c.hasTerms === false).length
+  const noTerms = clients.filter((c) => c.hasTerms === false && c.status !== OFFBOARDED).length
+  const statuses = useMemo(() => optionsFrom(CLIENT_STATUSES, clients, 'status').filter((v) => v !== OFFBOARDED), [clients])
+  const needDecision = useMemo(() => clientViewCounts(clients).ending, [clients])
 
   return (
     <>
       <ViewHeader
         title="Clients"
         count={total}
+        subtitle={needDecision > 0 ? `${needDecision} need a renewal decision` : undefined}
         tabs={<ClientsSummaryBar clients={clients} />}
         search={{ value: searchQuery, onChange: setSearchQuery, placeholder: 'Search clients', width: 280 }}
         filters={[
+          { label: 'Status', value: statusFilter, onChange: setStatusFilter, options: statuses },
           { label: 'Module',  value: moduleFilter,  onChange: setModuleFilter,  options: modules },
           { label: 'Assigned manager', wide: true, value: assigneeFilter, onChange: setAssigneeFilter, options: assigneeNames },
           { label: 'Billing', value: billingFilter, onChange: setBillingFilter, options: BILLING_OPTIONS },
           { label: 'Price review', width: 160, value: reviewFilter === 'due90' ? REVIEW_DUE : reviewFilter === 'noTerms' ? REVIEW_NONE : 'All',
             onChange: (v) => setReviewFilter(v === REVIEW_DUE ? 'due90' : v === REVIEW_NONE ? 'noTerms' : 'All'), options: [REVIEW_DUE, REVIEW_NONE] },
         ]}
+        optionsSlot={viewFilter === 'ending' && (
+          <>
+            <Segmented>
+              {ENDING_CHIPS.map((n) => <SegButton key={n} active={endingChip === n} onClick={() => setEndingChip(n)}>{n} days</SegButton>)}
+            </Segmented>
+            <span className="text-[13px] text-gray-500">Reminders go out at 90, 60 and 30 days before a contract ends.</span>
+          </>
+        )}
         hasFilters={hasFilters}
         onClearFilters={clearFilters}
         actions={

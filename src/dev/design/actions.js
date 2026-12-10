@@ -268,3 +268,31 @@ Object.assign(REGIONS, {
       app: async (page) => { const d = await openAddEmail(page); await d.getByRole('radio', { name: 'Record a new version' }).click(); await page.waitForTimeout(300); return d.locator('[data-testid="email-offer"]') } },
   ],
 })
+
+// ── step117b: clients-ending-soon.html (the Contracts ending soon view) and offboard-dialog.html (offboard + reactivate dialogs) ──
+ACTIONS['clients-ending-soon'] = async (page) => {
+  await page.getByRole('button', { name: /Contracts ending soon/ }).click()
+  await page.waitForTimeout(500)
+}
+REGIONS['offboard-dialog'] = [{
+  label: 'offboard dialog',
+  design: panel(0),
+  app: async (page) => {
+    await page.waitForTimeout(600)
+    await page.getByRole('tab', { name: 'Overview' }).click()
+    await page.getByRole('button', { name: 'Offboard client' }).first().click()
+    await page.getByRole('dialog').waitFor()
+    await page.waitForTimeout(400)
+    return page.getByRole('dialog')
+  },
+}, {
+  label: 'reactivate dialog',
+  design: panel(1),
+  app: async (page) => {
+    await page.goto('http://localhost:5199/clients/client-31', { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: 'Reactivate' }).first().click()
+    await page.getByRole('dialog').waitFor()
+    await page.waitForTimeout(400)
+    return page.getByRole('dialog')
+  },
+}]

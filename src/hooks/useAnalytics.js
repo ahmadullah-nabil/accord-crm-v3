@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   fetchKpiSummary,
   fetchClientFigures,
+  fetchOffboardingStats,
   fetchProspectTotal,
   fetchLeadStatuses,
   fetchLeadsBySource,
@@ -14,6 +15,7 @@ import {
 export const analyticsKeys = {
   kpi:      (range) => ['analytics', 'kpi',      range],
   clients:  ()      => ['analytics', 'clients'],
+  offboardings: ()  => ['analytics', 'offboardings'],
   prospects: ()     => ['analytics', 'prospects'],
   statuses: (range) => ['analytics', 'statuses', range],
   sources:  (range) => ['analytics', 'sources',  range],
@@ -51,6 +53,15 @@ export function useAnalyticsClients({ enabled = true } = {}) {
   return useQuery({
     queryKey: analyticsKeys.clients(),
     queryFn:  () => fetchClientFigures(),
+    staleTime: STALE,
+    enabled,
+  })
+}
+
+export function useAnalyticsOffboardings(today, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: [...analyticsKeys.offboardings(), today],
+    queryFn:  () => fetchOffboardingStats(today),
     staleTime: STALE,
     enabled,
   })

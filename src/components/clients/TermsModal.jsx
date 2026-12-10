@@ -12,7 +12,8 @@ import { FormError } from '../ui/FormKit.jsx'
 import { TermsCards, TotalsCard } from './TermsFormFields.jsx'
 import { useSaveClientTerms } from '../../hooks/useCommercialTerms.js'
 import { todayLocal } from '../../lib/dates.js'
-import { computeTerms, buildTermsReminders } from '../../lib/commercialTerms.js'
+import { computeTerms, buildTermsReminders, contractEndDate, formatDate } from '../../lib/commercialTerms.js'
+import { useUpdateClient } from '../../hooks/useClients.js'
 import { emptyTermsForm, termsFormFromTerms, termsCalcInput, termsFormProblems } from '../../lib/termsForm.js'
 import { termsFieldErrors } from '../../lib/termsFieldErrors.js'
 
@@ -65,18 +66,28 @@ export function TermsDialogView({
   )
 }
 
-export function TermsModal({ open, client, terms, onClose }) {
+/**
+ * `renewal` (step117b, "Record renewal"): { start } the new period's first day (the day after the contract ended). The same terms flow,
+ * prefilled from the last terms; the contract dates are the NEW period (start, the term, start + term - 1 day). On save the client's own
+ * contract dates move to the new period as well, so the list, the header and the reminders all read the same dates.
+ */
+export function TermsModal({ open, client, terms, onClose, renewal = null }) {
   const save = useSaveClientTerms()
+  const updateClient = useUpdateClient()
   const navigate = useNavigate()
   const today = todayLocal()
-  const [form, setForm] = useState(() => formFromTerms(terms, client))
+  // A renewal does not repeat the one-time charge of the first contract.
+  const [form, setForm] = useState(() => (renewal ? { ...formFromTerms(terms, client), otcAmount: '0', otcWaived: false, otcPlanOn: false } : formFromTerms(terms, client)))
   const [error, setError] = useState('')
   // Single source: the client's dates. An older client without them falls back to the terms' own start.
-  const contract = {
-    startDate: client?.contractStartDate || terms?.startDate || '',
-    termMonths: client?.termMonths ?? null,
-    endDate: client?.contractEndDate || '',
-  }
+  const renewMonths = renewal ? (Number(form.lockMonths) || terms?.lockMonths || client?.termMonths || null) : null
+  const contract = renewal
+    ? { startDate: renewal.start, termMonths: renewMonths, endDate: renewMonths ? (contractEndDate(renewal.start, renewMonths) || '') : '' }
+    : {
+      startDate: client?.contractStartDate || terms?.startDate || '',
+      termMonths: client?.termMonths ?? null,
+      endDate: client?.contractEndDate || '',
+    }
   const calc = useMemo(() => computeTerms(termsCalcInput(form, contract, today)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [form, contract.startDate, contract.termMonths, today])
@@ -92,13 +103,21 @@ export function TermsModal({ open, client, terms, onClose }) {
         increasePercent: form.increasePercent, toBeAgreed: form.priceStepToBeAgreed, contractEnd: contract.endDate, today,
       }),
     }, {
-      onSuccess: () => onClose?.(),
+      onSuccess: () => {
+        if (renewal && contract.endDate) {
+          // Best effort: the terms are saved either way, and the app reads the later of the two contract ends.
+          updateClient.mutate({ id: client.id, contractStartDate: contract.startDate, contractEndDate: contract.endDate, termMonths: contract.termMonths })
+        }
+        onClose?.()
+      },
       onError: (err) => setError(err?.message ?? 'Could not save the terms.'),
     })
   }
 
   return (
-    <TermsDialogView open={open} title={`Commercial terms: ${client?.name ?? ''}`}
+    <TermsDialogView open={open} title={renewal ? `Record renewal: ${client?.name ?? ''}` : `Commercial terms: ${client?.name ?? ''}`}
+      subtitle={renewal ? `New period starts ${formatDate(renewal.start)}. Check the price and terms, then save to record the renewal.` : undefined}
+      submitLabel={renewal ? 'Record renewal' : 'Save terms'}
       form={form} setForm={setForm} calc={calc} contract={contract} termMessages={termMessages}
       preBlock={missingContract ? 'Set the contract start date and term on the client first (Edit client).' : ''}
       pending={save.isPending} error={error} onCancel={onClose} onSubmit={submit}>

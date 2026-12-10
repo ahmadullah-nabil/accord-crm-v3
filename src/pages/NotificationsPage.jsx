@@ -9,6 +9,7 @@
 import React, { useMemo } from 'react'
 import { useNotifications }        from '../hooks/useNotifications.js'
 import { useTasks }                from '../hooks/useTasks.js'
+import { useContractReminders }    from '../hooks/useContractReminders.js'
 import { useNotificationsStore }   from '../stores/notificationsStore.js'
 import { NotificationsSummaryBar } from '../components/notifications/NotificationsSummaryBar.jsx'
 import { NotificationsToolbar }    from '../components/notifications/NotificationsToolbar.jsx'
@@ -24,9 +25,10 @@ export function NotificationsPage() {
   const { searchQuery, categoryFilter, readFilter } = useNotificationsStore()
   const today = todayLocal()
 
+  const { items: contractItems } = useContractReminders()   // step117b: derived, nothing stored
   const visible = useMemo(
-    () => visibleNotifications(raw, { tasks: Array.isArray(tasks) ? tasks : null, today }),
-    [raw, tasks, today],
+    () => [...contractItems, ...visibleNotifications(raw, { tasks: Array.isArray(tasks) ? tasks : null, today })],
+    [raw, tasks, today, contractItems],
   )
   const filtered = useMemo(
     () => filterNotifications(visible, { searchQuery, categoryFilter, readFilter }, today),

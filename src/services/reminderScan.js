@@ -31,12 +31,13 @@ export function planAdvanceInvoiceTasks({ terms, clients, tasks, today }) {
 export async function ensureAdvanceInvoiceTasks(today, actorName = '') {
   const terms = (await getAllActiveTerms()).filter((t) => t.billingTiming === 'advance')
   if (!terms.length) return 0
-  const { data: clients, error: cErr } = await supabase.from('clients').select('id, name, assignee, assigned_manager_name, contract_start_date, term_months')
+  const { data: clients, error: cErr } = await supabase.from('clients').select('id, name, status, assignee, assigned_manager_name, contract_start_date, term_months')
   if (cErr) throw new Error(cErr.message)
   const { data: tasks, error: tErr } = await supabase.from('tasks').select('related_id, due_date, status')
     .eq('related_type', 'Client').contains('tags', [ADVANCE_INVOICE_TAG])
   if (tErr) throw new Error(tErr.message)
-  const plan = planAdvanceInvoiceTasks({ terms, clients: clients ?? [], tasks: tasks ?? [], today })
+  // step117b: an offboarded client is never reminded (no new advance-invoice task).
+  const plan = planAdvanceInvoiceTasks({ terms, clients: (clients ?? []).filter((c) => c.status !== 'Offboarded'), tasks: tasks ?? [], today })
   let created = 0
   for (const { client, invoice } of plan) {
     const { error } = await supabase.from('tasks').insert({

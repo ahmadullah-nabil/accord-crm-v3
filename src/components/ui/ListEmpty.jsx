@@ -25,7 +25,7 @@ const MODULES = {
   leads:         { noun: 'leads',         add: 'Add lead',        icon: Target,      useStore: useLeadsStore,         import: true,
                    active: (s) => on(s.searchQuery) || on(s.stageFilter) || on(s.priorityFilter) || on(s.sourceFilter) || on(s.assigneeFilter) || on(s.statusFilter) },
   clients:       { noun: 'clients',       add: 'Add client',      icon: BadgeCheck,  useStore: useClientsStore,       import: true,
-                   active: (s) => on(s.searchQuery) || on(s.statusFilter) || on(s.groupFilter) || on(s.pricingFilter) || on(s.moduleFilter) || on(s.paymentFilter) || on(s.assigneeFilter) || on(s.reviewFilter) },
+                   active: (s) => on(s.searchQuery) || on(s.statusFilter) || on(s.groupFilter) || on(s.pricingFilter) || on(s.moduleFilter) || on(s.paymentFilter) || on(s.assigneeFilter) || on(s.reviewFilter) || s.viewFilter === 'ending' || s.viewFilter === 'offboarded' },
   contacts:      { noun: 'contacts',      add: 'Add contact',     icon: Users,       useStore: useContactsStore,      import: true,
                    active: (s) => on(s.searchQuery) || on(s.typeFilter) || on(s.statusFilter) || on(s.assigneeFilter) },
   meetings:      { noun: 'meetings',      add: 'Schedule meeting', icon: Calendar,   useStore: useMeetingsStore,      import: false,

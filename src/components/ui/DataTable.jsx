@@ -54,6 +54,7 @@ export function DataTable({
   onSort,               // (key) => void
 
   onRowClick,           // (row) => void
+  rowClassName,         // (row) => string, extra row classes (step117b: the amber renewal-not-recorded row)
   rowActions,           // (row) => [{ label, icon, onClick, danger }]
 
   selectable = false,
@@ -200,6 +201,7 @@ export function DataTable({
                     transition-colors duration-120
                     ${onRowClick ? 'cursor-pointer' : ''}
                     ${isSelected ? 'bg-teal-500/5' : 'hover:bg-gray-50'}
+                    ${rowClassName ? (rowClassName(row) || '') : ''}
                   `}
                 >
                   {selectable && (

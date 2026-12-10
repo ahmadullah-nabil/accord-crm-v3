@@ -159,6 +159,11 @@ export function buildHistoryRows({ events = [], meetings = [], tasks = [], email
         description: `${e.action}${e.detail ? ` — ${e.detail}` : ''}`, outcome: '', files: [],
         followUp: '', overdue: false })
     }
+    else if (e.type === 'client_offboarded' || e.type === 'client_reactivated') {
+      // step117b: written by offboard_client / reactivate_client ("Offboarded: Price", "Reactivated"). The System line says how many reminders were closed.
+      rows.push({ ...base, kind: 'system', system: true, description: `${e.action}${e.detail ? ` — ${e.detail}` : ''}`,
+        outcome: '', files: [], followUp: '', overdue: false })
+    }
     // meeting / task / email events are skipped: their own rows carry the facts.
   }
 

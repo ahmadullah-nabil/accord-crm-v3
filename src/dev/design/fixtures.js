@@ -199,7 +199,27 @@ const client_headcount_months = [
   { id: 'hm-10', client_id: id('client', 10), month: '2026-10-01', headcount: 45 },
 ]
 
+// ── step117b: contracts ending soon (clients-ending-soon.html) and offboarding (offboard-dialog.html) ─────────────────────────────
+// `_screen` rows are only served in lists while that design screen is open (fakeSupabase.js); by id they are always served.
+const OLD = '2025-06-01T08:00:00Z'
+const ending = (n, name, end, mgr, modules, extra = {}) => clients.push(C(n, name, 120, {
+  _screen: 'clients-ending-soon', created_at: OLD, assigned_manager_name: mgr, assignee: mgr, modules, contract_start_date: '2025-12-01', term_months: 12, contract_end_date: end, ...extra }))
+ending(20, 'Prime Bank (FMS)', '2026-12-28', 'Nabil', ['Payroll', 'ESS'])
+ending(21, 'ACI Limited', '2027-01-15', 'Farhana Karim', ['HR & Admin Portal'])
+ending(22, 'Petromax LPG', '2027-02-02', 'Nabil', ['Payroll', 'Attendance', 'Leave'])
+ending(23, 'Navitas', '2027-02-28', 'Imran Sheikh', ['Payroll'])
+ending(24, 'Rainbow Agro', '2026-11-30', 'Farhana Karim', ['Payroll'])
+// the dialog sample (active, ended 30 Nov) and the offboarded sample (left 30 Nov)
+clients.push(C(30, 'Rainbow Agro', 120, { _detail_only: true, created_at: OLD, assigned_manager_user_id: USER_ID, modules: ['Payroll'], signing_date: '2025-11-20', contract_start_date: '2025-12-01', term_months: 12, contract_end_date: '2026-11-30' }))
+clients.push(C(31, 'Rainbow Agro (left)', 120, { _detail_only: true, status: 'Offboarded', created_at: OLD, assigned_manager_user_id: USER_ID, modules: ['Payroll'], signing_date: '2025-11-20', contract_start_date: '2025-12-01', term_months: 12, contract_end_date: '2026-11-30' }))
+const client_offboardings = [
+  { id: 'off-1', org_id: ORG_ID, client_id: id('client', 31), reason: 'Switched vendor', reason_note: 'Moved to another HR software provider after the renewal quote.', left_on: '2026-11-30', created_by: 'Nabil', created_at: '2026-12-10T08:00:00Z', reactivated_at: null, reactivated_by: null },
+  { id: 'off-0', org_id: ORG_ID, client_id: id('client', 25), reason: 'Price', reason_note: null, left_on: '2026-12-02', created_by: 'Nabil', created_at: '2026-12-02T08:00:00Z', reactivated_at: null, reactivated_by: null },
+]
+clients.push(C(25, 'Offboarded sample Ltd', 60, { status: 'Offboarded', created_at: OLD, _screen: 'clients-ending-soon' }))
+
 export const tables = {
+  client_offboardings,
   lead_offer_versions, client_headcount_months,
   meeting_attendees: meetingAttendees,
   profiles: [{ id: USER_ID, name: 'Nabil', email: 'nabil@example.com', department: 'Accord', avatar_url: null, is_active: true, role: 'Admin' }],
@@ -210,6 +230,24 @@ export const tables = {
 }
 
 export const rpcs = {
+  client_delete_allowed: (a) => {
+    const c = clients.find((x) => x.id === a.p_client)
+    if (!c || c.status === 'Offboarded' || client_offboardings.some((o) => o.client_id === c.id)) return false
+    return Date.parse(c.created_at) > Date.parse('2026-12-09T09:00:00Z') - 14 * 86400000
+  },
+  offboard_client: (a) => {
+    const c = clients.find((x) => x.id === a.p_client_id); if (c) c.status = 'Offboarded'
+    const row = { id: 'off-new', org_id: ORG_ID, client_id: a.p_client_id, reason: a.p_reason, reason_note: a.p_note, left_on: a.p_left_on, created_by: 'Nabil', created_at: '2026-12-09T09:00:00Z', reactivated_at: null, reactivated_by: null }
+    client_offboardings.unshift(row)
+    return row
+  },
+  reactivate_client: (a) => {
+    const c = clients.find((x) => x.id === a.p_client_id)
+    if (c) { c.status = 'Active'; c.contract_start_date = a.p_contract_start; c.term_months = a.p_term }
+    const o = client_offboardings.find((x) => x.client_id === a.p_client_id && !x.reactivated_at)
+    if (o) { o.reactivated_at = '2026-12-09T09:00:00Z'; o.reactivated_by = 'Nabil' }
+    return o ?? null
+  },
   set_client_headcount_month: (a) => ({ id: 'hm-new', client_id: a.p_client_id, month: a.p_month, headcount: a.p_headcount, created_at: '2026-12-09T09:00:00Z' }),
   revise_lead_offer: (a) => ({ id: 'ov-new', lead_id: a.p_lead_id, version: 3, recurring_type: a.p_offer.recurring_type, one_time: a.p_offer.one_time, recurring_amount: a.p_offer.recurring_amount, created_at: '2026-12-09T09:00:00Z' }),
   prospects_with_status: () => prospectRows,

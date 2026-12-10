@@ -21,6 +21,7 @@ import { reviewState, formatDate } from '../../lib/commercialTerms.js'
 import { todayLocal } from '../../lib/dates.js'
 import { monthlyAmount, pricingLabel, fmtMoney, amountOrZero } from '../../lib/clientPricing.js'
 import { statusColor, fmtDate } from '../../lib/clientsData.js'
+import { effectiveContractEnd, daysLeft, daysLeftBadge, reminderSummary, renewalNotRecorded, countedClients } from '../../lib/clientOffboarding.js'
 
 const Dash = () => <span className="text-faint">—</span>
 
@@ -77,9 +78,11 @@ function PriceReviewCell({ client }) {
 }
 
 export function ClientsTable({ clients = [], isLoading = false }) {
-  const { sortField, sortDir, setSort } = useClientsStore()
+  const { sortField, sortDir, setSort, viewFilter } = useClientsStore()
   const navigate = useNavigate()
   const openDetail = (id) => navigate(`/clients/${id}`)   // step085: full page, not a side panel
+
+  if (viewFilter === 'ending') return <EndingSoonTable clients={clients} isLoading={isLoading} />
 
   // step115: the columns of design-reference/clients-list.html. Group, Team lead and Payment are gone.
   const columns = [
@@ -107,20 +110,22 @@ export function ClientsTable({ clients = [], isLoading = false }) {
     { key: 'billing', label: 'Billing', width: '10.8%', cellStyle: { paddingLeft: 4, paddingRight: 4 },
       render: (c) => (billingLabel(c) ? <span className="text-[13px] text-gray-700">{billingLabel(c)}</span> : <Dash />) },
     { key: 'contractEnd', label: 'Contract end', sortable: true, width: '9.1%', cellStyle: { paddingLeft: 4, paddingRight: 4 },
-      render: (c) => fmtDate(c.contractEndDate) || <Dash /> },
+      render: (c) => fmtDate(effectiveContractEnd(c)) || <Dash /> },
     { key: 'priceReview', label: 'Price review', sortable: true, width: '10.8%', cellStyle: { paddingLeft: 4, paddingRight: 4 },
       render: (c) => <PriceReviewCell client={c} /> },
     { key: 'status', label: 'Status', sortable: true, width: '8.5%', cellStyle: { paddingLeft: 4, paddingRight: 16 },
       render: (c) => (c.status ? <span className={`badge ${statusColor(c.status)}`}>{c.status}</span> : <Dash />) },
   ]
 
+  // step117b: offboarded clients are not in the recurring revenue or headcount totals (they stay in the list and the export).
+  const counted = countedClients(clients)
   const monthlyByCur = {}
-  for (const c of clients) {
+  for (const c of counted) {
     const cur = (c.currency || 'BDT').toUpperCase()
     monthlyByCur[cur] = (monthlyByCur[cur] ?? 0) + (c.termsMonthly ?? amountOrZero(c))   // same figure the Monthly column shows
   }
   const monthlyText = Object.entries(monthlyByCur).map(([cur, n]) => fmtMoney(n, cur)).join(' · ') || '—'
-  const headcountTotal = clients.reduce((s, c) => s + (c.headcount ?? 0), 0)
+  const headcountTotal = counted.reduce((s, c) => s + (c.headcount ?? 0), 0)
 
   return (
     <DataTable
@@ -133,12 +138,61 @@ export function ClientsTable({ clients = [], isLoading = false }) {
       fixed
       rowPadY={12}
       aggregates={[
-        { label: 'Clients',   value: clients.length },
+        { label: 'Clients',   value: counted.length === clients.length ? clients.length : `${counted.length} of ${clients.length}` },
         { label: 'Headcount', value: headcountTotal.toLocaleString('en-US') },
         { label: 'Monthly, without VAT', value: monthlyText },
       ]}
       empty={{ node: <ListEmpty module="clients" /> }}
     />
+  )
+}
+
+const TONE = { red: 'bg-chip-red-bg text-chip-red', amber: 'bg-chip-amber-bg text-chip-amber', grey: 'bg-chip-grey-bg text-chip-grey' }
+
+/** step117b: the Contracts ending soon view of design-reference/clients-ending-soon.html. Never lists a client without an end date. */
+export function EndingSoonTable({ clients = [], isLoading = false }) {
+  const navigate = useNavigate()
+  const today = todayLocal()
+  const flagged = (c) => renewalNotRecorded(c, today)
+  const columns = [
+    { key: 'name', label: 'Client', width: '23%', cellStyle: { paddingLeft: 16, paddingRight: 4 },
+      render: (c) => (
+        <div className="flex items-center gap-3 min-w-0">
+          <Avatar name={c.name || 'Client'} size="row" tinted />
+          <div className="min-w-0">
+            <div className="font-semibold text-gray-900 truncate">{c.name || 'Unnamed client'}</div>
+            {c.modules?.length > 0 && <div className="text-ds-12.5 text-gray-500 truncate">{c.modules.join(', ')}</div>}
+          </div>
+        </div>
+      ) },
+    { key: 'end', label: 'Contract end', width: '12%', cellStyle: { paddingLeft: 4, paddingRight: 4 }, render: (c) => formatDate(effectiveContractEnd(c)) },
+    { key: 'days', label: 'Days left', width: '14%', cellStyle: { paddingLeft: 4, paddingRight: 4 },
+      render: (c) => { const b = daysLeftBadge(daysLeft(effectiveContractEnd(c), today)); return <span className={`badge whitespace-nowrap ${TONE[b.tone]}`}>{b.text}</span> } },
+    { key: 'reminders', label: 'Reminders', width: '23%', cellStyle: { paddingLeft: 4, paddingRight: 4 },
+      render: (c) => (flagged(c)
+        ? <span className="font-semibold text-chip-amber">Contract ended, renewal not recorded</span>
+        : <span className="text-gray-700">{reminderSummary(effectiveContractEnd(c), today)}</span>) },
+    { key: 'manager', label: 'Assigned manager', width: '14%', cellStyle: { paddingLeft: 4, paddingRight: 4 }, render: (c) => c.managerName || <Dash /> },
+    { key: 'act', label: '', width: '15%', align: 'right', interactive: true, cellStyle: { paddingLeft: 4, paddingRight: 16 },
+      render: (c) => (
+        <button type="button" className={flagged(c) ? 'btn-primary whitespace-nowrap' : 'btn-secondary whitespace-nowrap'}
+                onClick={() => navigate(`/clients/${c.id}?renew=1`)}>Record renewal</button>
+      ) },
+  ]
+  return (
+    <>
+      {/* phone: the table keeps its width and scrolls sideways inside this box (the page itself never scrolls sideways) */}
+      <div className="overflow-x-auto"><div className="min-w-[860px]">
+      <DataTable columns={columns} rows={clients} isLoading={isLoading} fixed rowPadY={10}
+        onRowClick={(c) => navigate(`/clients/${c.id}`)}
+        rowClassName={(c) => (flagged(c) ? 'bg-[#FFFBF2]' : '')}
+        empty={{ node: <ListEmpty module="clients" /> }} />
+      </div></div>
+      <p className="text-ds-12.5 text-gray-500">
+        A contract that passes its end date stays Active with an amber note until the renewal is recorded. Record renewal opens the
+        terms with the new period starting the day after. Offboarded clients are in their own tab.
+      </p>
+    </>
   )
 }
 

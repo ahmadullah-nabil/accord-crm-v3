@@ -16,10 +16,12 @@
 // Activities are readable by Admin/AGM only (RLS 013 has no 'client' branch), so "Add note" is offered to them only.
 //
 // Hook order: every hook is above the early returns; the part that needs a loaded client is its own component.
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { useClient, useDeleteClient } from '../hooks/useClients.js'
+import { useClientOffboardings, useClientDeleteAllowed } from '../hooks/useClientOffboarding.js'
+import { useConfirm } from '../hooks/useConfirm.js'
 import { useMeetingsStore }      from '../stores/meetingsStore.js'
 import { useClientPermissions, useIsSuperUser } from '../hooks/usePermissions.js'
 import { useTimeline }           from '../hooks/useTimeline.js'
@@ -32,11 +34,12 @@ import { buildHistoryRows, nextFollowUp } from '../lib/leadActivity.js'
 import { clientDetails }         from '../lib/clientDetails.js'
 import { statCards }             from '../lib/clientDetailView.js'
 import { todayLocal }            from '../lib/dates.js'
+import { isOffboarded, effectiveContractEnd, renewalNotRecorded, renewalStart } from '../lib/clientOffboarding.js'
 
 import { DetailPage }            from '../components/ui/DetailPage.jsx'
 import { ErrorBoundary }         from '../components/ui/ErrorBoundary.jsx'
 import { UnauthorizedState }     from '../components/ui/UnauthorizedState.jsx'
-import { LoadingCard, NotFoundCard, ErrorCard, ConfirmDialog } from '../components/ui/StateCards.jsx'
+import { LoadingCard, NotFoundCard, ErrorCard } from '../components/ui/StateCards.jsx'
 import { HeaderCard, StatCards, ManagerCard, ModulesCard } from '../components/clients/ClientDetailParts.jsx'
 import { useClientTermsView, TermsTab, BillingTab } from '../components/clients/ClientTermsSection.jsx'
 import {
@@ -46,6 +49,7 @@ import { NextFollowUpLine }      from '../components/leads/NextFollowUpLine.jsx'
 import { LeadHistory }           from '../components/leads/LeadHistory.jsx'
 import { AddActivityDialog }     from '../components/leads/AddActivityDialog.jsx'
 import { TermsModal }            from '../components/clients/TermsModal.jsx'
+import { OffboardDialog, ReactivateDialog, OffboardedBanner, RenewalNote } from '../components/clients/OffboardDialogs.jsx'
 import { ClientFormGate }        from '../components/clients/ClientFormGate.jsx'
 import { TaskFormModal }         from '../components/tasks/TaskFormModal.jsx'
 
@@ -91,13 +95,22 @@ function ClientDetail({ client }) {
 
   const openMeeting   = useMeetingsStore((s) => s.openAddModalWithPrefill)
   const del = useDeleteClient()
+  const ask = useConfirm()
   const perms  = useClientPermissions(client)
-  const canEdit = Boolean(perms.canEdit)
-  const canLog = useIsSuperUser()      // activities are readable by Admin/AGM only
+  // step117b: an offboarded client is read-only until it is reactivated.
+  const offboarded = isOffboarded(client)
+  const mayWrite = Boolean(perms.canEdit)
+  const canEdit = mayWrite && !offboarded
+  const canLog = useIsSuperUser() && !offboarded      // activities are readable by Admin/AGM only
+  const { data: offboardings = [] } = useClientOffboardings(client.id)
+  const openOffboarding = offboardings.find((o) => !o.reactivatedAt) ?? null
+  const { data: deleteAllowed = false } = useClientDeleteAllowed(client.id)   // the database's own rule: Admin, < 14 days, never offboarded
 
   const [termsOpen, setTermsOpen]     = useState(false)
   const [dialogOpen, setDialogOpen]   = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [offboardOpen, setOffboardOpen] = useState(false)
+  const [reactivateOpen, setReactivateOpen] = useState(false)
+  const [renewOpen, setRenewOpen] = useState(false)
   const [highlightId, setHighlightId] = useState(null)
   const [hideSystem, setHideSystem]   = useState(() => {
     try { return localStorage.getItem(HIDE_KEY) === '1' } catch { return false }
@@ -124,6 +137,17 @@ function ClientDetail({ client }) {
   const rows = useMemo(() => buildHistoryRows({ events, meetings, tasks, emails: [], today }), [events, meetings, tasks, today])
   const next = useMemo(() => nextFollowUp(tasks, today), [tasks, today])
 
+  // step117b: the contract end the app works with (a recorded renewal moves it), and whether a renewal is missing.
+  const eff = useMemo(() => ({ ...client, termsStartDate: tv.terms?.startDate ?? null, termsLockMonths: tv.terms?.lockMonths ?? null }), [client, tv.terms])
+  const endDate = effectiveContractEnd(eff)
+  const needsRenewal = renewalNotRecorded(eff, today)
+  // "Record renewal" in the Contracts ending soon list lands here with ?renew=1; open the dialog once the terms have loaded.
+  useEffect(() => {
+    if (params.get('renew') !== '1' || tv.isLoading) return
+    if (canEdit) setRenewOpen(true)
+    setParams((p) => { const n = new URLSearchParams(p); n.delete('renew'); return n }, { replace: true })
+  }, [params, tv.isLoading, canEdit, setParams])
+
   const cards = useMemo(
     () => statCards({ terms: tv.terms ?? null, calc: tv.calc, client, today }),
     [tv.terms, tv.calc, client, today],
@@ -137,7 +161,13 @@ function ClientDetail({ client }) {
   const newMeeting = () => openMeeting({
     relatedType: 'Client', relatedId: client.id, relatedLabel: client.name, title: `Meeting — ${client.name || 'client'}`,
   })
-  const onDelete = () => del.mutate(client.id, { onSuccess: () => navigate('/clients') })
+  const onDelete = async () => {
+    const ok = await ask({
+      title: `Delete ${client.name || 'this client'}?`, confirmLabel: 'Delete client', typeToConfirm: true,
+      body: 'This is for a client added by mistake. It removes the client, its terms, contacts, commitments and documents. The original lead returns to the Leads list. This cannot be undone.',
+    })
+    if (ok) del.mutate(client.id, { onSuccess: () => navigate('/clients') })
+  }
 
   const tabs = [
     { key: 'overview', label: 'Overview' },
@@ -155,13 +185,15 @@ function ClientDetail({ client }) {
         name={client.name || 'Unnamed client'}
         actions={(
           <div className="flex gap-2.5 flex-wrap">
-            <button type="button" className="btn-secondary" onClick={newMeeting}>New meeting</button>
+            {!offboarded && <button type="button" className="btn-secondary" onClick={newMeeting}>New meeting</button>}
             {canLog && <button type="button" className="btn-secondary" onClick={() => setDialogOpen(true)}>Add note</button>}
             {canEdit && <button type="button" className="btn-primary" onClick={() => setTermsOpen(true)}>{tv.terms ? 'Edit terms' : 'Add terms'}</button>}
           </div>
         )}
       >
         <HeaderCard client={client} today={today} />
+        {offboarded && <OffboardedBanner client={client} offboarding={openOffboarding} canReactivate={mayWrite} onReactivate={() => setReactivateOpen(true)} />}
+        {needsRenewal && <RenewalNote endDate={endDate} canRecord={canEdit} onRecord={() => setRenewOpen(true)} />}
         <StatCards cards={cards} />
 
         <div className="flex flex-col xl:flex-row gap-5 xl:items-start">
@@ -177,13 +209,13 @@ function ClientDetail({ client }) {
             <div className="p-6" role="tabpanel">
               <ErrorBoundary name={`client-${tab}`} compact title="This tab could not be shown.">
                 {tab === 'overview' && (
-                  <OverviewTab client={client} canEdit={canEdit} canDelete={Boolean(perms.canDelete)}
-                               onEdit={() => navigate(`/clients/${client.id}/edit`)} onDelete={() => setConfirmDelete(true)} onOpenLead={() => navigate(`/leads/${client.leadId}`)} />
+                  <OverviewTab client={client} canEdit={canEdit} canDelete={deleteAllowed} canOffboard={canEdit}
+                               onEdit={() => navigate(`/clients/${client.id}/edit`)} onDelete={onDelete} onOffboard={() => setOffboardOpen(true)} onOpenLead={() => navigate(`/leads/${client.leadId}`)} />
                 )}
                 {tab === 'terms' && <TermsTab client={client} canEdit={canEdit} tv={tv} onEditTerms={() => setTermsOpen(true)} />}
                 {tab === 'billing' && <BillingTab canEdit={canEdit} tv={tv} onEditTerms={() => setTermsOpen(true)} />}
                 {tab === 'commitments' && <CommitmentsTab clientId={client.id} canEdit={canEdit} />}
-                {tab === 'documents' && <DocumentsTab clientId={client.id} canEdit={canEdit} canDelete={Boolean(perms.canDelete)} />}
+                {tab === 'documents' && <DocumentsTab clientId={client.id} canEdit={canEdit} canDelete={Boolean(perms.canDelete) && !offboarded} />}
                 {tab === 'history' && (
                   <div className="-m-6">
                     <NextFollowUpLine next={next} canEdit={canEdit}
@@ -209,17 +241,15 @@ function ClientDetail({ client }) {
       </DetailPage>
 
       {termsOpen && <TermsModal open client={client} terms={tv.terms ?? null} onClose={() => setTermsOpen(false)} />}
+      {renewOpen && <TermsModal open client={client} terms={tv.terms ?? null} renewal={{ start: renewalStart(endDate) }} onClose={() => setRenewOpen(false)} />}
+      {offboardOpen && <OffboardDialog client={client} onClose={() => setOffboardOpen(false)} />}
+      {reactivateOpen && <ReactivateDialog client={client} onClose={() => setReactivateOpen(false)} />}
       {dialogOpen && (
         <AddActivityDialog
           canFollowUp={canEdit} initialKind="Note" onSave={actions.saveActivity}
           onClose={(entryId) => { setDialogOpen(false); flash(entryId) }}
         />
       )}
-      <ConfirmDialog
-        open={confirmDelete} title={`Delete ${client.name || 'this client'}?`} confirmLabel="Delete client"
-        body="This removes the client, its terms, contacts, commitments and documents. The original lead returns to the Leads list. This cannot be undone."
-        busy={del.isPending} onCancel={() => setConfirmDelete(false)} onConfirm={onDelete}
-      />
       <ClientFormGate />
       <TaskFormModal />
     </>
@@ -228,7 +258,7 @@ function ClientDetail({ client }) {
 
 // Overview: nothing is drawn for this tab in the design. It holds what the old page showed above the terms: the client's
 // details (only fields that have a value), then extras and notes, then the Edit / Delete / origin-lead links.
-function OverviewTab({ client, canEdit, canDelete, onEdit, onDelete, onOpenLead }) {
+function OverviewTab({ client, canEdit, canDelete, canOffboard, onEdit, onDelete, onOffboard, onOpenLead }) {
   const { groups } = clientDetails(client)
   return (
     <div className="flex flex-col gap-[26px]">
@@ -257,9 +287,10 @@ function OverviewTab({ client, canEdit, canDelete, onEdit, onDelete, onOpenLead 
       </section>
       <ErrorBoundary name="client-extras" compact title="Extras could not be shown."><ExtrasSection clientId={client.id} canEdit={canEdit} /></ErrorBoundary>
       <NotesSection client={client} canEdit={canEdit} />
-      {canDelete && (
-        <div className="border-t border-gray-200 pt-4">
-          <button type="button" className="text-[13px] font-semibold text-chip-red hover:underline" onClick={onDelete}>Delete client</button>
+      {(canOffboard || canDelete) && (
+        <div className="border-t border-gray-200 pt-4 flex gap-5 flex-wrap items-center">
+          {canOffboard && <button type="button" className="text-[13px] font-semibold text-chip-red hover:underline" onClick={onOffboard}>Offboard client</button>}
+          {canDelete && <button type="button" className="text-[13px] font-semibold text-chip-red hover:underline" onClick={onDelete}>Delete client</button>}
         </div>
       )}
     </div>

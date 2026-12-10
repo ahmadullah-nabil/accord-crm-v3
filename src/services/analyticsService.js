@@ -23,6 +23,8 @@ import { isRowOverdue, localISODate } from '../lib/dates.js'
 import { leadMoneyTotals } from '../lib/analyticsMath.js'
 import { countByStatus, isOpenLead } from '../lib/leadStatus.js'
 import { getClients } from './clientsService.js'
+import { getOffboardings } from './clientOffboardingService.js'
+import { offboardingFigures } from '../lib/analyticsView.js'
 import { listProspects } from './prospectsService.js'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -97,9 +99,12 @@ export async function getClientFigures() {
     const byStatus = {}
     let withTerms = 0
     let monthly = 0
+    let counted = 0
     for (const c of rows) {
       const k = c.status || 'Active'
       byStatus[k] = (byStatus[k] || 0) + 1
+      if (c.status === 'Offboarded') continue   // step117b: offboarded clients are not in the totals or the monthly figure
+      counted += 1
       if (c.hasTerms) withTerms += 1
       monthly += Number(c.termsMonthly || 0)
     }
@@ -108,10 +113,20 @@ export async function getClientFigures() {
       ...order.map((name) => ({ name, count: byStatus[name] || 0 })),
       ...Object.keys(byStatus).filter((k) => !order.includes(k)).map((name) => ({ name, count: byStatus[name] })),
     ]
-    return { total: rows.length, withTerms, withoutTerms: rows.length - withTerms, monthly, statuses }
+    return { total: counted, withTerms, withoutTerms: counted - withTerms, monthly, statuses }
   } catch (err) {
     console.error('[analyticsService] getClientFigures:', err.message)
     return { total: 0, withTerms: 0, withoutTerms: 0, monthly: 0, statuses: [] }
+  }
+}
+
+// step117b: who left and why, from client_offboardings (date = the day the client left).
+export async function getOffboardingStats(today) {
+  try {
+    return offboardingFigures(await getOffboardings(), today)
+  } catch (err) {
+    console.error('[analyticsService] getOffboardingStats:', err.message)
+    return offboardingFigures([], today)
   }
 }
 

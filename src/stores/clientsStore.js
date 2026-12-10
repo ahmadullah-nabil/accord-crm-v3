@@ -6,6 +6,7 @@ import { matchesBilling } from '../lib/clientBilling.js'
 import { monthlyAmount } from '../lib/clientPricing.js'
 import { reviewDueWithin } from '../lib/commercialTerms.js'
 import { todayLocal } from '../lib/dates.js'
+import { isOffboarded, effectiveContractEnd, endingSoonRow } from '../lib/clientOffboarding.js'
 
 const text = (v) => (typeof v === 'string' ? v.toLowerCase() : '')
 
@@ -13,7 +14,7 @@ const text = (v) => (typeof v === 'string' ? v.toLowerCase() : '')
 function sortValue(c, field) {
   switch (field) {
     case 'monthly':      return c.termsMonthly ?? monthlyAmount(c).amount
-    case 'contractEnd':  return c.contractEndDate || null
+    case 'contractEnd':  return effectiveContractEnd(c) || null
     case 'headcount':    return c.headcount
     case 'signingDate':  return c.signingDate || null
     case 'priceReview':  return c.priceReviewDate || null
@@ -36,6 +37,8 @@ export const useClientsStore = create((set, get) => ({
   assigneeFilter:'All',
   billingFilter: 'All',      // step115: 'All' | '1' | '3' | '6' | '12' (billing frequency in months)
   reviewFilter:  'All',      // step109: 'All' | 'due90' (price review within 90 days)
+  viewFilter:    'active',   // step117b: 'active' | 'ending' | 'offboarded' | 'all'  (design: clients-ending-soon)
+  endingChip:    90,         // 30 | 60 | 90 days, used by the 'ending' view
   sortField:     'name',
   sortDir:       'asc',
 
@@ -47,6 +50,8 @@ export const useClientsStore = create((set, get) => ({
 
   setSearchQuery:    (q) => set({ searchQuery: q }),
   setStatusFilter:   (v) => set({ statusFilter: v }),
+  setViewFilter:     (v) => set({ viewFilter: v }),
+  setEndingChip:     (v) => set({ endingChip: v }),
   setGroupFilter:    (v) => set({ groupFilter: v }),
   setPricingFilter:  (v) => set({ pricingFilter: v }),
   setModuleFilter:   (v) => set({ moduleFilter: v }),
@@ -62,6 +67,7 @@ export const useClientsStore = create((set, get) => ({
   clearFilters: () => set({
     searchQuery: '', statusFilter: 'All', groupFilter: 'All', pricingFilter: 'All',
     moduleFilter: 'All', paymentFilter: 'All', assigneeFilter: 'All', reviewFilter: 'All', billingFilter: 'All',
+    viewFilter: 'active', endingChip: 90,
   }),
 
   openDetail:     (id) => set({ selectedClientId: id, detailPanelOpen: true }),
@@ -75,12 +81,15 @@ export const useClientsStore = create((set, get) => ({
   applyFilters: (clients = []) => {
     const {
       searchQuery, statusFilter, groupFilter, pricingFilter, moduleFilter,
-      paymentFilter, assigneeFilter, reviewFilter, billingFilter, sortField, sortDir,
+      paymentFilter, assigneeFilter, reviewFilter, billingFilter, sortField, sortDir, viewFilter, endingChip,
     } = get()
     const today = todayLocal()
     const q = searchQuery.trim().toLowerCase()
 
     const rows = clients.filter((c) => {
+      if (viewFilter === 'active' && isOffboarded(c)) return false
+      if (viewFilter === 'offboarded' && !isOffboarded(c)) return false
+      if (viewFilter === 'ending' && !endingSoonRow(c, endingChip, today)) return false
       if (q) {
         const hay = [c.name, c.clientGroup, c.status, c.managerName, c.notes,
                      c.paymentStatus, ...(c.modules ?? [])].map(text).join(' ')
@@ -100,6 +109,9 @@ export const useClientsStore = create((set, get) => ({
       return true
     })
 
+    if (viewFilter === 'ending') {                      // soonest end first; the ones that already ended come first
+      return rows.sort((a, b) => String(effectiveContractEnd(a)).localeCompare(String(effectiveContractEnd(b))) || String(a.name ?? '').localeCompare(String(b.name ?? '')))
+    }
     const dir = sortDir === 'asc' ? 1 : -1
     rows.sort((a, b) => {
       const av = sortValue(a, sortField)

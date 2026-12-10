@@ -9,6 +9,7 @@ import { useNotificationsStore } from '../../stores/notificationsStore.js'
 import { useTasksStore } from '../../stores/tasksStore.js'
 import { useMarkAsRead, useMarkAsUnread, useClearNotification, useTogglePin } from '../../hooks/useNotifications.js'
 import { useToggleTaskComplete } from '../../hooks/useTasks.js'
+import { useContractReminders } from '../../hooks/useContractReminders.js'
 import { groupByDay, rowText, tileFor, actionsFor, timeLabel } from '../../lib/notificationsView.js'
 import { EmptyCard, LoadingCard } from '../ui/StateCards.jsx'
 
@@ -40,12 +41,13 @@ function Row({ n, today, nowMs }) {
   const pin = useTogglePin()
   const toggleDone = useToggleTaskComplete()
   const openEdit = useTasksStore((s) => s.openEditModal)
+  const { markSeen } = useContractReminders()
 
   const ids = n.dupeIds || [n.id]
   const tile = tileFor(n)
   const text = rowText(n, today)
   const actions = actionsFor(n)
-  const markRead = () => { if (!n.isRead) ids.forEach((id) => read.mutate(id)) }
+  const markRead = () => { if (n.isRead) return; if (n.derived) markSeen(ids); else ids.forEach((id) => read.mutate(id)) }
 
   const run = (a) => {
     markRead()
@@ -87,13 +89,13 @@ function Row({ n, today, nowMs }) {
                 className="p-1 rounded text-gray-500 hover:text-gray-900 hover:bg-gray-100 opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
           <MoreHorizontal size={14} />
         </button>
-        {menu && <RowMenu n={n} ids={ids} onClose={() => setMenu(false)} unread={unread} read={read} pin={pin} clear={clear} />}
+        {menu && <RowMenu n={n} ids={ids} onClose={() => setMenu(false)} unread={unread} read={read} pin={pin} clear={clear} markSeen={markSeen} />}
       </div>
     </div>
   )
 }
 
-function RowMenu({ n, ids, onClose, unread, read, pin, clear }) {
+function RowMenu({ n, ids, onClose, unread, read, pin, clear, markSeen }) {
   React.useEffect(() => {
     const h = () => onClose()
     document.addEventListener('click', h, true)
@@ -102,11 +104,12 @@ function RowMenu({ n, ids, onClose, unread, read, pin, clear }) {
   const item = 'w-full text-left px-3 py-1.5 text-[13px] hover:bg-gray-50'
   return (
     <div role="menu" className="absolute right-0 top-7 z-20 min-w-[150px] py-1 bg-white border border-gray-200 rounded-lg shadow-card-lg">
-      <button type="button" role="menuitem" className={item} onClick={() => { ids.forEach((id) => (n.isRead ? unread.mutate(id) : read.mutate(id))); onClose() }}>
+      <button type="button" role="menuitem" className={item} onClick={() => { if (n.derived) markSeen(ids, !n.isRead); else ids.forEach((id) => (n.isRead ? unread.mutate(id) : read.mutate(id))); onClose() }}>
         {n.isRead ? 'Mark as unread' : 'Mark as read'}
       </button>
-      <button type="button" role="menuitem" className={item} onClick={() => { pin.mutate(n.id); onClose() }}>{n.isPinned ? 'Unpin' : 'Pin'}</button>
-      <button type="button" role="menuitem" className={`${item} text-chip-red`} onClick={() => { ids.forEach((id) => clear.mutate(id)); onClose() }}>Dismiss</button>
+      {/* step117b: a derived contract reminder has no row to pin or dismiss; it goes away when the contract is renewed or offboarded. */}
+      {!n.derived && <button type="button" role="menuitem" className={item} onClick={() => { pin.mutate(n.id); onClose() }}>{n.isPinned ? 'Unpin' : 'Pin'}</button>}
+      {!n.derived && <button type="button" role="menuitem" className={`${item} text-chip-red`} onClick={() => { ids.forEach((id) => clear.mutate(id)); onClose() }}>Dismiss</button>}
     </div>
   )
 }

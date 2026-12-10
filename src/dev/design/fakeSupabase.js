@@ -43,7 +43,7 @@ function builder(table) {
     order: () => q, limit: () => q, range: () => q, abortSignal: () => q,
     single() { single = true; return q }, maybeSingle() { maybe = true; return q },
     then(res, rej) {
-      let rows = (tables[table] ?? []).filter((r) => (byId || !r._detail_only) && f.every((p) => p(r)))   // _detail_only rows: by id only
+      let rows = (tables[table] ?? []).filter((r) => (byId || (!r._detail_only && (!r._screen || r._screen === globalThis.__designScreen))) && f.every((p) => p(r)))   // _detail_only rows: by id only
       if (upd) rows.forEach((r) => Object.assign(r, upd))   // step116d: an update changes the fixture row, so the code that reads the result back sees it
       const out = single || maybe ? { data: rows[0] ?? null, error: single && !rows[0] ? { code: 'PGRST116', message: 'none' } : null }
         : { data: head ? null : rows, count: rows.length, error: null }

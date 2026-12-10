@@ -10,10 +10,11 @@ import { Link, useSearchParams } from 'react-router-dom'
 
 import { useAnalyticsStore } from '../stores/analyticsStore.js'
 import { DATE_RANGES, fmtCurrency } from '../lib/analyticsData.js'
+import { todayLocal } from '../lib/dates.js'
 import { Segmented, SegButton } from '../components/ui/Segmented.jsx'
 import {
   useAnalyticsKpi, useAnalyticsLeadStatuses, useAnalyticsSources, useAnalyticsLeads,
-  useAnalyticsTasks, useAnalyticsMeetings, useAnalyticsClients, useAnalyticsProspects,
+  useAnalyticsTasks, useAnalyticsMeetings, useAnalyticsClients, useAnalyticsProspects, useAnalyticsOffboardings,
 } from '../hooks/useAnalytics.js'
 import { StatCard, BarCard, Card } from '../components/analytics/BarCards.jsx'
 import { withPct, statusRows, statusSubtitle, flowRows, sourceRows, termsLine } from '../lib/analyticsView.js'
@@ -67,6 +68,7 @@ export function AnalyticsPage() {
   const statuses  = useAnalyticsLeadStatuses(range, on('overview'))
   const prospects = useAnalyticsProspects(on('overview'))
   const clients   = useAnalyticsClients(on('overview', 'clients'))
+  const offboardings = useAnalyticsOffboardings(todayLocal(), on('clients'))   // step117b
   const sources   = useAnalyticsSources(range, on('overview', 'leads'))
   const leads     = useAnalyticsLeads(range, on('leads'))
   const tasks     = useAnalyticsTasks(range, on('activity'))
@@ -154,6 +156,7 @@ export function AnalyticsPage() {
       )}
 
       {section === 'clients' && (
+        <>
         <div className="flex gap-4 items-stretch">
           <BarCard className="flex-1" title="Clients by status"
                    rows={withPct((cl?.statuses ?? []).map((s) => ({ label: s.name, value: s.count })))}
@@ -173,6 +176,17 @@ export function AnalyticsPage() {
             </div>
           </div>
         </div>
+        <div className="flex gap-4 items-stretch">
+          <div className="flex-1">
+            <StatCard isLoading={offboardings.isLoading} label="Offboarded this month" value={num(offboardings.data?.thisMonth)}
+                      sub={offboardings.data?.thisMonth ? 'clients that left this month' : 'none this month'} />
+          </div>
+          <BarCard className="flex-1" title="Reasons for leaving" subtitle="All clients that have left"
+                  rows={withPct((offboardings.data?.reasons ?? []).map((r) => ({ label: r.name, value: r.count })))}
+                  isLoading={offboardings.isLoading} isError={offboardings.isError} onRetry={retry(offboardings)}
+                  empty="No client has left yet." />
+        </div>
+        </>
       )}
 
       {section === 'activity' && (

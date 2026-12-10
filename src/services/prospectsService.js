@@ -139,7 +139,7 @@ export async function linkProspect(id, { leadId, clientId }) {
 
 /** Searchable pickers for Link to client / lead (small, capped, server-side). */
 export async function searchClientsForLink(term) {
-  let q = supabase.from('clients').select('id, name, client_group').order('name').limit(20)
+  let q = supabase.from('clients').select('id, name, client_group').or('status.is.null,status.neq.Offboarded').order('name').limit(20)
   const t = txt(term)
   if (t) q = q.ilike('name', `%${t.replace(/[%_\\]/g, (c) => `\\${c}`)}%`)
   const { data, error } = await q

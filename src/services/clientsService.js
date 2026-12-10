@@ -27,6 +27,7 @@ import { getAllActiveTerms } from './commercialTermsService.js'
 import { getAllHeadcountMonths } from './headcountService.js'
 import { groupByClient, headcountForMonth, termsMonthlyForMonth, currentMonth } from '../lib/headcount.js'
 import { pickTier } from '../lib/commercialTerms.js'
+import { getOffboardings } from './clientOffboardingService.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -189,6 +190,10 @@ export async function getClients() {
   if (error) throwClassified(error)
   const rows = (data ?? []).map(toApp)
 
+  // step117b: the open offboarding of each client (reason, date, who). Best effort: without migration 058 there are none.
+  let offBy = new Map()
+  try { offBy = new Map((await getOffboardings()).filter((o) => !o.reactivatedAt).map((o) => [o.clientId, o])) } catch { /* none yet */ }
+
   // step109: attach each client's price review date (Clients list column + filter).
   // Best effort: before migration 050 is run, or if this read fails, the list still loads.
   try {
@@ -207,6 +212,7 @@ export async function getClients() {
       const perEmp = t?.pricingMode === 'per_employee'
       return {
         ...c, hasTerms: Boolean(t), priceReviewDate: t?.priceReviewDate ?? null,
+        termsStartDate: t?.startDate ?? null, termsLockMonths: t?.lockMonths ?? null, offboarding: offBy.get(c.id) ?? null,
         billingFrequencyMonths: t?.billingFrequencyMonths ?? null, billingTiming: t?.billingTiming ?? null,
         termsMonthly: termsMonthlyForMonth(t, { entries, clientHeadcount: c.headcount, month }),
         coveredUpTo: tier ? Number(tier.up_to) : null,
@@ -216,7 +222,7 @@ export async function getClients() {
       }
     })
   } catch {
-    return rows
+    return rows.map((c) => ({ ...c, offboarding: offBy.get(c.id) ?? null }))
   }
 }
 
