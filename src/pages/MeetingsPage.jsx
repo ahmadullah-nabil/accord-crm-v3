@@ -13,7 +13,6 @@ import { useMeetings }           from '../hooks/useMeetings.js'
 import { useMeetingsStore }      from '../stores/meetingsStore.js'
 import { MeetingsToolbar }       from '../components/meetings/MeetingsToolbar.jsx'
 import { MeetingsTable }         from '../components/meetings/MeetingsTable.jsx'
-import { MeetingFormModal }      from '../components/meetings/MeetingFormModal.jsx'
 import { meetingTab } from '../lib/meetingGroups.js'
 import { localISODate } from '../lib/calendarView.js'
 import { UnauthorizedState }     from '../components/ui/UnauthorizedState.jsx'
@@ -63,7 +62,6 @@ export function MeetingsPage() {
           rather than fetched there. */}
 
       {/* Add / Edit meeting modal */}
-      <MeetingFormModal />
 
       {/* Task modals — driven by tasksStore, triggered from MeetingDetailPanel */}
       <TaskFormModal />

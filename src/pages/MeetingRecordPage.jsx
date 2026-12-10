@@ -21,11 +21,11 @@ import { DetailPage } from '../components/ui/DetailPage.jsx'
 import { UnauthorizedState } from '../components/ui/UnauthorizedState.jsx'
 import { NotFoundCard, ErrorCard, LoadingCard } from '../components/ui/StateCards.jsx'
 import { MeetingDetailView } from '../components/meetings/MeetingDetailView.jsx'
-import { MeetingFormModal } from '../components/meetings/MeetingFormModal.jsx'
 import { TaskFormModal } from '../components/tasks/TaskFormModal.jsx'
 import { localISODate, parseLocalDate } from '../lib/dates.js'
 import { followUpPrefill } from '../lib/meetingReminders.js'
 import { useConfirm } from '../hooks/useConfirm.js'
+import { MeetingOutcomeBanner } from '../components/meetings/MeetingOutcomeBanner.jsx'
 
 const CRUMB = { label: 'Meetings', to: '/meetings' }
 
@@ -93,6 +93,8 @@ export function MeetingRecordPage() {
     body = <LoadingCard />
   } else {
     body = (
+      <>
+      <MeetingOutcomeBanner meeting={meeting} canEdit={Boolean(perms.canEdit)} />
       <MeetingDetailView
         meeting={meeting} attendeeRows={attendeeRows} onResend={(attendeeId) => resend.mutate(attendeeId)} resendingId={resend.isPending ? resend.variables : null}
         onResendPending={() => resendAll.mutate()} resendingAll={resendAll.isPending}
@@ -105,13 +107,13 @@ export function MeetingRecordPage() {
         // Batch 4: the normal task form, linked to the meeting's lead or client (else to the meeting itself).
         onCreateFollowUp={() => openTask(followUpPrefill(meeting, suggestDueDate()))}
       />
+      </>
     )
   }
 
   return (
     <>
       <DetailPage crumb={CRUMB} name={meeting?.title ?? 'Meeting'}>{body}</DetailPage>
-      <MeetingFormModal />
       <TaskFormModal />
     </>
   )

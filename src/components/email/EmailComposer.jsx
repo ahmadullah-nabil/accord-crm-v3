@@ -470,7 +470,7 @@ export function EmailComposer({ open, onClose, record, relatedType }) {
               <p className="text-xs text-gray-400">
                 {attachIds.length > 0
                   ? `${attachIds.length} file${attachIds.length > 1 ? 's' : ''} attached`
-                  : 'Sent from your connected mailbox.'}
+                  : ''}
               </p>
               <div className="flex items-center gap-2">
                 <button

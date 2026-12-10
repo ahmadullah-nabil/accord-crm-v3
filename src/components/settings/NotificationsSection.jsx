@@ -5,6 +5,7 @@ import {
   SettingCard, ToggleRow, SaveBar, SectionDivider, Field,
 } from './SettingsShared.jsx'
 import { DIGEST_FREQUENCIES } from '../../lib/settingsData.js'
+import { Select } from '../ui/Select.jsx'
 
 export function NotificationsSection() {
   const { data: prefs, isLoading } = useNotificationSettings()
@@ -44,7 +45,6 @@ export function NotificationsSection() {
       {/* Email notifications */}
       <SettingCard
         title="Email Notifications"
-        description="Choose which events trigger an email to your inbox."
       >
         <ToggleRow
           label="Lead assigned to me"
@@ -79,12 +79,12 @@ export function NotificationsSection() {
 
         <SectionDivider label="Digest frequency" />
 
-        <Field label="Email digest frequency" hint="How often to batch non-urgent notifications into one email.">
-          <select className="input-base" value={form.digestFrequency} onChange={setField('digestFrequency')}>
+        <Field label="Email digest frequency">
+          <Select className="input-base" value={form.digestFrequency} onChange={setField('digestFrequency')}>
             {DIGEST_FREQUENCIES.map((d) => (
               <option key={d.value} value={d.value}>{d.label}</option>
             ))}
-          </select>
+          </Select>
         </Field>
 
         <SaveBar
@@ -98,7 +98,6 @@ export function NotificationsSection() {
       {/* In-app / push notifications */}
       <SettingCard
         title="In-App Notifications"
-        description="Control what appears in your notifications center."
       >
         <ToggleRow label="Lead activity"     description="New leads and stage changes" checked={form.pushLeads}     onChange={toggle('pushLeads')} />
         <ToggleRow label="Task reminders"    description="Overdue and upcoming tasks"  checked={form.pushTasks}     onChange={toggle('pushTasks')} />

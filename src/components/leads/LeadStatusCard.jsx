@@ -4,6 +4,7 @@
 // converting). Unlikely and Lost ask for a short reason first (optional, same fields as the edit form).
 import React, { useEffect, useRef, useState } from 'react'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
+import { Select } from '../ui/Select.jsx'
 import { LEAD_STATUSES, leadStatusLabel, LOST_REASONS } from '../../lib/leadStatus.js'
 
 /** The statuses a person may pick: never Onboarded (unless the lead already is). */
@@ -25,10 +26,10 @@ function ReasonDialog({ status, onSave, onClose }) {
         <div className="flex flex-col gap-3">
           <label className="block">
             <span className="label-base">Reason (optional)</span>
-            <select className="input-base" value={reason} onChange={(e) => setReason(e.target.value)}>
+            <Select className="input-base" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason">
               <option value="">—</option>
               {LOST_REASONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </Select>
           </label>
           <label className="block">
             <span className="label-base">Note (optional)</span>
@@ -81,9 +82,6 @@ export function LeadStatusCard({ current, canEdit, lostLine, onPick }) {
         )}
       </div>
       {lostLine && <div className="text-ds-13">{lostLine}</div>}
-      <div className="text-ds-12.5 text-gray-500">
-        Active, Paused, Unlikely or Lost. Choosing Unlikely or Lost asks for a short reason. Onboarded is set only by converting to a client.
-      </div>
       {asking && (
         <ReasonDialog status={asking} onClose={() => setAsking(null)}
           onSave={(extra) => { const k = asking; setAsking(null); onPick(k, extra) }} />

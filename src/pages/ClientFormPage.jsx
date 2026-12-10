@@ -177,7 +177,6 @@ function ClientFormBody({ client = null, goBack: goBackProp }) {
           <TermsCards form={form} setForm={setForm} errors={termErrors} submitTried={submitTried} />
           <TotalsCard calc={calc} contract={contract} form={form} />
           <ClientDraftLists contacts={contacts} setContacts={setContacts} commitments={commitments} setCommitments={setCommitments} />
-          <p className="text-ds-12.5 text-gray-500 -mt-2">Add documents on the client page after saving.</p>
         </>
       )}
 

@@ -133,23 +133,28 @@ Object.assign(REGIONS, {
 // Field helper: the control that follows a <label> (FormKit labels are not bound with htmlFor).
 const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export const fieldOf = (page, label, n = 0, tag = 'input') => page.locator('label', { hasText: new RegExp('^' + esc(label) + '\\*?( \\(required\\))?$') }).nth(n).locator('xpath=following-sibling::*[1]').locator(`xpath=(self::${tag} | .//${tag})[1]`)
+// step117 A2: the app's Select is a custom combobox, not a <select>: click the trigger, then the option by its visible label.
+export async function pickOption(page, label, optionText, n = 0) {
+  await fieldOf(page, label, n, 'button').click()
+  await page.getByRole('option', { name: optionText, exact: true }).click()
+}
 // Fills the New client form with the design's sample (flat tier 300 / 30,000, one-time 200,000, 3-month advance billing, 24 months, VAT 5%).
 export async function fillClientForm(page) {
   await fieldOf(page, 'Company name').fill('Northwind Textiles Ltd')
-  await fieldOf(page, 'Assigned manager', 0, 'select').selectOption({ label: 'Nabil (CRM user)' })
+  await pickOption(page, 'Assigned manager', 'Nabil (CRM user)')
   await fieldOf(page, 'Headcount').fill('250')
   for (const m of ['Payroll', 'Attendance', 'Leave']) { const b = page.getByRole('button', { name: m, exact: true }); if (await b.count()) await b.click() }   // tolerant: the module fixture varies per batch
   await fieldOf(page, 'Signing date').fill('3 Dec 2026'); await page.keyboard.press('Tab')
   await fieldOf(page, 'Contract start').fill('9 Dec 2026'); await page.keyboard.press('Tab')
-  await fieldOf(page, 'Term', 0, 'select').selectOption('24')
+  await pickOption(page, 'Term', '24 months')
   await page.getByLabel('Tier 1 up to').fill('300'); await page.getByLabel('Tier 1 price').fill('30000')
   await fieldOf(page, 'One-time implementation (BDT)').fill('200000')
-  await fieldOf(page, 'Billing frequency', 0, 'select').selectOption('3')
-  await fieldOf(page, 'Billing timing', 0, 'select').selectOption('advance')
+  await pickOption(page, 'Billing frequency', 'Every 3 months')
+  await pickOption(page, 'Billing timing', 'In advance')
   await fieldOf(page, 'Payment due (days)').fill('15')
   await fieldOf(page, 'Increase after the lock (%)').fill('10')
   await page.getByRole('switch', { name: 'Increase to be agreed' }).click()
-  await fieldOf(page, 'ITES VAT exemption', 0, 'select').selectOption('false')
+  await pickOption(page, 'ITES VAT exemption', 'No')
   await page.waitForTimeout(300)
 }
 ACTIONS['client-form'] = fillClientForm
@@ -192,6 +197,12 @@ ACTIONS.modules = async (page) => { await page.waitForTimeout(800) }
 
 // ── step117a: lead-offer.html (the section on the lead page + the Revise offer dialog) and client-headcount.html (three cards) ──
 const designCards = (page) => page.locator('div[style*="border-radius:12px"][style*="padding:22px"]')
+const offerCards = (page) => page.locator('div[style*="width:340px"][style*="padding:20px"]')
+const offerCardAt = (path) => async (page) => {
+  await page.goto(new URL(path, page.url()).href, { waitUntil: 'networkidle' })
+  await page.waitForTimeout(900)
+  return page.locator('[data-testid="offer-section"]')
+}
 const clientTermsCard = (path) => async (page) => {
   await page.goto(new URL(path, page.url()).href, { waitUntil: 'networkidle' })
   await page.waitForTimeout(900)
@@ -199,11 +210,9 @@ const clientTermsCard = (path) => async (page) => {
 }
 Object.assign(REGIONS, {
   'lead-offer': [
-    {
-      label: 'section',
-      design: (page) => designCards(page).first(),
-      app: async (page) => { await page.waitForTimeout(900); return page.locator('[data-testid="offer-section"]') },
-    },
+    { label: 'flat price', design: (page) => offerCards(page).nth(0), app: offerCardAt('/leads/lead-100') },
+    { label: 'per employee', design: (page) => offerCards(page).nth(1), app: offerCardAt('/leads/lead-3') },
+    { label: 'empty', design: (page) => offerCards(page).nth(2), app: offerCardAt('/leads/lead-2') },
     {
       label: 'revise dialog',
       design: panel(0),
@@ -218,5 +227,44 @@ Object.assign(REGIONS, {
     { label: 'per employee', design: (page) => designCards(page).nth(0), app: clientTermsCard('/clients/client-10?tab=terms') },
     { label: 'flat', design: (page) => designCards(page).nth(1), app: clientTermsCard('/clients/client-11?tab=terms') },
     { label: 'flat, above', design: (page) => designCards(page).nth(2), app: clientTermsCard('/clients/client-12?tab=terms') },
+  ],
+})
+
+// ── follow-up to step116d/117a2: meeting-outcome.html, add-activity-offer.html, select-menus.html (boards of several boxes) ──
+const boxAt = (w, n) => (page) => page.locator(`div[style*="width:${w}px"][style*="box-sizing:border-box"][style*="border-radius"]`).nth(n)
+Object.assign(REGIONS, {
+  'meeting-outcome': [
+    {
+      label: 'banner',
+      design: (page) => page.locator('div[style*="width:640px"][style*="background:#FFF8E8"]').first(),
+      app: async (page) => { await page.goto(new URL('/meetings/meeting-20', page.url()).href, { waitUntil: 'networkidle' }); await page.waitForTimeout(700); return page.locator('[data-testid="outcome-banner"]') },
+    },
+    {
+      label: 'dialog',
+      design: (page) => page.locator('div[style*="width:560px"][style*="box-shadow"]').first(),
+      app: async (page) => {
+        await page.goto(new URL('/meetings/meeting-20', page.url()).href, { waitUntil: 'networkidle' }); await page.waitForTimeout(700)
+        await page.getByRole('button', { name: 'Record what happened' }).first().click()
+        const dlg = page.getByRole('dialog'); await dlg.waitFor(); await page.waitForTimeout(400)
+        return dlg
+      },
+    },
+  ],
+})
+
+const openAddEmail = async (page) => {
+  await page.goto(new URL('/leads/lead-100', page.url()).href, { waitUntil: 'networkidle' }); await page.waitForTimeout(900)
+  await page.getByRole('button', { name: 'Add note' }).first().click()
+  const dlg = page.getByRole('dialog'); await dlg.waitFor()
+  await dlg.getByRole('button', { name: 'Email', exact: true }).click()
+  await dlg.getByLabel('Offer in this email').check()
+  return dlg
+}
+Object.assign(REGIONS, {
+  'add-activity-offer': [
+    { label: 'offer block, existing version', design: (page) => page.locator('div[style*="background:#FAFBFC"]').nth(0),
+      app: async (page) => { const d = await openAddEmail(page); await page.waitForTimeout(300); return d.locator('[data-testid="email-offer"]') } },
+    { label: 'offer block, new version', design: (page) => page.locator('div[style*="background:#FAFBFC"]').nth(1),
+      app: async (page) => { const d = await openAddEmail(page); await d.getByRole('radio', { name: 'Record a new version' }).click(); await page.waitForTimeout(300); return d.locator('[data-testid="email-offer"]') } },
   ],
 })

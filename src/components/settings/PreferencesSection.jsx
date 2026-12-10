@@ -7,6 +7,7 @@ import {
 import {
   MODULE_OPTIONS, ITEMS_PER_PAGE_OPTIONS, EXPORT_FORMATS,
 } from '../../lib/settingsData.js'
+import { Select } from '../ui/Select.jsx'
 
 const LEAD_VIEWS    = [{ value: 'table', label: 'Table' }, { value: 'kanban', label: 'Kanban' }]
 const TASK_SORTS    = [
@@ -60,32 +61,31 @@ export function PreferencesSection() {
       {/* Navigation defaults */}
       <SettingCard
         title="Navigation Defaults"
-        description="Configure what you see when you first open the CRM."
       >
-        <Field label="Default module on login" hint="The page you land on after signing in.">
-          <select className="input-base" value={form.defaultModule} onChange={set('defaultModule')}>
+        <Field label="Default module on login">
+          <Select className="input-base" value={form.defaultModule} onChange={set('defaultModule')}>
             {MODULE_OPTIONS.map((m) => (
               <option key={m.value} value={m.value}>{m.label}</option>
             ))}
-          </select>
+          </Select>
         </Field>
 
         <SectionDivider label="Module defaults" />
 
         <FieldGrid cols={2}>
           <Field label="Leads default view">
-            <select className="input-base" value={form.leadsDefaultView} onChange={set('leadsDefaultView')}>
+            <Select className="input-base" value={form.leadsDefaultView} onChange={set('leadsDefaultView')}>
               {LEAD_VIEWS.map((v) => (
                 <option key={v.value} value={v.value}>{v.label}</option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="Tasks default sort">
-            <select className="input-base" value={form.taskDefaultSort} onChange={set('taskDefaultSort')}>
+            <Select className="input-base" value={form.taskDefaultSort} onChange={set('taskDefaultSort')}>
               {TASK_SORTS.map((s) => (
                 <option key={s.value} value={s.value}>{s.label}</option>
               ))}
-            </select>
+            </Select>
           </Field>
         </FieldGrid>
 
@@ -100,22 +100,21 @@ export function PreferencesSection() {
       {/* Data & exports */}
       <SettingCard
         title="Data & Exports"
-        description="Control pagination limits and default export format."
       >
         <FieldGrid cols={2}>
-          <Field label="Table rows per page" hint="Applied to all data tables.">
-            <select className="input-base" value={form.itemsPerPage} onChange={setNum('itemsPerPage')}>
+          <Field label="Table rows per page">
+            <Select className="input-base" value={form.itemsPerPage} onChange={setNum('itemsPerPage')}>
               {ITEMS_PER_PAGE_OPTIONS.map((n) => (
                 <option key={n} value={n}>{n} rows</option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="Default export format">
-            <select className="input-base" value={form.exportFormat} onChange={set('exportFormat')}>
+            <Select className="input-base" value={form.exportFormat} onChange={set('exportFormat')}>
               {EXPORT_FORMATS.map((f) => (
                 <option key={f.value} value={f.value}>{f.label}</option>
               ))}
-            </select>
+            </Select>
           </Field>
         </FieldGrid>
 
@@ -130,7 +129,6 @@ export function PreferencesSection() {
       {/* UI behaviour */}
       <SettingCard
         title="UI Behaviour"
-        description="Adjust how the application behaves during use."
       >
         <ToggleRow
           label="Show welcome banner"

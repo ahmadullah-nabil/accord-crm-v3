@@ -1,13 +1,14 @@
 // step115b Batch 4: the building blocks of design-reference/client-form.html, terms-dialog.html and convert-dialog.html.
 //   FormCard   white card, 12px radius, 22px padding, 16px gap, 16/700 title (+ "(optional)" 13px muted)
 //   Grid       1/2/3-column grid, 16px gap
-//   SelectInput  a native <select> drawn like the design's select box (the ▾ glyph, no browser arrow)
+//   SelectInput  the shared custom Select drawn like the design's select box (the ▾ glyph, no browser arrow)
 //   PillRadio  the drawn radio pills (Flat tier / Per employee, Instalments / Waived, ...)
 //   ModulePills  the module chips (selected = soft teal with a teal border)
 //   Link       the teal underlined text action ("Add contact", "Add tier")
 // Labels, errors and hints come from ui/FormKit.jsx (FormField), restyled to the design's 13/600 label, 12.5 muted hint and
 // red (#B42318) error text and border.
 import React from 'react'
+import { Select } from '../ui/Select.jsx'
 
 export function FormCard({ title, optional = false, children, className = '' }) {
   return (
@@ -30,12 +31,7 @@ export function Grid({ cols = 2, children, className = '' }) {
 
 /** `className` arrives from FormField (it adds the red border on an error), so the select box carries it. */
 export const SelectInput = React.forwardRef(function SelectInput({ className = 'input-base', children, ...rest }, ref) {
-  return (
-    <div className="relative w-full">
-      <select ref={ref} {...rest} className={`${className} appearance-none pr-9`}>{children}</select>
-      <span aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px] text-gray-500">&#9662;</span>
-    </div>
-  )
+  return <Select ref={ref} {...rest} className={className}>{children}</Select>
 })
 
 export function PillRadio({ options, value, onChange, label, clearable = false }) {

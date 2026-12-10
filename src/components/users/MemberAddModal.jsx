@@ -78,8 +78,7 @@ export function MemberAddModal({ onClose }) {
 
   const title = result ? (result.kind === 'invite' ? 'Invitation ready' : 'User created') : 'Add member'
   return (
-    <Modal open onClose={onClose} title={title} size="member"
-           subtitle={result ? undefined : 'Only Admins can add members.'}>
+    <Modal open onClose={onClose} title={title} size="member">
       <ModalBody>
         {result ? (
           <div className="space-y-4">

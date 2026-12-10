@@ -95,7 +95,6 @@ function ConvertToClientDialogInner({ open, lead, existingClient, onClose }) {
   if (step === 2) {
     return (
       <TermsDialogView open={open} title={`Commercial terms: ${core.name.trim() || name}`}
-        subtitle="Saving writes a history line and refreshes the reminders for this client."
         form={form} setForm={setForm} calc={calc} contract={contract} termMessages={termMessages}
         pending={convert.isPending} error={error} submitLabel="Save terms and convert"
         onCancel={() => { setStep(1) }} onSubmit={submit} />
@@ -149,9 +148,6 @@ function ConvertToClientDialogInner({ open, lead, existingClient, onClose }) {
             </Grid>
             <EndField core={core} setCore={setCore} error={coreErrors.endDate} submitTried={tried} hint="" />
             {coreErrors.modules && <ModulesField core={core} setCore={setCore} error={coreErrors.modules} submitTried={tried} />}
-            <div className="text-ds-12.5 text-gray-500">
-              The commercial terms dialog opens next, with the offer already filled in. The lead leaves the Leads list and appears under Clients.
-            </div>
           </div>
         </ModalBody>
       </form>

@@ -18,6 +18,7 @@
 import React, { useState } from 'react'
 import { X } from 'lucide-react'
 import { useAddNote } from '../../hooks/useTimeline.js'
+import { Select } from '../ui/Select.jsx'
 
 export function NoteForm({ entityType, entityId, entityLabel, onClose }) {
   const [body, setBody]             = useState('')
@@ -66,14 +67,14 @@ export function NoteForm({ entityType, entityId, entityLabel, onClose }) {
       )}
 
       <div className="flex items-center gap-2 mt-2">
-        <select
+        <Select
           value={visibility}
           onChange={(e) => setVisibility(e.target.value)}
           className="input-base text-xs w-auto py-1"
         >
           <option value="internal">Internal only</option>
           <option value="shared">Shared</option>
-        </select>
+        </Select>
 
         <button
           onClick={handleSubmit}

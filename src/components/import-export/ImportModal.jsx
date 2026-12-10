@@ -29,7 +29,7 @@ import { useAssignableMembers } from '../../hooks/useTeam.js'
 import { useOrgModules } from '../../hooks/useOrgModules.js'
 import { Spinner }             from '../ui/Spinner.jsx'
 import { Modal, ModalBody }    from '../ui/Modal.jsx'
-import { SELECT_ARROW }        from '../ui/FormKit.jsx'
+import { Select } from '../ui/Select.jsx'
 
 // ── Step indicator (design: 28px circles, 13.5px labels) ─────────────────────
 const STEPS = ['Choose file', 'Check', 'Import']
@@ -265,7 +265,6 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
               <div className="text-ds-13.5">
                 <button type="button" onClick={() => (isClient ? downloadClientTemplate() : downloadTemplate(entityType))}
                         className="font-semibold text-teal-700 underline">Download the template</button>
-                . Old columns such as Group or Team lead are ignored, not rejected.
               </div>
 
               {canChoose && (
@@ -292,7 +291,6 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
           {step === 1 && csvData && (
             <>
               <p className="text-ds-13.5 text-gray-500">
-                Match your CSV columns to the correct CRM fields.
                 {!isClient && <span className="text-chip-red ml-1">* Required</span>}
                 {isClient && <span className="ml-1">Every field is optional; unknown columns are ignored.</span>}
               </p>
@@ -305,8 +303,8 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                         {field.label}
                         {field.required && <span className="text-chip-red ml-0.5">*</span>}
                       </div>
-                      <select
-                        className={`input-base ${SELECT_ARROW}`}
+                      <Select
+                        className={`input-base`}
                         value={currentHeader}
                         aria-label={`CSV column for ${field.label}`}
                         onChange={(e) => {
@@ -321,7 +319,7 @@ export function ImportModal({ entityType, onClose, onSuccess }) {
                       >
                         <option value="">— Skip this field —</option>
                         {csvData.headers.map((h) => <option key={h} value={h}>{h}</option>)}
-                      </select>
+                      </Select>
                     </div>
                   )
                 })}

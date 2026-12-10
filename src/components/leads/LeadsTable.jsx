@@ -42,6 +42,7 @@ import { ListEmpty } from '../ui/ListEmpty.jsx'
 import { useConfirm } from '../../hooks/useConfirm.js'
 import { deleteLeadAsk } from '../../lib/confirmCore.js'
 import { toast } from '../../stores/toastStore.js'
+import { Select } from '../ui/Select.jsx'
 
 export function LeadsTable() {
   const ask = useConfirm()
@@ -69,10 +70,10 @@ export function LeadsTable() {
       render: (l) => (
         // stopPropagation on the wrapper: a click on the padding must not open the lead.
         <div onClick={(e) => e.stopPropagation()}>
-          <select value={l.stage} onChange={(e) => updateStage(l.id, e.target.value)} aria-label={`Stage for ${l.name}`}
-                  className={`text-xs font-medium rounded-md px-1.5 py-0.5 border-0 outline-none cursor-pointer ${STAGE_COLORS[l.stage]?.light || 'bg-gray-100 text-gray-600'}`}>
+          <Select value={l.stage} onChange={(e) => updateStage(l.id, e.target.value)} aria-label={`Stage for ${l.name}`}
+                  size="sm" triggerClassName={`text-xs font-medium rounded-md pl-1.5 pr-5 py-0.5 border-0 outline-none cursor-pointer ${STAGE_COLORS[l.stage]?.light || 'bg-gray-100 text-gray-600'}`}>
             {STAGES.map((st) => <option key={st} value={st}>{st}</option>)}
-          </select>
+          </Select>
         </div>
       ),
     }] : []),
@@ -151,9 +152,6 @@ export function LeadsTable() {
       aggregates={leadAggregates(leads, shown.map((c) => c.key), { stageEnabled: LEADS_STAGE_ENABLED })}
       empty={{ node: <ListEmpty module="leads" /> }}
     />
-    <p className="text-ds-12.5 text-gray-500 m-0">
-      Leads you convert to clients leave this list and appear under Clients. Proposal date is an optional column.
-    </p>
     </>
   )
 }

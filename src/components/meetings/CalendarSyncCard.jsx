@@ -204,14 +204,6 @@ export function CalendarSyncCard({ meeting }) {
           </>
         )}
       </div>
-
-      {/* One-way sync is a design decision, not a limitation to hide. Saying it
-          here costs one line and prevents the assumption that the CRM knows
-          about changes made in Google or Outlook. */}
-      <p className="text-xs text-gray-400 leading-relaxed">
-        Changes made in {PROVIDER_LABEL[meeting.provider] ?? 'your calendar'} do
-        not come back to the CRM. Edit here and update to keep them in step.
-      </p>
     </div>
   )
 }

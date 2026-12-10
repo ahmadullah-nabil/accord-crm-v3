@@ -57,7 +57,6 @@ export function ConvertDialog({ rows, onClose, onDone }) {
                   </ul>
                 </div>
               )}
-              <p className="text-xs text-gray-400">Nothing is deleted. The prospect stays in its list and links to the new lead.</p>
             </>
           )}
         </div>

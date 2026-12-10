@@ -7,6 +7,7 @@ import {
 import {
   CURRENCIES, FISCAL_YEARS, INDUSTRY_OPTIONS, COMPANY_SIZES,
 } from '../../lib/settingsData.js'
+import { Select } from '../ui/Select.jsx'
 
 export function CompanySection() {
   const { data: company, isLoading } = useCompanySettings()
@@ -40,7 +41,6 @@ export function CompanySection() {
     <div className="space-y-4">
       <SettingCard
         title="Company Details"
-        description="Information about your organisation shown in exports, invoices, and reports."
       >
         <FieldGrid cols={2}>
           <Field label="Company Name" required>
@@ -50,14 +50,14 @@ export function CompanySection() {
             <input className="input-base" value={form.website} onChange={set('website')} placeholder="accord.io" />
           </Field>
           <Field label="Industry">
-            <select className="input-base" value={form.industry} onChange={set('industry')}>
+            <Select className="input-base" value={form.industry} onChange={set('industry')}>
               {INDUSTRY_OPTIONS.map((o) => <option key={o}>{o}</option>)}
-            </select>
+            </Select>
           </Field>
           <Field label="Company Size">
-            <select className="input-base" value={form.size} onChange={set('size')}>
+            <Select className="input-base" value={form.size} onChange={set('size')}>
               {COMPANY_SIZES.map((s) => <option key={s}>{s}</option>)}
-            </select>
+            </Select>
           </Field>
           <Field label="Phone">
             <input type="tel" className="input-base" value={form.phone} onChange={set('phone')} placeholder="+880 2-0000-0000" />
@@ -83,18 +83,17 @@ export function CompanySection() {
 
       <SettingCard
         title="Financial Settings"
-        description="Default currency and fiscal year configuration."
       >
         <FieldGrid cols={2}>
           <Field label="Default Currency">
-            <select className="input-base" value={form.currency} onChange={set('currency')}>
+            <Select className="input-base" value={form.currency} onChange={set('currency')}>
               {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
-            </select>
+            </Select>
           </Field>
           <Field label="Fiscal Year Start">
-            <select className="input-base" value={form.fiscalYear} onChange={set('fiscalYear')}>
+            <Select className="input-base" value={form.fiscalYear} onChange={set('fiscalYear')}>
               {FISCAL_YEARS.map((m) => <option key={m}>{m}</option>)}
-            </select>
+            </Select>
           </Field>
         </FieldGrid>
 

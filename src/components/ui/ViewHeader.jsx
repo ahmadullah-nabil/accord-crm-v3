@@ -4,6 +4,7 @@
 // every list that already used it picks the new look up without a change.
 import React from 'react'
 import { X } from 'lucide-react'
+import { Select } from './Select.jsx'
 
 export function ViewHeader({
   title,                 // 'Leads'
@@ -63,9 +64,8 @@ export function ViewHeader({
           {optionsSlot}
           {hasFilters && onClearFilters && (
             <button type="button" onClick={onClearFilters}
-              className="flex items-center gap-1 px-3 min-h-11 text-sm font-medium text-gray-600
-                         hover:text-gray-900 rounded-xl hover:bg-gray-100 transition-colors duration-120">
-              <X size={13} aria-hidden="true" /> Clear filters
+              className="px-1.5 min-h-11 text-[13.5px] font-semibold text-teal-600 hover:text-teal-800 transition-colors duration-120">
+              Clear filters
             </button>
           )}
         </div>
@@ -74,31 +74,33 @@ export function ViewHeader({
   )
 }
 
-// The design's drop-down: a 44px box with the label on the left and a small ▾ on the right.
-// `set` lights it teal when a choice is in force.
-export function SelectBox({ label, value, onChange, width = 150, set = false, children }) {
+// select-menus.html filter chip: 44px, the label in a lighter weight then the choice, a small ▾; teal when a choice is in force.
+// `set` lights it teal. The chip is as wide as its text. In the open list the first row keeps its long name ("All managers");
+// the chip itself says "All".
+export function SelectBox({ label, value, onChange, set = false, children }) {
   return (
-    <div className="relative flex-none" style={{ width }}>
-      <select
+    <div className="flex-none max-w-full">
+      <Select
         value={value}
         onChange={onChange}
         aria-label={label}
-        className={`appearance-none w-full text-sm rounded-xl pl-3.5 pr-8 min-h-11 border outline-none cursor-pointer
+        chipLabel={label}
+        chipValue={(sel) => (sel?.value === 'All' ? 'All' : sel?.label)}
+        triggerClassName={`inline-flex items-center gap-2 h-11 px-3.5 rounded-lg border text-[13.5px] font-semibold outline-none cursor-pointer
           transition-colors duration-120
           ${set
-            ? 'bg-teal-50 border-teal-500 text-teal-800 font-medium'
-            : 'bg-white border-gray-300 text-gray-700'}`}
+            ? 'bg-[#E3F3F0] border-teal-600 text-[#0B6556]'
+            : 'bg-white border-gray-300 text-[#16202A]'}`}
       >
         {children}
-      </select>
-      <span aria-hidden="true" className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px] text-gray-700 pointer-events-none">{'▾'}</span>
+      </Select>
     </div>
   )
 }
 
 function FilterSelect({ label, wide = false, width, allLabel, value, onChange, options }) {
   return (
-    <SelectBox label={label} value={value} onChange={(e) => onChange(e.target.value)} width={width ?? (wide ? 190 : 150)} set={value !== 'All'}>
+    <SelectBox label={label} value={value} onChange={(e) => onChange(e.target.value)} set={value !== 'All'}>
       <option value="All">{allLabel ?? label}</option>
       {options.map((o) => {
         const v = typeof o === 'object' ? o.value : o

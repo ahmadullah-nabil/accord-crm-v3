@@ -75,7 +75,6 @@ export function IntegrationsSection() {
   return (
     <SettingCard
       title="Integrations"
-      description="Each person connects their own account. Emails and calendar entries are sent as you."
     >
       {/* Result of the OAuth round trip. A failed authorization NEVER renders as connected. */}
       {callback?.status === 'connected' && (

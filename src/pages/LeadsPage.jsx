@@ -27,7 +27,6 @@ import { useColumnPrefs } from '../hooks/useColumnPrefs.js'
 import { useLeadColumnsStore } from '../stores/leadColumnsStore.js'
 import { LEAD_COLUMNS, LEAD_COLUMNS_PREFIX, LEAD_COLUMNS_VERSION } from '../lib/leadColumns.jsx'
 // Meeting modals are mounted here so they work when triggered from the lead panel
-import { MeetingFormModal }   from '../components/meetings/MeetingFormModal.jsx'
 // Task modals — triggered when creating follow-up tasks from a meeting opened via leads
 import { TaskFormModal }      from '../components/tasks/TaskFormModal.jsx'
 // step079: scroll position of <main> when the user opens a lead, restored when
@@ -125,7 +124,6 @@ export function LeadsPage() {
       <LeadFormSignal />
 
       {/* Meeting modals — driven by meetingsStore, triggered from LeadDetailPanel */}
-      <MeetingFormModal />
 
       {/* Task modals — triggered when creating follow-up tasks from a meeting in the lead context */}
       <TaskFormModal />

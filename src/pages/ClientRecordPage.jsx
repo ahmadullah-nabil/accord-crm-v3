@@ -47,7 +47,6 @@ import { LeadHistory }           from '../components/leads/LeadHistory.jsx'
 import { AddActivityDialog }     from '../components/leads/AddActivityDialog.jsx'
 import { TermsModal }            from '../components/clients/TermsModal.jsx'
 import { ClientFormGate }        from '../components/clients/ClientFormGate.jsx'
-import { MeetingFormModal }      from '../components/meetings/MeetingFormModal.jsx'
 import { TaskFormModal }         from '../components/tasks/TaskFormModal.jsx'
 
 // Same key as the lead page: "hide system updates" is one preference.
@@ -155,7 +154,7 @@ function ClientDetail({ client }) {
         crumb={{ label: 'Clients', to: '/clients' }}
         name={client.name || 'Unnamed client'}
         actions={(
-          <div className="flex gap-2.5">
+          <div className="flex gap-2.5 flex-wrap">
             <button type="button" className="btn-secondary" onClick={newMeeting}>New meeting</button>
             {canLog && <button type="button" className="btn-secondary" onClick={() => setDialogOpen(true)}>Add note</button>}
             {canEdit && <button type="button" className="btn-primary" onClick={() => setTermsOpen(true)}>{tv.terms ? 'Edit terms' : 'Add terms'}</button>}
@@ -165,9 +164,9 @@ function ClientDetail({ client }) {
         <HeaderCard client={client} today={today} />
         <StatCards cards={cards} />
 
-        <div className="flex gap-5 items-start">
+        <div className="flex flex-col xl:flex-row gap-5 xl:items-start">
           <div className="flex-1 min-w-0 bg-white border border-gray-200 rounded-3xl">
-            <div role="tablist" className="flex gap-7 px-6 border-b border-gray-200">
+            <div role="tablist" className="flex gap-7 px-6 border-b border-gray-200 overflow-x-auto">
               {tabs.map((t) => (
                 <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
                         className={`bg-transparent py-4 text-sm leading-[normal] ${tab === t.key ? 'text-teal-600 font-semibold border-b-2 border-teal-600' : 'text-gray-500 font-medium hover:text-gray-900'}`}>
@@ -200,7 +199,7 @@ function ClientDetail({ client }) {
             </div>
           </div>
 
-          <div className="w-[340px] flex flex-col gap-4 flex-none">
+          <div className="w-full xl:w-[340px] flex flex-col gap-4 flex-none">
             <ManagerCard client={client} canEdit={canEdit} />
             <ErrorBoundary name="client-contacts" compact title="Contacts could not be shown."><ContactsCard clientId={client.id} canEdit={canEdit} /></ErrorBoundary>
             <ModulesCard client={client} />
@@ -222,7 +221,6 @@ function ClientDetail({ client }) {
         busy={del.isPending} onCancel={() => setConfirmDelete(false)} onConfirm={onDelete}
       />
       <ClientFormGate />
-      <MeetingFormModal />
       <TaskFormModal />
     </>
   )

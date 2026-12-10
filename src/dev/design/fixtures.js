@@ -181,7 +181,7 @@ const meetingAttendees = [
 const lead_offer_versions = [
   { id: 'ov-2', lead_id: 'lead-100', version: 2, recurring_type: 'mmc', one_time: 200000, recurring_amount: 30000, pricing_mode: 'flat_tier', rate_per_employee: null,
     covers_up_to: 50, billing_start_offset_months: 3, sent_date: '2026-12-04', proposal_label: 'v2', change_note: null, created_by: 'Nabil', created_at: '2026-12-04T09:00:00Z' },
-  { id: 'ov-1', lead_id: 'lead-100', version: 1, recurring_type: 'mmc', one_time: 180000, recurring_amount: 25000, pricing_mode: 'flat_tier', rate_per_employee: null,
+  { id: 'ov-1', lead_id: 'lead-100', version: 1, recurring_type: 'mmc', one_time: 225000, recurring_amount: 25000, pricing_mode: 'flat_tier', rate_per_employee: null,
     covers_up_to: 50, billing_start_offset_months: 3, sent_date: '2026-11-12', proposal_label: 'v1', change_note: null, created_by: 'Nabil', created_at: '2026-11-12T09:00:00Z' },
 ]
 const hcClient = (n, name, headcount, terms) => {
@@ -225,7 +225,7 @@ export const rpcs = {
 // ── lead-detail design (step115b batch 3): "Carnival Internet" replaces one filler lead (lead-100, still Active, so list counts hold) ──
 Object.assign(leads.find((l) => l.id === 'lead-100'), {
   name: 'Saidar Rahman', company: 'Carnival Internet', designation: 'Head of HR', phone: '+880 1700 000000', email: 'saidar@carnival.example',
-  industry: 'Telecom and internet', address: 'Dhaka', headcount: 250, modules: ['Payroll', 'Attendance', 'Leave'],
+  industry: 'Telecom and internet', address: 'Dhaka', headcount: 50, modules: ['Payroll', 'Attendance', 'Leave'],
   scope_of_customization: 'custom salary sheet format.', source: 'LinkedIn', priority: 'High', assigned_manager_name: 'Nabil', assigned_manager_user_id: USER_ID,
   pricing_mode: 'flat_tier', recurring_type: 'mmc', otc: 200000, mmc: 30000, billing_start_offset_months: 3,
   proposal_version: 'v2', proposal_sent_date: '2026-12-03', created_at: '2026-11-11T08:00:00Z',
@@ -248,3 +248,28 @@ applyMembers(tables, rpcs, { USER_ID, ORG_ID })   // Batch 5: members, invitatio
 // step117a-fix: lead-2 (Skyro) has NO offer data and no stored version: the lead page shows "No offer recorded yet." + "Record offer".
 // (Its proposal_version is the old default 'V1' on purpose: it must NOT produce a "Proposal v1" chip or a v1 row.)
 Object.assign(leads.find((l) => l.id === 'lead-2'), { proposal_version: 'V1', headcount: 30 })
+
+// step117a2 (C4): lead-3 (bKash) is the PER-EMPLOYEE lead (rate 600, headcount 47, one stored version); lead-100 is the flat lead with
+// two versions; lead-2 (Skyro, above) has no offer. Screens: lead-detail, lead-detail-per-employee, lead-detail-empty.
+Object.assign(leads.find((l) => l.id === 'lead-3'), {
+  pricing_mode: 'per_employee', recurring_type: 'mmc', otc: 100000, mmc: 28200, rate_per_employee: 600, headcount: 47, billing_start_offset_months: 0,
+  proposal_sent_date: '2026-12-02', proposal_version: 'V1',
+})
+tables.lead_offer_versions.push({ id: 'ov-p1', lead_id: 'lead-3', version: 1, recurring_type: 'mmc', one_time: 100000, recurring_amount: 28200, pricing_mode: 'per_employee',
+  rate_per_employee: 600, covers_up_to: 47, billing_start_offset_months: 0, sent_date: '2026-12-02', proposal_label: null, change_note: null, created_by: 'Nabil', created_at: '2026-12-02T09:00:00Z' })
+
+// step117a2 (B): lead-5 (Coats) has TWO stored versions and neither has a sent date (an email may date them); lead-4 (Navitas) has an
+// offer only in its own columns (virtual v1, no sent date); lead-2 has none.
+Object.assign(leads.find((l) => l.id === 'lead-5'), { pricing_mode: 'flat_tier', recurring_type: 'mmc', otc: 100000, mmc: 20000, headcount: 40, email: 'hr@coats.example', proposal_version: 'V2' })
+tables.lead_offer_versions.push(
+  { id: 'ov-c2', lead_id: 'lead-5', version: 2, recurring_type: 'mmc', one_time: 100000, recurring_amount: 20000, pricing_mode: 'flat_tier', rate_per_employee: null, covers_up_to: 40, billing_start_offset_months: null, sent_date: null, proposal_label: null, change_note: null, created_by: 'Nabil', created_at: '2026-12-05T09:00:00Z' },
+  { id: 'ov-c1', lead_id: 'lead-5', version: 1, recurring_type: 'mmc', one_time: 100000, recurring_amount: 15000, pricing_mode: 'flat_tier', rate_per_employee: null, covers_up_to: 40, billing_start_offset_months: null, sent_date: null, proposal_label: null, change_note: null, created_by: 'Nabil', created_at: '2026-12-01T09:00:00Z' },
+)
+
+// step116d (A5): meeting-20 has ended and has no outcome notes (banner), meeting-21 ended but is Cancelled (never asked),
+// meeting-22 ended and already has notes. All three belong to lead-100.
+tables.meetings.push(
+  M(20, 'Demo, Carnival Internet', '2026-12-08', '10:00', 60, 'Demo', 'Carnival Internet', { related_id: 'lead-100', starts_at: '2026-12-08T04:00:00.000Z', outcome_notes: '' }),
+  M(21, 'Cancelled call, Carnival Internet', '2026-12-08', '12:00', 30, 'Call', 'Carnival Internet', { related_id: 'lead-100', status: 'Cancelled', starts_at: '2026-12-08T06:00:00.000Z' }),
+  M(22, 'Kick-off, Carnival Internet', '2026-12-08', '14:00', 30, 'Call', 'Carnival Internet', { related_id: 'lead-100', starts_at: '2026-12-08T08:00:00.000Z', outcome_notes: 'Agreed the scope.' }),
+)

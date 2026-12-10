@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom'
 export function DetailPage({ crumb, name, actions = null, narrow = false, children }) {
   return (
     <div className="-m-6 px-8 pt-6 pb-8 flex flex-col gap-5 min-h-full">
-      <div className={`flex items-center justify-between gap-4 ${narrow ? "w-[820px] max-w-full mx-auto" : ""}`}>
+      <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-3 ${narrow ? "w-[820px] max-w-full mx-auto" : ""}`}>
         <div className="text-[13px] text-gray-500">
           <Link to={crumb.to} className="hover:underline">{crumb.label}</Link>
           {' / '}

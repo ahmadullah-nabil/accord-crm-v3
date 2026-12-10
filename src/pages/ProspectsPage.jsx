@@ -269,10 +269,6 @@ export function ProspectsPage() {
             ) : null}
           />
         </div>
-
-        <p className="text-ds-12.5 text-gray-500 m-0">
-          Make lead copies the company and its comments into a new lead and keeps the prospect record.
-        </p>
       </div>
 
       <BulkDeleteDialog

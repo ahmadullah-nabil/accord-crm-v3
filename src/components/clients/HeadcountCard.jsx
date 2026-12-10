@@ -76,7 +76,7 @@ function MonthDialog({ client, entry, defaultMonth, onClose }) {
                 </FormField>
               </div>
             )}
-            <FormField label="Headcount" hint="The real number of employees for this month.">
+            <FormField label="Headcount">
               <input id="hc-month-value" className="input-base tabular-nums" inputMode="numeric" value={hc} autoFocus
                      onChange={(e) => setHc(e.target.value.replace(/[^\d]/g, ''))} />
             </FormField>
@@ -104,7 +104,7 @@ export function HeadcountCard({ client, terms, canEdit }) {
       <div className="flex flex-col gap-3.5" data-testid="headcount-card">
         <div className="text-base font-bold">Per-employee pricing</div>
         <div className="grid grid-cols-2 gap-4">
-          <ValueBox label="Headcount" id="hc-value" hint="Entered once. This is the only headcount field.">{hcNow ?? '—'}</ValueBox>
+          <ValueBox label="Headcount" id="hc-value">{hcNow ?? '—'}</ValueBox>
           <ValueBox label="Rate per employee" id="hc-rate">{taka(rate)}</ValueBox>
         </div>
         {line && (
@@ -131,9 +131,6 @@ export function HeadcountCard({ client, terms, canEdit }) {
             ))}
           </div>
         )}
-        <div className="text-ds-12.5 text-gray-500">
-          For companies whose staff numbers change. A month without an entry uses the last headcount. Edit a month when the real number is known.
-        </div>
         {dialog && <MonthDialog client={client} entry={dialog.entry} defaultMonth={rows[0] ? nextMonth(rows[0].month) : month} onClose={() => setDialog(null)} />}
       </div>
     )
@@ -145,13 +142,12 @@ export function HeadcountCard({ client, terms, canEdit }) {
     <div className="flex flex-col gap-3.5" data-testid="headcount-card">
       <div className="text-base font-bold">Flat price</div>
       <div className="grid grid-cols-2 gap-4">
-        <ValueBox label="Headcount" id="hc-value" hint="What the price covers.">{client.headcount ?? '—'}</ValueBox>
+        <ValueBox label="Headcount" id="hc-value">{client.headcount ?? '—'}</ValueBox>
         <ValueBox label="Monthly fee" id="hc-fee">{taka(fee)}</ValueBox>
       </div>
       {cov && cov.upTo !== null && (
         <div className="bg-gray-50 rounded-[10px] p-3.5 text-[14px]" data-testid="hc-covers">
           <b>Covers up to {cov.upTo} employees{cov.perEmployee !== null ? <> &middot; {taka(cov.perEmployee)} per employee</> : null}</b>
-          {cov.perEmployee !== null && <div className="text-ds-12.5 text-gray-500 mt-0.5">{taka(fee)} ÷ {cov.headcount}. Shown for information. The bill does not change with headcount.</div>}
         </div>
       )}
       {cov?.over && (

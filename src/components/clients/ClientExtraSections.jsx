@@ -19,6 +19,7 @@ import {
   CONTACT_ROLES, COMMITMENT_STATUSES, DOC_TYPES, DOC_ACCEPT, isAllowedDoc,
 } from '../../services/clientChildrenService.js'
 import { getDownloadUrl, formatBytes } from '../../services/attachmentService.js'
+import { Select } from '../ui/Select.jsx'
 
 const label = (list, v) => list.find(([k]) => k === v)?.[1] ?? v
 const LINK = 'text-[13px] font-semibold text-teal-600 hover:text-[#095A4D] underline'
@@ -87,7 +88,7 @@ export function ContactsCard({ clientId, canEdit }) {
       {draft && (
         <form onSubmit={submit} className="grid grid-cols-2 gap-2">
           <input className="input-base" aria-label="Contact name" placeholder="Name" value={draft.name} onChange={set('name')} autoFocus />
-          <select className="input-base" aria-label="Contact role" value={draft.role} onChange={set('role')}>{CONTACT_ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          <Select className="input-base" aria-label="Contact role" value={draft.role} onChange={set('role')}>{CONTACT_ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
           <input className="input-base" aria-label="Designation" placeholder="Designation" value={draft.designation} onChange={set('designation')} />
           <input className="input-base" aria-label="Phone" placeholder="Phone" value={draft.phone} onChange={set('phone')} />
           <input className="input-base" aria-label="Email" placeholder="Email" value={draft.email} onChange={set('email')} />
@@ -164,7 +165,7 @@ export function CommitmentsTab({ clientId, canEdit }) {
         <form onSubmit={submit} className="grid grid-cols-2 gap-2">
           <input className="input-base col-span-2" aria-label="Commitment" placeholder="What was promised" value={draft.text} onChange={(e) => setDraft((d) => ({ ...d, text: e.target.value }))} autoFocus />
           <DateField value={draft.dueDate} onChange={(e) => setDraft((d) => ({ ...d, dueDate: e.target.value }))} />
-          <select className="input-base" aria-label="Status" value={draft.status} onChange={(e) => setDraft((d) => ({ ...d, status: e.target.value }))}>{COMMITMENT_STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          <Select className="input-base" aria-label="Status" value={draft.status} onChange={(e) => setDraft((d) => ({ ...d, status: e.target.value }))}>{COMMITMENT_STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
           <input className="input-base col-span-2" aria-label="Note" placeholder="Note" value={draft.note} onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))} />
           <div className="col-span-2 flex gap-2">
             <button type="submit" className="btn-primary min-h-9" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save commitment'}</button>
@@ -228,7 +229,7 @@ export function DocumentsTab({ clientId, canEdit, canDelete }) {
       {draft && (
         <form onSubmit={submit} className="grid grid-cols-3 gap-2">
           <p className="col-span-3 text-xs text-gray-600 truncate">{draft.file.name}</p>
-          <select className="input-base" aria-label="Document type" value={draft.docType} onChange={(e) => setDraft((d) => ({ ...d, docType: e.target.value }))}>{DOC_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          <Select className="input-base" aria-label="Document type" value={draft.docType} onChange={(e) => setDraft((d) => ({ ...d, docType: e.target.value }))}>{DOC_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
           <input className="input-base" aria-label="Version" placeholder="Version (e.g. v2)" value={draft.versionLabel} onChange={(e) => setDraft((d) => ({ ...d, versionLabel: e.target.value }))} />
           <DateField value={draft.docDate} onChange={(e) => setDraft((d) => ({ ...d, docDate: e.target.value }))} />
           <div className="col-span-3 flex gap-2">

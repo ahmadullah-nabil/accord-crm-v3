@@ -27,10 +27,10 @@ const fnFake = {
 function builder(table) {
   const rec = (op, payload) => log({ table, op, payload })
   const f = []
-  let single = false, maybe = false, head = false, byId = false
+  let single = false, maybe = false, head = false, byId = false, upd = null
   const q = {
     select(_s, o) { head = !!o?.head; return q },
-    insert(p) { rec('insert', p); return q }, update(p) { rec('update', p); return q }, upsert(p) { rec('upsert', p); return q }, delete() { rec('delete'); return q },
+    insert(p) { rec('insert', p); return q }, update(p) { rec('update', p); upd = p; return q }, upsert(p) { rec('upsert', p); return q }, delete() { rec('delete'); return q },
     eq: (c, v) => { if (c === 'id') byId = true; f.push((r) => r[c] === v); return q },
     neq: (c, v) => (f.push((r) => r[c] !== v), q),
     is: (c, v) => (f.push((r) => (v === null ? r[c] == null : r[c] === v)), q),
@@ -44,6 +44,7 @@ function builder(table) {
     single() { single = true; return q }, maybeSingle() { maybe = true; return q },
     then(res, rej) {
       let rows = (tables[table] ?? []).filter((r) => (byId || !r._detail_only) && f.every((p) => p(r)))   // _detail_only rows: by id only
+      if (upd) rows.forEach((r) => Object.assign(r, upd))   // step116d: an update changes the fixture row, so the code that reads the result back sees it
       const out = single || maybe ? { data: rows[0] ?? null, error: single && !rows[0] ? { code: 'PGRST116', message: 'none' } : null }
         : { data: head ? null : rows, count: rows.length, error: null }
       return Promise.resolve(out).then(res, rej)

@@ -114,7 +114,6 @@ export function TermsCards({ form, setForm, errors = {}, submitTried = false }) 
             </div>
             {tp && errors.tiers && <p className="text-ds-12.5 text-chip-red -mt-2">{errors.tiers}</p>}
             <TextAction onClick={addTier}>Add tier</TextAction>
-            <div className="text-ds-12.5 text-gray-500 -mt-2">Per employee mode: one rate per employee instead of the tier table.</div>
           </>
         )}
 

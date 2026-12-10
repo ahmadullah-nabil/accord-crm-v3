@@ -37,7 +37,6 @@
 
 import React from 'react'
 import { Check, Loader2, AlertCircle, Info } from 'lucide-react'
-import { SELECT_ARROW } from '../ui/FormKit.jsx'
 
 // ── Section block ─────────────────────────────────────────────────────────────
 export function SettingsBlock({ title, description, children, action, className = '' }) {
@@ -96,7 +95,6 @@ export function Field({ label, hint, error, required, children }) {
       {React.cloneElement(child, {
         className: [
           child.props.className || 'input-base',
-          child.type === 'select' ? SELECT_ARROW : '',   // the design's small ▾ instead of the native arrow
           error ? '!border-chip-red focus:!ring-chip-red/20' : '',
         ].filter(Boolean).join(' '),
         ...(error ? { 'aria-invalid': true } : null),

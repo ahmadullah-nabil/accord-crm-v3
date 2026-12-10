@@ -9,6 +9,13 @@
 //     read from its old columns; the first revision stores the real v1 (the database does that, see revise_lead_offer).
 //   • Convert to client reads the CURRENT version (leadWithCurrentOffer), not the lead's columns.
 import { toAmount } from './leadValue.js'
+import { parseLocalDate } from './dates.js'
+
+/** "4 Dec": the version rows show the day and month only (design lead-offer). '' for a bad date. */
+export function formatDayMonth(iso) {
+  const d = parseLocalDate(String(iso ?? '').slice(0, 10))
+  return d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''
+}
 
 const PCT = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}%`
 
@@ -104,26 +111,62 @@ export function pricingText(v) {
 /** "Month 3 after go-live" / "At go-live" / '' */
 export const billingStartText = (v) => {
   const o = v?.billingStartOffsetMonths
-  return o === null || o === undefined ? '' : Number(o) === 0 ? 'At go-live' : `Month ${o} after go-live`
+  return o === null || o === undefined ? '' : Number(o) === 0 ? 'At go-live' : `${o} month${Number(o) === 1 ? '' : 's'} after go-live`
 }
 
-/** The rows of the current-offer block, in the design's order: [[label, value]]. Only rows that have a value. */
-export function offerRows(v) {
+const plural = (n) => `${Number(n).toLocaleString('en-US')} employee${Number(n) === 1 ? '' : 's'}`
+
+/** The lead's total value, as the database derives it: one-time + a year of the recurring fee. */
+export const totalValueOf = (v) => (v ? (Number(v.oneTime) || 0) + (isYearly(v) ? Number(v.recurringAmount) || 0 : 12 * (Number(v.recurringAmount) || 0)) : 0)
+
+/**
+ * step117a2. The rows of the Offer and proposal card, label left / value right: [[label, value]]. Rows with no value are not
+ * returned (a "Per employee" row is never 0). `headcount` is the lead's CURRENT headcount: it divides the monthly fee of a flat price.
+ *   flat price:   One-time cost · Monthly (or Yearly) maintenance · Covers up to · Per employee, derived · Billing starts · Total value, derived
+ *   per employee: One-time cost · Rate per employee · Headcount · Monthly, derived · Billing starts · Total value, derived
+ */
+export function offerRows(v, headcount) {
   if (!v) return []
   const rows = []
+  const per = v.pricingMode === 'per_employee'
   if (v.oneTime > 0) rows.push(['One-time cost', taka(v.oneTime)])
-  if (v.recurringAmount > 0) {
-    rows.push([isYearly(v) ? 'Annual maintenance (AMC)' : 'Monthly maintenance (MMC)', `${taka(v.recurringAmount)}${isYearly(v) ? ' per year' : ''}`])
+  if (per) {
+    if (v.ratePerEmployee > 0) rows.push(['Rate per employee', taka(v.ratePerEmployee)])
+    if (v.coversUpTo > 0) rows.push(['Headcount', plural(v.coversUpTo)])
+    const monthly = v.recurringAmount > 0 ? (isYearly(v) ? v.recurringAmount / 12 : v.recurringAmount) : 0
+    if (monthly > 0) rows.push(['Monthly, derived', taka(monthly)])
+  } else {
+    if (v.recurringAmount > 0) rows.push([isYearly(v) ? 'Yearly maintenance' : 'Monthly maintenance', taka(v.recurringAmount)])
+    if (v.coversUpTo > 0) rows.push(['Covers up to', plural(v.coversUpTo)])
+    // Decided: the version's monthly price / the lead's CURRENT headcount. (The drawing's example divides by "Covers up to";
+    // that is deliberately not followed.) No lead headcount: no row.
+    const hc = Number(headcount) > 0 ? Number(headcount) : 0
+    const monthly = v.recurringAmount > 0 ? (isYearly(v) ? v.recurringAmount / 12 : v.recurringAmount) : 0
+    if (hc > 0 && monthly > 0) rows.push(['Per employee, derived', taka(monthly / hc)])
   }
-  const pricing = pricingText(v)
-  if (pricing) rows.push(['Pricing', pricing])
-  if (v.pricingMode !== 'per_employee') {
-    const per = perEmployeeOf(v)
-    if (per !== null) rows.push(['Per employee', taka(per)])
-  }
-  if (v.oneTime > 0 || v.recurringAmount > 0) rows.push(['Billing', isYearly(v) ? 'Yearly' : 'Monthly'])
-  // The billing start offset is carried forward from version to version, not shown here (it is not in the design).
+  const start = billingStartText(v)
+  if (start) rows.push(['Billing starts', start])
+  const total = totalValueOf(v)
+  if (total > 0) rows.push(['Total value, derived', taka(total)])
   return rows
+}
+
+/** One line of the version list: "৳200,000 + ৳30,000 per month" (zero parts left out). */
+export function versionPriceText(v) {
+  const parts = []
+  if (v.oneTime > 0) parts.push(taka(v.oneTime))
+  if (v.recurringAmount > 0) parts.push(`${taka(v.recurringAmount)}${isYearly(v) ? ' per year' : ''}`)
+  return parts.join(' + ')
+}
+
+/** The grey text beside the History chip: "৳200,000 one time · ৳28,000 per month · covers up to 50". */
+export function offerSummaryText(v) {
+  if (!v) return ''
+  const parts = []
+  if (v.oneTime > 0) parts.push(`${taka(v.oneTime)} one time`)
+  if (v.recurringAmount > 0) parts.push(`${taka(v.recurringAmount)} ${recurringShort(v)}`)
+  if (v.coversUpTo > 0) parts.push(`covers up to ${v.coversUpTo}`)
+  return parts.join(' · ')
 }
 
 /** The two chips on top: "Proposal v2" and "Sent 4 Dec 2026". `fmt` formats an ISO date. */
@@ -131,7 +174,7 @@ export function proposalChips(v, fmt) {
   if (!v) return []
   const chips = []
   const label = v.proposalLabel && /^v\d+$/i.test(v.proposalLabel) ? v.proposalLabel.toUpperCase() : v.proposalLabel
-  if (v.oneTime > 0 || v.recurringAmount > 0 || v.sentDate) {
+  if (v.oneTime > 0 || v.recurringAmount > 0 || v.ratePerEmployee > 0 || v.sentDate) {
     chips.push({ key: 'ver', text: `Proposal ${label || versionName(v)}`.replace('Proposal V', 'Proposal v'), tone: 'teal' })
   }
   if (v.sentDate && fmt(v.sentDate)) chips.push({ key: 'sent', text: `Sent ${fmt(v.sentDate)}`, tone: 'green' })
@@ -148,12 +191,13 @@ export function changeText(v, prev) {
     return `Fee changed from ${recurringWord(prev)} to ${recurringWord(v)}`
   }
   const parts = []
+  const cap = (t) => (parts.length ? t : t.replace(/^./, (c) => c.toUpperCase()))
   const one = pctChange(prev.oneTime, v.oneTime)
   const rec = pctChange(prev.recurringAmount, v.recurringAmount)
-  if (one !== null && one !== 0) parts.push(`${pctText(one)} one-time`)
-  else if (one === null && v.oneTime !== prev.oneTime) parts.push(prev.oneTime === 0 ? 'one-time added' : 'one-time changed')
-  if (rec !== null && rec !== 0) parts.push(`${pctText(rec)} ${recurringWord(v)}`)
-  else if (rec === null && v.recurringAmount !== prev.recurringAmount) parts.push(prev.recurringAmount === 0 ? `${recurringWord(v)} added` : `${recurringWord(v)} changed`)
+  if (one !== null && one !== 0) parts.push(cap(`one-time ${pctText(one)}`))
+  else if (one === null && v.oneTime !== prev.oneTime) parts.push(cap(prev.oneTime === 0 ? 'one-time added' : 'one-time changed'))
+  if (rec !== null && rec !== 0) parts.push(cap(`${recurringWord(v)} ${pctText(rec)}`))
+  else if (rec === null && v.recurringAmount !== prev.recurringAmount) parts.push(cap(prev.recurringAmount === 0 ? `${recurringWord(v)} added` : `${recurringWord(v)} changed`))
   return parts.length ? parts.join(', ') : 'No price change'
 }
 

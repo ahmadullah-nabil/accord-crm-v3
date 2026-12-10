@@ -149,10 +149,6 @@ export function ProspectRecordPage() {
                            onDelete={isAdmin(user) ? () => setConfirmDelete(true) : undefined} />
           <ProspectComments prospectId={prospect.id} />
         </div>
-
-        <div className="text-ds-12.5 text-gray-500">
-          A prospect becomes a lead through Convert to lead. The comments stay with the prospect.
-        </div>
       </>)}
 
       <ConfirmDialog open={confirmDelete} title={`Delete ${prospect.company}?`}

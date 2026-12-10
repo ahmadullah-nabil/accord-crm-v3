@@ -1,6 +1,7 @@
 // step087. Footer for a server-paged table: range, total, page buttons.
 import React from 'react'
 import { PAGE_SIZES } from '../../lib/prospectsData.js'
+import { Select } from '../ui/Select.jsx'
 
 /** [1, '…', 4, 5, 6, '…', 20] — pure, tested. */
 export function pageWindow(page, pages) {
@@ -29,10 +30,10 @@ export function Pagination({ page, pageSize, total, onPage, onPageSize, selected
         {onPageSize && (
           <label className="flex items-center gap-1.5 mr-2">
             Rows
-            <select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} aria-label="Rows per page"
-                    className="appearance-none text-[13px] rounded-md px-1 py-1 border border-transparent hover:border-gray-300 bg-white text-gray-500 cursor-pointer">
+            <Select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} aria-label="Rows per page"
+                    size="sm" triggerClassName="text-[13px] rounded-md pl-1.5 pr-5 py-1 border border-transparent hover:border-gray-300 bg-white text-gray-500 cursor-pointer">
               {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
+            </Select>
           </label>
         )}
         {pages > 1 && (

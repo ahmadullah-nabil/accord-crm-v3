@@ -16,19 +16,19 @@ const CARD = 'bg-white border border-gray-200 rounded-3xl'
 export function HeaderCard({ client, today }) {
   const progress = contractProgress(client, today)
   return (
-    <div className={`${CARD} p-6 flex gap-6 items-center justify-between`}>
-      <div className="flex gap-[18px] items-center min-w-0">
+    <div className={`${CARD} p-6 flex flex-wrap gap-x-6 gap-y-5 items-center justify-between`}>
+      <div className="flex gap-[18px] items-center min-w-0 flex-1 basis-[260px]">
         <Avatar name={client.name || 'Client'} size="xl" />
         <div className="flex flex-col gap-2 min-w-0">
           <h1 className="m-0 text-[26px] leading-[1.2] font-bold text-gray-900 font-sans">{client.name || 'Unnamed client'}</h1>
-          <div className="flex gap-2 items-center">
+          <div className="flex gap-2 items-center flex-wrap">
             {client.status && <span className={`badge leading-[1.45] ${statusColor(client.status)}`}>{client.status}</span>}
             {client.termMonths && <span className="badge leading-[1.45] bg-chip-grey-bg text-chip-grey">{client.termMonths}-month term</span>}
             {client.managerName && <span className="text-[13px] text-gray-500">Assigned manager: {client.managerName}</span>}
           </div>
         </div>
       </div>
-      <div className="w-[430px] flex-none flex flex-col gap-2.5">
+      <div className="w-[430px] max-w-full flex-none flex flex-col gap-2.5">
         <div className="flex justify-between text-[13px]">
           {[['Signed', client.signingDate], ['Contract start', client.contractStartDate], ['Contract end', client.contractEndDate]].map(([l, v]) => (
             <div key={l}><div className="text-gray-500 text-xs">{l}</div><div className="font-semibold">{formatDate(v)}</div></div>
@@ -50,9 +50,9 @@ export function HeaderCard({ client, today }) {
 export function StatCards({ cards }) {
   if (!cards.length) return null
   return (
-    <div className="flex gap-4">
+    <div className="grid grid-cols-2 gap-4 lg:flex">
       {cards.map((c) => (
-        <div key={c.label} className={`flex-1 ${CARD} px-5 py-[18px] flex flex-col gap-1`}>
+        <div key={c.label} className={`lg:flex-1 min-w-0 ${CARD} px-5 py-[18px] flex flex-col gap-1`}>
           <div className="text-ds-12.5 text-gray-500">{c.label}</div>
           <div className="text-[22px] font-bold">{c.value}</div>
           <div className={`text-ds-12.5 ${c.alert ? 'text-chip-red' : 'text-gray-500'}`}>{c.sub}</div>

@@ -47,7 +47,7 @@ export function Card({ title, subtitle, children, className = '' }) {
 }
 
 /** rows: [{ label, sub, value, display?, pct }] */
-export function BarCard({ title, subtitle, rows, isLoading, isError, onRetry, empty = 'Nothing in this period.', footnote, className = '' }) {
+export function BarCard({ title, subtitle, rows, isLoading, isError, onRetry, empty = 'Nothing in this period.', className = '' }) {
   if (isError) return <ErrorCard title={`We could not load ${title.toLowerCase()}`} onRetry={onRetry} className={className} />
   return (
     <Card title={title} subtitle={subtitle} className={className}>
@@ -62,7 +62,6 @@ export function BarCard({ title, subtitle, rows, isLoading, isError, onRetry, em
           <BarRow key={r.label} label={r.label} sub={r.sub} value={r.display ?? Number(r.value).toLocaleString('en-US')} pct={r.pct} />
         ))
       )}
-      {footnote && <div className="text-ds-12.5 text-gray-500">{footnote}</div>}
     </Card>
   )
 }

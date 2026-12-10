@@ -25,6 +25,8 @@ import { useLeadPageKeys }        from '../hooks/useLeadPageKeys.js'
 import { useOrgModules }          from '../hooks/useOrgModules.js'
 import { useMeetingsStore }       from '../stores/meetingsStore.js'
 import { buildHistoryRows, nextFollowUp, formatShortDate } from '../lib/leadActivity.js'
+import { useLeadOffers } from '../hooks/useLeadOffers.js'
+import { versionsForLead } from '../lib/leadOffer.js'
 import {
   historyRowsForPage, followUpHeadline, companySubline, stepperSteps, PRIORITY_CHIP,
 } from '../lib/leadDetail.js'
@@ -50,7 +52,6 @@ import { toast } from '../stores/toastStore.js'
 
 // Modals live here too: Edit opens the lead form, New meeting the meeting form. A modal whose page never
 // mounted it does not appear.
-import { MeetingFormModal } from '../components/meetings/MeetingFormModal.jsx'
 import { TaskFormModal }    from '../components/tasks/TaskFormModal.jsx'
 
 const CRUMB = { label: 'Leads', to: '/leads' }
@@ -105,13 +106,15 @@ export function LeadRecordPage() {
   const { data: tasks = [] }    = useLeadTasks(lead?.id ?? null)
   const { data: emails = [] }   = useSentEmails('lead', lead?.id ?? null)
   const actions = useLeadActivityActions(lead)
+  const { data: offerData } = useLeadOffers(lead?.id ?? null)
   const openMeetingWithPrefill = useMeetingsStore((s) => s.openAddModalWithPrefill)
   const { splitModules } = useOrgModules()
 
   const today = todayLocal()
   const rows = useMemo(() => buildHistoryRows({ events, meetings, tasks, emails, today }), [events, meetings, tasks, emails, today])
   const next = useMemo(() => nextFollowUp(tasks, today), [tasks, today])
-  const pageRows = useMemo(() => historyRowsForPage(rows, next?.id ?? null), [rows, next])
+  // step116d (A4): the system line "Created lead … New" is hidden here at display time only; the activity row stays in the database.
+  const pageRows = useMemo(() => historyRowsForPage(rows.filter((r) => !r.created), next?.id ?? null), [rows, next])
 
   useLeadPageKeys({ active: Boolean(lead) && !composerOpen && !dialogKind, onBack: () => navigate('/leads') })
 
@@ -199,8 +202,8 @@ export function LeadRecordPage() {
       <DetailPage crumb={CRUMB} name={title}>
         {/* Header card */}
         <div className="bg-white border border-gray-200 rounded-[14px] px-7 py-6 flex flex-col gap-[22px]">
-          <div className="flex justify-between items-center gap-6">
-            <div className="flex flex-col gap-2 min-w-0">
+          <div className="flex justify-between items-center gap-x-6 gap-y-4 flex-wrap">
+            <div className="flex flex-col gap-2 min-w-0 flex-1 basis-[240px]">
               <h1 className="m-0 text-[28px] leading-[1.2] font-bold break-words">{title}</h1>
               <div className="flex gap-2 items-center flex-wrap">
                 <span className={`badge leading-[1.45] ${leadStatusChip(status)}`}>{leadStatusLabel(status)}</span>
@@ -208,7 +211,7 @@ export function LeadRecordPage() {
                 {meta && <span className="text-[13px] text-gray-500">{meta}</span>}
               </div>
             </div>
-            <div className="flex gap-2.5 flex-none items-center">
+            <div className="flex gap-2.5 flex-wrap items-center">
               {perms.canSchedule && (
                 <button type="button" className="btn-secondary" onClick={() => setDialogKind('Call')}>Log follow-up</button>
               )}
@@ -233,19 +236,17 @@ export function LeadRecordPage() {
                       : s.state === 'here' ? 'w-8 h-8 bg-white border-2 border-teal-600 text-teal-600'
                       : 'w-8 h-8 bg-white border-2 border-gray-300 text-gray-500'}`}>{s.n}</div>
                   <div className={`${s.state === 'here' ? 'font-bold' : 'font-semibold'} ${s.state === 'todo' ? 'text-gray-500' : ''}`}>{s.name}</div>
-                  <div className="text-ds-12.5 text-gray-500">{s.hint}</div>
+                  {s.hint && <div className="text-ds-12.5 text-gray-500">{s.hint}</div>}
                 </div>
               </React.Fragment>
             ))}
           </div>
         </div>
 
-        {/* step117a: Offer and proposal, as versions (design-reference/lead-offer.html, 700px wide) */}
-        <LeadOfferSection lead={lead} canEdit={Boolean(perms.canEdit)} />
-
-        <div className="flex gap-5 items-start">
+        {/* step117a2: About 300px, History flexible, right column 340px (Offer and proposal, then Status). Under 1280px the right column goes under History. */}
+        <div className="flex flex-col xl:flex-row gap-5 items-stretch xl:items-start">
           {/* About */}
-          <div className={`${CARD} w-[300px] flex-none gap-5`}>
+          <div className={`${CARD} w-full xl:w-[300px] flex-none gap-5`}>
             <div className="text-[15px] font-bold">About</div>
             {(hasValue(lead.company) || sub) && (
               <div>
@@ -314,14 +315,15 @@ export function LeadRecordPage() {
               </button>
               <ErrorBoundary name="lead-history" compact title="The history could not be shown.">
                 {pageRows.length > 0
-                  ? <LeadTimeline rows={pageRows} highlightId={highlightId} />
+                  ? <LeadTimeline rows={pageRows} highlightId={highlightId} offers={versionsForLead(offerData, lead)} />
                   : <p className="text-ds-13.5 text-gray-500">Nothing has happened with this lead yet.</p>}
               </ErrorBoundary>
             </div>
           </div>
 
           {/* Right */}
-          <div className="w-[340px] flex-none flex flex-col gap-4">
+          <div className="w-full xl:w-[340px] flex-none flex flex-col gap-4" data-testid="lead-right-column">
+            <LeadOfferSection lead={lead} canEdit={Boolean(perms.canEdit)} />
             <LeadStatusCard current={status} canEdit={Boolean(perms.canEdit)} lostLine={lostLine}
                             onPick={(k, extra) => setLeadStatus(lead.id, k, extra)} />
           </div>
@@ -330,6 +332,7 @@ export function LeadRecordPage() {
 
       {dialogKind && (
         <AddActivityDialog
+          offerLead={lead} offerVersions={versionsForLead(offerData, lead)}
           initialKind={dialogKind}
           canFollowUp={Boolean(perms.canSchedule)}
           onSave={actions.saveActivity}
@@ -339,7 +342,6 @@ export function LeadRecordPage() {
 
       <EmailComposer open={composerOpen} onClose={() => setComposerOpen(false)} record={lead} relatedType="lead" />
 
-      <MeetingFormModal />
       <TaskFormModal />
     </>
   )

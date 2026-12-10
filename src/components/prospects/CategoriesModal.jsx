@@ -61,7 +61,7 @@ export function CategoriesModal({ open, onClose }) {
   const link = 'text-ds-13 font-medium text-gray-500 hover:text-gray-900 underline disabled:opacity-40 disabled:no-underline'
 
   return (
-    <Modal open onClose={onClose} size="md" title="Manage categories" subtitle="A category with companies in it cannot be deleted until it is empty."
+    <Modal open onClose={onClose} size="md" title="Manage categories"
            footer={<button type="button" className="btn-primary" onClick={onClose}>Done</button>}>
       <ModalBody>
         <div className="flex flex-col gap-[18px]">

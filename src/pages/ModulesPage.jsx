@@ -192,7 +192,6 @@ export function ModulesPage() {
 
         <ViewHeader
           title="Modules"
-          subtitle="The list used by leads and clients"
           search={{ value: query, onChange: setQuery, placeholder: 'Search modules' }}
           actions={<button type="button" onClick={() => setForm({})} className="btn-primary" disabled={isFallback}>Add module</button>}
         />

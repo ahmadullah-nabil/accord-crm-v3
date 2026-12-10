@@ -6,6 +6,7 @@ import { Trash2 } from 'lucide-react'
 import { DateField } from '../ui/DateField.jsx'
 import { FormCard } from './FormParts.jsx'
 import { CONTACT_ROLES } from '../../services/clientChildrenService.js'
+import { Select } from '../ui/Select.jsx'
 
 export const blankContact = () => ({ name: '', role: 'primary', designation: '', phone: '', email: '' })
 export const blankCommitment = () => ({ text: '', due_date: '' })
@@ -20,9 +21,9 @@ export function ClientDraftLists({ contacts, setContacts, commitments, setCommit
         {contacts.map((c, i) => (
           <div key={i} className="grid grid-cols-[1.2fr_1fr_1fr_1fr_1.2fr_auto] gap-3 items-center">
             <input className="input-base" aria-label={`Contact ${i + 1} name`} placeholder="Name" value={c.name} onChange={(e) => upC(i, 'name', e.target.value)} />
-            <select className="input-base" aria-label={`Contact ${i + 1} role`} value={c.role} onChange={(e) => upC(i, 'role', e.target.value)}>
+            <Select className="input-base" aria-label={`Contact ${i + 1} role`} value={c.role} onChange={(e) => upC(i, 'role', e.target.value)}>
               {CONTACT_ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </Select>
             <input className="input-base" aria-label={`Contact ${i + 1} designation`} placeholder="Designation" value={c.designation} onChange={(e) => upC(i, 'designation', e.target.value)} />
             <input className="input-base" aria-label={`Contact ${i + 1} phone`} placeholder="Phone" value={c.phone} onChange={(e) => upC(i, 'phone', e.target.value)} />
             <input className="input-base" aria-label={`Contact ${i + 1} email`} placeholder="Email" value={c.email} onChange={(e) => upC(i, 'email', e.target.value)} />

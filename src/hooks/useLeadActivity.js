@@ -24,6 +24,9 @@ import { useUploadAttachments } from './useAttachments.js'
 import { timelineKeys } from './useTimeline.js'
 import { logActivityEntry, logFollowUpStatus } from '../services/timelineService.js'
 import { todayLocal } from '../lib/dates.js'
+import { reviseLeadOffer, stampVersionSentDate } from '../services/leadOffersService.js'
+import { offerKeys } from './useLeadOffers.js'
+import { useLeadsStore } from '../stores/leadsStore.js'
 
 /** The lead page's actions — unchanged behaviour; see useRecordActivityActions. */
 export function useLeadActivityActions(lead) {
@@ -67,7 +70,7 @@ export function useRecordActivityActions({ record, entityType, relatedType, labe
    * Throws on a write error (the dialog shows the message).
    */
   const saveActivity = async ({
-    kind, date, description, result, followUpDate, followUpType, files = [], alreadyUploaded = [],
+    kind, date, description, result, followUpDate, followUpType, files = [], alreadyUploaded = [], offer = null,
   }) => {
     const names = [...alreadyUploaded]
     if (files.length) {
@@ -77,6 +80,23 @@ export function useRecordActivityActions({ record, entityType, relatedType, labe
         const remaining = files.filter((f) => !done.some((d) => d.filename === f.name))
         return { ok: false, uploaded: names, remaining }
       }
+    }
+
+    // step117a2 (B1): an email that carries an offer. A NEW version is made first (revise_lead_offer, dated with the email's date);
+    // an EXISTING version only gets the email's date when it has none yet (B3). A failure here stops everything: no activity is written.
+    let offerVersion = null
+    if (offer && kind === 'Email') {
+      if (offer.mode === 'new') {
+        const row = await reviseLeadOffer(record.id, { ...offer.payload, sent_date: date || todayLocal() })
+        offerVersion = row.version
+      } else if (offer.version) {
+        offerVersion = offer.version.version
+        try { await stampVersionSentDate(record.id, offer.version, date || todayLocal(), offer.currentNumber) }
+        catch (err) { throw new Error(`The sent date of version ${offerVersion} could not be set, so nothing was saved: ${err?.message ?? 'try again'}`) }
+      }
+      qc.invalidateQueries({ queryKey: offerKeys.one(record.id) })
+      qc.invalidateQueries({ queryKey: ['timeline'] })
+      useLeadsStore.getState().reloadQuiet()
     }
 
     let taskId = null
@@ -97,12 +117,12 @@ export function useRecordActivityActions({ record, entityType, relatedType, labe
     }
 
     let entryId = null
-    if ((description || '').trim() || (result || '').trim() || names.length) {
+    if ((description || '').trim() || (result || '').trim() || names.length || offerVersion) {
       const ev = await logActivityEntry({
         entityType, entityId: record.id, entityLabel: label, kind,
         description: (description || '').trim(), result: (result || '').trim(),
         activityDate: date || todayLocal(), nextFollowupDate: followUpDate || null,
-        followupTaskId: taskId, files: names, ...actor,
+        followupTaskId: taskId, files: names, offerVersion, ...actor,
       })
       push(ev)
       entryId = 'ev' + ev.id

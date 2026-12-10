@@ -51,6 +51,7 @@ import { IntegrationsSection }    from '../components/settings/IntegrationsSecti
 import { EmailSendingCard }       from '../components/settings/EmailSendingCard.jsx'
 import { PreferencesSection }     from '../components/settings/PreferencesSection.jsx'
 import { SETTINGS_SECTIONS }      from '../lib/settingsData.js'
+import { Select } from '../components/ui/Select.jsx'
 
 // step116 Batch 4: the Integrations pane is the Integrations card plus the read-only Email sending card (Admin only, hidden for others).
 function IntegrationsPane() {
@@ -96,7 +97,7 @@ export function SettingsPage() {
     <div className="flex flex-col gap-4">
       {/* Mobile section selector: the rail is hidden below sm. */}
       <div className="sm:hidden">
-        <select
+        <Select
           className="input-base"
           aria-label="Settings section"
           value={effectiveSection}
@@ -108,7 +109,7 @@ export function SettingsPage() {
                 || key.charAt(0).toUpperCase() + key.slice(1)}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       {/* step115b Batch 5 (settings-*.html): rail 220px + content (max 760px), 28px between, 16px between cards.

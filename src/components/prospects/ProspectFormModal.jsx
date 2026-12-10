@@ -27,6 +27,7 @@ import { sanitizeNumberInput } from '../../lib/clientForm.js'
 import { useFocusTrap } from '../../hooks/useFocusTrap.js'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
 import { FormField, FormError, SELECT_ARROW } from '../ui/FormKit.jsx'
+import { Select } from '../ui/Select.jsx'
 
 const EMPTY = { company: '', categoryId: '', comment: '', contactName: '', contactPhone: '', designation: '', headcount: '' }
 
@@ -141,7 +142,6 @@ export function ProspectFormModal() {
       open={isOpen}
       onClose={requestClose}
       title={isEdit ? 'Edit prospect' : 'Add prospect'}
-      subtitle="A duplicate company name in the same category is blocked."
       size="md"
       footer={
         <>
@@ -170,12 +170,12 @@ export function ProspectFormModal() {
 
             <div className="grid grid-cols-2 gap-4">
               <FormField label="Category" error={liveErrors.categoryId} required submitTried={submitTried}>
-                <select id="prospect-category" className={`input-base ${SELECT_ARROW}`} value={form.categoryId} onChange={set('categoryId')}>
+                <Select id="prospect-category" className={`input-base`} value={form.categoryId} onChange={set('categoryId')}>
                   <option value="">Choose a category</option>
                   {options.map((c) => (
                     <option key={c.id} value={c.id}>{c.name}{c.status !== 'active' ? ' (archived)' : ''}</option>
                   ))}
-                </select>
+                </Select>
               </FormField>
               <FormField label="Headcount">
                 <input type="text" inputMode="numeric" className="input-base tabular-nums" placeholder="e.g. 120"

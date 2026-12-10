@@ -180,7 +180,6 @@ export function MeetingFormModal() {
       open={isOpen}
       onClose={close}
       title={isEdit ? 'Edit meeting' : 'New meeting'}
-      subtitle="Invitations go out as soon as you save."
       size="lg"
       footer={
         <>
@@ -232,7 +231,7 @@ export function MeetingFormModal() {
                 {(LOCATION_TYPES.includes(form.location) ? LOCATION_TYPES : [form.location, ...LOCATION_TYPES].filter(Boolean)).map((l) => <option key={l} value={l}>{l}</option>)}
               </SelectField>
             </FormField>
-            <FormField label="Link or address" hint="Used in the invitation email.">
+            <FormField label="Link or address">
               <input className="input-base" placeholder="Pasted link, or office address"
                      value={form.locationUrl ?? ''} onChange={setField('locationUrl')} />
             </FormField>

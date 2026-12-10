@@ -240,7 +240,7 @@ export function BillingTab({ canEdit, tv, onEditTerms }) {
         </div>
       </div>
       <div className="flex flex-col gap-2.5">
-        <Title right={<span className="text-ds-12.5 text-gray-500 font-normal">next 12 cycles, derived, not invoices</span>}>Billing schedule</Title>
+        <Title>Billing schedule</Title>
         <div className="border border-gray-200 rounded-[10px] overflow-hidden text-ds-13.5">
           {rows.map((r, i) => (
             <div key={r.index} className={`grid grid-cols-[1fr_1.3fr_1fr_1fr] px-4 py-3 items-center ${i ? 'border-t border-gray-200' : ''} ${r.changes ? 'bg-chip-amber-bg' : ''}`}>

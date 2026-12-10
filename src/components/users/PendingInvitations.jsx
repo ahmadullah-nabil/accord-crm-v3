@@ -73,7 +73,6 @@ export function PendingInvitations() {
           )
         })}
       </GridTable>
-      <p className="text-ds-12.5 text-gray-500">Invitation links expire. Revoking removes the link at once. Accepted invitations move to the Team tab.</p>
 
       <ConfirmDialog open={Boolean(confirm)} title={`Revoke the invitation for ${confirm?.email ?? ''}?`}
         body="Their link stops working at once. You can invite them again later."

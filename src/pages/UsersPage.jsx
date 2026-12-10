@@ -188,10 +188,6 @@ export function UsersPage() {
                   </GridRow>
                 ))}
             </GridTable>
-            {/* Said plainly rather than implied by a page that looks editable: role is a field on the member. */}
-            <p className="text-ds-12.5 text-gray-500">
-              Roles are assigned per member with Change role in the row menu. Access is enforced in the database by RLS, not by this list.
-            </p>
           </>
         )}
       </div>

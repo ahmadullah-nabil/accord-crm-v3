@@ -29,7 +29,7 @@ export function EmailSendingCard() {
   const errors = data?.errors ?? []
 
   return (
-    <SettingCard title="Email sending" description="Invitations, updates, cancellations and reminders for meetings are sent from this mailbox. It is set by the people who run the system, not here.">
+    <SettingCard title="Email sending">
       <div>
         <div className="flex gap-4 items-center py-4 border-t border-gray-200">
           <div aria-hidden="true" className="w-11 h-11 rounded-[10px] bg-gray-50 flex items-center justify-center font-bold text-gray-600 flex-none">@</div>

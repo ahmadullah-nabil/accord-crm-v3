@@ -26,6 +26,12 @@ import {
 } from '../../lib/leadActivity.js'
 import { DateField } from '../ui/DateField.jsx'
 import { useConfirm } from '../../hooks/useConfirm.js'
+import { Select } from '../ui/Select.jsx'
+import { PillRadio } from '../clients/FormParts.jsx'
+import { OfferFormFields } from './OfferFormFields.jsx'
+import {
+  reviseFormFrom, validateReviseForm, draftFromForm, revisePayload, offerPriceDiffers, EMPTY_OFFER_TEXT, versionPriceText, versionName, offerSummaryText, nextVersionNumber,
+} from '../../lib/leadOffer.js'
 import { UNSAVED_CHANGES } from '../../lib/confirmCore.js'
 
 const PLACEHOLDER = {
@@ -38,7 +44,12 @@ const PLACEHOLDER = {
 
 const field = 'input-base min-h-10'
 
-export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initialKind = 'Call' }) {
+// offerLead / offerVersions (lead page only, step117a2): an Email can carry an offer. offerVersions = the lead's versions, newest first
+// (a lead with no offer: an empty list, and then only "Record a new version" is offered).
+/** "v1" / "v1 and v2" / "v1, v2 and v3" (the versions a new one keeps). */
+const keptText = (vs) => { const n = vs.slice().sort((a, b) => a.version - b.version).map(versionName); return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` }
+
+export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initialKind = 'Call', offerLead = null, offerVersions = [] }) {
   const today = todayLocal()
   const followToday = todayDhaka()      // follow-up dates count from Dhaka's today, the same as the date picker's Today
   const ask = useConfirm()
@@ -53,14 +64,23 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
   const [uploaded, setUploaded]       = useState([])     // names that already uploaded on a failed attempt
   const [pending, setPending]         = useState(false)
   const [error, setError]             = useState('')
+  const currentOffer = offerVersions[0] ?? null
+  const [offerOn, setOfferOn]       = useState(false)
+  const [offerMode, setOfferMode]   = useState(offerVersions.length ? 'existing' : 'new')
+  const [offerPick, setOfferPick]   = useState(currentOffer ? String(currentOffer.version) : '')
+  const [offerForm, setOfferForm]   = useState(() => reviseFormFrom(currentOffer, offerLead))
+  const [offerTried, setOfferTried] = useState(false)
+  const offerStart = useRef(JSON.stringify(offerForm))
+  const withOffer = Boolean(offerLead) && kind === 'Email' && offerOn
+  const offerErrors = withOffer && offerMode === 'new' ? validateReviseForm({ ...offerForm, sentDate: '' }) : {}
   const descRef = useRef(null)
   const fileRef = useRef(null)
 
   useFocusTrap(true)
   useEffect(() => { descRef.current?.focus() }, [])
 
-  const dirty = Boolean(description.trim() || result.trim() || followUpDate || files.length)
-  const canSave = canSaveActivity({ description, followUpDate, files: [...files, ...uploaded] }) && !pending
+  const dirty = Boolean(description.trim() || result.trim() || followUpDate || files.length || (withOffer && (offerMode === 'new' ? JSON.stringify(offerForm) !== offerStart.current : true)))
+  const canSave = (canSaveActivity({ description, followUpDate, files: [...files, ...uploaded] }) || withOffer) && !pending
 
   const requestClose = async () => {
     if (pending) return
@@ -76,12 +96,30 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
   const submit = async (e) => {
     e?.preventDefault?.()
     if (!canSave) return
+    // The offer part follows the Revise offer rules: refused when empty or identical to the current version.
+    let offer = null
+    if (withOffer) {
+      setOfferTried(true)
+      if (offerMode === 'existing') {
+        const v = offerVersions.find((x) => String(x.version) === offerPick)
+        if (!v) { setError('Choose which version this email carries.'); return }
+        offer = { mode: 'existing', version: v, currentNumber: currentOffer?.version ?? null }
+      } else {
+        if (Object.keys(offerErrors).length) return
+        const draft = draftFromForm(offerForm)
+        if (currentOffer && !offerPriceDiffers({ ...draft, billingStartOffsetMonths: currentOffer.billingStartOffsetMonths }, currentOffer)) {
+          setError('This offer is the same as the current version. Use an existing version, or change a price, the headcount or the billing.')
+          return
+        }
+        offer = { mode: 'new', payload: revisePayload({ ...offerForm, sentDate: '' }) }
+      }
+    }
     setPending(true); setError('')
     try {
       const res = await onSave({
         kind, date, description, result,
         followUpDate: canFollowUp ? followUpDate : '', followUpType,
-        files, alreadyUploaded: uploaded,
+        files, alreadyUploaded: uploaded, offer,
       })
       if (res?.ok === false) {
         // Some files failed: keep the dialog, drop the ones that went through.
@@ -94,7 +132,7 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
       }
       onClose(res?.entryId)
     } catch (err) {
-      setError(err?.message || 'Could not save. Please try again.')
+      setError(err?.code === 'EMPTY_OFFER' ? EMPTY_OFFER_TEXT : err?.code === 'NO_CHANGE' ? 'This offer is the same as the current version. Use an existing version instead.' : (err?.message || 'Could not save. Please try again.'))
       setPending(false)
     }
   }
@@ -159,6 +197,51 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
                      value={result} onChange={(e) => setResult(e.target.value)} />
             </div>
 
+            {offerLead && kind === 'Email' && (
+              <div className="rounded-xl border border-gray-200 bg-[#FAFBFC] p-4 flex flex-col gap-3.5" data-testid="email-offer">
+                <label className="flex justify-between items-center gap-3 cursor-pointer" htmlFor="aa-offer">
+                  <span className="min-w-0">
+                    <span className="block font-bold text-[14.5px]">Offer in this email</span>
+                    <span className="block text-ds-12.5 text-gray-500">Optional. Use it when you sent prices or a proposal.</span>
+                  </span>
+                  <span className="relative flex-none w-[42px] h-6">
+                    <input id="aa-offer" type="checkbox" role="switch" className="peer absolute inset-0 z-10 w-full h-full opacity-0 cursor-pointer m-0" checked={offerOn} onChange={(e) => setOfferOn(e.target.checked)} />
+                    <span className="absolute inset-0 rounded-xl bg-gray-300 peer-checked:bg-teal-600 peer-focus-visible:ring-2 peer-focus-visible:ring-teal-600/40 transition-colors" aria-hidden="true" />
+                    <span className={`absolute top-[3px] w-[18px] h-[18px] rounded-full bg-white transition-all ${offerOn ? 'right-[3px]' : 'left-[3px]'}`} aria-hidden="true" />
+                  </span>
+                </label>
+                {offerOn && (
+                  <>
+                    {offerVersions.length > 0 && (
+                      <PillRadio label="Offer version" value={offerMode} onChange={(v) => setOfferMode(v || offerMode)}
+                        options={[['existing', 'Use an existing version'], ['new', 'Record a new version']]} />
+                    )}
+                    {offerMode === 'existing' && offerVersions.length > 0 ? (
+                      <div className="flex flex-col gap-3.5" data-testid="offer-pick">
+                        <div>
+                          <label className="label-base" htmlFor="aa-offer-pick">Version</label>
+                          <Select id="aa-offer-pick" className={field} value={String(offerPick)} onChange={(e) => setOfferPick(e.target.value)}>
+                            {offerVersions.map((v) => (
+                              <option key={v.version} value={String(v.version)}>{`${versionName(v)}${v === currentOffer ? ' (current)' : ''}${offerSummaryText(v) ? ' · ' + offerSummaryText(v).replace(/ · covers up to \d+$/, '') : ''}`}</option>
+                            ))}
+                          </Select>
+                        </div>
+                        <div className="text-ds-12.5 text-gray-500">Nothing changes in the offer. The email is linked to this version in History.</div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-3.5" data-testid="offer-new">
+                        {offerTried && offerErrors._empty && <FormError>{offerErrors._empty}</FormError>}
+                        <OfferFormFields variant="email" form={offerForm} setForm={setOfferForm} errors={offerErrors} tried={offerTried} current={currentOffer} showSent={false} />
+                        <div className="text-ds-12.5 text-[#0B6556] bg-[#E3F3F0] rounded-lg px-3 py-2.5">
+                          This creates <b>v{nextVersionNumber(offerVersions, offerLead)}</b>{offerVersions.length > 0 ? <> and keeps {keptText(offerVersions)} with {offerVersions.length === 1 ? 'its' : 'their'} old prices.</> : '.'}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
             {canFollowUp && (
               <div>
                 <p className="label-base" id="aa-fu">Next follow-up <span className="text-gray-400 font-normal">(optional)</span></p>
@@ -185,10 +268,10 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
                 {followUpDate && (
                   <div className="mt-2 flex items-center gap-2">
                     <label className="text-sm text-gray-500" htmlFor="aa-futype">Follow-up type</label>
-                    <select id="aa-futype" className={`${field} w-auto`} value={followUpType}
+                    <Select id="aa-futype" className={`${field} w-auto`} value={followUpType}
                             onChange={(e) => { setFollowUpType(e.target.value); setTypeTouched(true) }}>
                       {FOLLOWUP_KINDS.map((t) => <option key={t}>{t}</option>)}
-                    </select>
+                    </Select>
                   </div>
                 )}
               </div>

@@ -31,6 +31,7 @@
 import React, { useState } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { showFieldError } from '../../lib/formRules.js'
+import { Select } from './Select.jsx'
 
 /** A named group of fields inside a form body.
  *  `first` drops the top rule so the form does not open with a divider. */
@@ -69,12 +70,7 @@ export function RequiredMark() {
 /** step115b Batch 4: a <select> drawn as in the designs (own ▾ glyph, 11px, muted). Takes the same props as a <select>;
  *  className is applied to the select itself, so FormField can add its error border. */
 export function SelectControl({ className = 'input-base', children, ...rest }) {
-  return (
-    <span className="relative block">
-      <select {...rest} className={`${className} appearance-none pr-9`}>{children}</select>
-      <span aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px] text-gray-500">▾</span>
-    </span>
-  )
+  return <Select {...rest} className={className}>{children}</Select>   // step117 A2: the shared custom Select
 }
 
 /** Label + control + error. No icon slot — see the header.

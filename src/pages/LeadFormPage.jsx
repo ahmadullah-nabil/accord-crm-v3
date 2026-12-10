@@ -378,7 +378,6 @@ export function LeadFormPage() {
               </SelectControl>
             </FormField>
           </div>
-          <p className={NOTE}>With Per employee: a rate per employee box replaces the monthly amount. Monthly = rate x headcount, saved when you save.</p>
           <div className="bg-gray-50 rounded-xl px-3.5 py-3 text-ds-13.5" aria-live="polite">
             Total value, derived: <b>BDT {annualised.toLocaleString('en-US')}</b> ({isAmc ? 'one-time + annual' : 'one-time + 12 x monthly'})
           </div>

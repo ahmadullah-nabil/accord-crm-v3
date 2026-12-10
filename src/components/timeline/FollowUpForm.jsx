@@ -18,6 +18,7 @@ import { useLogFollowUp, useScheduleFollowUp } from '../../hooks/useTimeline.js'
 import { FOLLOWUP_TYPES } from '../../services/timelineService.js'
 import { Segmented, SegButton } from '../ui/Segmented.jsx'
 import { DateField } from '../ui/DateField.jsx'
+import { Select } from '../ui/Select.jsx'
 
 // step076: `initialMode` / `initialType` let the lead action bar open this as
 // "Add follow-up" (schedule) or "Log call" (log + Call). Defaults are unchanged.
@@ -74,13 +75,15 @@ export function FollowUpForm({ entityType, entityId, entityLabel, onClose,
         </Segmented>
       </div>
 
-      <select
+      <div className="mb-2">
+      <Select
         value={followupType}
         onChange={(e) => setFollowupType(e.target.value)}
-        className="input-base text-xs mb-2"
+        className="input-base text-xs"
       >
         {FOLLOWUP_TYPES.map((t) => <option key={t}>{t}</option>)}
-      </select>
+      </Select>
+      </div>
 
       {mode === 'log' ? (
         <>

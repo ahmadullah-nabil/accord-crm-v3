@@ -153,7 +153,7 @@ export function AppearanceSection() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SettingsBlock title="Theme" description="Choose your preferred colour mode.">
+      <SettingsBlock title="Theme">
         <div className="grid grid-cols-3 gap-3 max-w-[420px]">
           {THEMES.map((t) => (
             <ChoiceCard
@@ -167,7 +167,7 @@ export function AppearanceSection() {
         </div>
       </SettingsBlock>
 
-      <SettingsBlock title="Layout" description="Information density and text size.">
+      <SettingsBlock title="Layout">
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <span className="text-sm text-gray-900">Display size</span>
@@ -180,7 +180,7 @@ export function AppearanceSection() {
         </div>
       </SettingsBlock>
 
-      <SettingsBlock title="Behaviour" description="Motion and table interaction.">
+      <SettingsBlock title="Behaviour">
         <SettingsGroup>
           <ToggleRow
             label="Animations"

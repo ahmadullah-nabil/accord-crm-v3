@@ -117,11 +117,10 @@ export function AnalyticsPage() {
           <div className="flex gap-4 items-stretch">
             <BarCard className="flex-1" title="Leads by status" subtitle={statusSubtitle(statuses.data)}
                      rows={statusRows(statuses.data)} isLoading={statuses.isLoading} isError={statuses.isError} onRetry={retry(statuses)} empty="No leads in this period." />
-            <BarCard className="flex-1" title="Prospect to lead to client" subtitle="Where companies are in the flow today"
+            <BarCard className="flex-1" title="Prospect to lead to client"
                      rows={flowRows({ prospects: prospects.data, leads: k.leadCount?.value, clients: cl?.total })}
                      isLoading={prospects.isLoading || clients.isLoading || kpi.isLoading} isError={prospects.isError}
-                     onRetry={retry(prospects)}
-                     footnote="Leads that become clients leave the Leads list and appear under Clients." />
+                     onRetry={retry(prospects)} />
           </div>
 
           <div className="flex gap-4 items-stretch">
@@ -148,7 +147,7 @@ export function AnalyticsPage() {
         <div className="flex gap-4 items-stretch">
           <BarCard className="flex-1" title="Leads by source" rows={sourceRows(sources.data)} isLoading={sources.isLoading}
                    isError={sources.isError} onRetry={retry(sources)} empty="No leads in this period." />
-          <BarCard className="flex-1" title="New leads over time" subtitle="Leads created in each part of the period"
+          <BarCard className="flex-1" title="New leads over time"
                    rows={withPct((leads.data ?? []).map((b) => ({ label: b.label, value: b.new })))}
                    isLoading={leads.isLoading} isError={leads.isError} onRetry={retry(leads)} empty="No leads in this period." />
         </div>

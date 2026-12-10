@@ -99,7 +99,6 @@ export function TermsModal({ open, client, terms, onClose }) {
 
   return (
     <TermsDialogView open={open} title={`Commercial terms: ${client?.name ?? ''}`}
-      subtitle="Saving writes a history line and refreshes the reminders for this client."
       form={form} setForm={setForm} calc={calc} contract={contract} termMessages={termMessages}
       preBlock={missingContract ? 'Set the contract start date and term on the client first (Edit client).' : ''}
       pending={save.isPending} error={error} onCancel={onClose} onSubmit={submit}>

@@ -57,7 +57,7 @@ export function stepperSteps(converted) {
   return [
     { n: 1, name: 'Prospect', hint: 'done', state: 'done' },
     { n: 2, name: 'Lead', hint: converted ? 'done' : 'you are here', state: converted ? 'done' : 'here' },
-    { n: 3, name: 'Client', hint: converted ? 'converted' : 'terms dialog opens', state: converted ? 'here' : 'todo' },
+    { n: 3, name: 'Client', hint: '', state: converted ? 'here' : 'todo' },
   ]
 }
 

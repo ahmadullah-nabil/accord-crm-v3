@@ -111,7 +111,6 @@ export function DatePicker({ value, min, max, quick = false, anchorRef, onSelect
           )
         })}
       </div>
-      <p className="text-ds-12.5 text-gray-500 mt-3">Pick a month. Use the arrows to jump years, for example for contract end dates.</p>
     </>
   )
 

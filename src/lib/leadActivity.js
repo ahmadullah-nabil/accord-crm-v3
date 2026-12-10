@@ -147,7 +147,7 @@ export function buildHistoryRows({ events = [], meetings = [], tasks = [], email
         // metadata.outcome holds the description (the original contract);
         // metadata.result holds the dialog's separate Outcome line.
         description: m.outcome || e.detail || '', outcome: m.result || '',
-        files: m.files ?? [], ...fu(m.nextFollowupDate) })
+        files: m.files ?? [], offerVersion: Number(m.offerVersion) > 0 ? Number(m.offerVersion) : null, ...fu(m.nextFollowupDate) })
     } else if (e.type === T.SCHEDULED) {
       rows.push({ ...base, kind: kindOfType(m.followupType), description: m.notes || e.detail || '',
         outcome: '', files: [], followUp: toLocalDay(m.scheduledDate), overdue: false })

@@ -271,9 +271,7 @@ export function MeetingDetailView({
                 </div>
               ))}
               {!meeting.organizer && people.length === 0 && <div className="text-sm text-gray-500">No attendees.</div>}
-            </div>
-            {counts.total > 0 && <div className="text-ds-12.5 text-gray-500">Answers come from the Yes, No and Maybe buttons in each invitation email.</div>}
-          </div>
+            </div>          </div>
 
           {hasRelated && (
             <div className={`${CARD} gap-2.5`}>

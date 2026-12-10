@@ -10,7 +10,7 @@
 // same file is safe: the database's unique rule ignores rows that already exist.
 import React, { useMemo, useRef, useState } from 'react'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
-import { FormError, SELECT_ARROW } from '../ui/FormKit.jsx'
+import { FormError } from '../ui/FormKit.jsx'
 import { StepBar, chip } from '../import-export/ImportModal.jsx'
 import { useProspectCategories, useImportProspects } from '../../hooks/useProspects.js'
 import { useImportRefresh } from '../../hooks/useImportRefresh.js'
@@ -22,6 +22,7 @@ import { downloadCsv } from '../../lib/downloadCsv.js'
 import { useAuthStore } from '../../stores/authStore.js'
 import { isAdmin } from '../../lib/permissions.js'
 import { useFocusTrap } from '../../hooks/useFocusTrap.js'
+import { Select } from '../ui/Select.jsx'
 
 export function ImportProspectsModal({ open, onClose, visibleCount = 0 }) {
   useFocusTrap(open)
@@ -150,7 +151,6 @@ export function ImportProspectsModal({ open, onClose, visibleCount = 0 }) {
               <div className="text-ds-13.5">
                 <button type="button" className="font-semibold text-teal-700 underline"
                         onClick={() => downloadCsv(importTemplateCsv(), 'prospects-template.csv')}>Download the template</button>
-                . Old columns such as Group or Team lead are ignored, not rejected.
               </div>
             </>
           )}
@@ -169,10 +169,10 @@ export function ImportProspectsModal({ open, onClose, visibleCount = 0 }) {
               {(needsDefault || !hasCategoryCol) && (
                 <label className="block">
                   <span className="label-base">{hasCategoryCol ? 'Rows without a category go to' : 'Category for the whole file'}</span>
-                  <select className={`input-base ${SELECT_ARROW}`} value={defaultCategoryId} onChange={(e) => setDefaultCategoryId(e.target.value)}>
+                  <Select className={`input-base`} value={defaultCategoryId} onChange={(e) => setDefaultCategoryId(e.target.value)}>
                     <option value="">Choose a category</option>
                     {active.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
+                  </Select>
                 </label>
               )}
 
@@ -183,13 +183,13 @@ export function ImportProspectsModal({ open, onClose, visibleCount = 0 }) {
                     {plan.unknown.map((u) => (
                       <div key={u.text} className="flex items-center gap-3 py-3 border-t border-gray-200">
                         <span className="flex-1 min-w-0 truncate font-semibold">"{u.text}" <span className="font-normal text-gray-500 text-[13px]">· {u.count} rows</span></span>
-                        <select aria-label={`What to do with category ${u.text}`} className={`input-base max-w-[14rem] ${SELECT_ARROW}`}
+                        <Select aria-label={`What to do with category ${u.text}`} className={`input-base max-w-[14rem]`}
                                 value={resolutions[catKey(u.text)]?.action === 'create' ? 'create' : resolutions[catKey(u.text)]?.categoryId ?? ''}
                                 onChange={(e) => setRes(u.text, e.target.value)}>
                           <option value="">Choose…</option>
                           {admin && <option value="create">Create "{u.text}"</option>}
                           {active.map((c) => <option key={c.id} value={c.id}>Put in {c.name}</option>)}
-                        </select>
+                        </Select>
                       </div>
                     ))}
                   </div>

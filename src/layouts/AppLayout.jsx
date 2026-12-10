@@ -19,6 +19,7 @@ import { CompanySessionBanner } from '../components/layout/CompanySessionBanner.
 import { useCompanySessionWatch } from '../hooks/useCompanySessionWatch.js'
 import { useDetailRedirects } from '../hooks/useDetailRedirects.js'
 import { ToastHost } from '../components/ui/ToastHost.jsx'
+import { MeetingFormModal } from '../components/meetings/MeetingFormModal.jsx'
 
 export function AppLayout() {
   const { mobileMenuOpen, closeMobileMenu } = useUiStore()
@@ -166,6 +167,9 @@ export function AppLayout() {
           and outside <main> so page scroll position is untouched when it opens.
           It returns null when closed; there is no cost to mounting it here. */}
       <CommandMenu key={epoch} />
+      {/* step116d: the ONE meeting form. Every entry point (lead, client, meetings page, dashboard calendar, row menus, command menu)
+          only sets the meetings store; this is the only place the form is mounted, so no page can open a different one. */}
+      <MeetingFormModal key={epoch} />
       <ToastHost />
     </div>
   )

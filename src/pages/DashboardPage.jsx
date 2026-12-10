@@ -72,7 +72,6 @@ import { ActivityCalendar }  from '../components/dashboard/ActivityCalendar.jsx'
 import { CALENDAR_FILTER_PARAMS } from '../hooks/useCalendarFilters.js'
 // Mounted here so clicking a date can CREATE without navigating away — leaving
 // the Dashboard to make a meeting would lose the month you were looking at.
-import { MeetingFormModal } from '../components/meetings/MeetingFormModal.jsx'
 import { TaskFormModal }    from '../components/tasks/TaskFormModal.jsx'
 
 export function DashboardPage() {
@@ -99,7 +98,6 @@ export function DashboardPage() {
         <ActivityCalendar />
       </div>
 
-      <MeetingFormModal />
       <TaskFormModal />
     </div>
   )

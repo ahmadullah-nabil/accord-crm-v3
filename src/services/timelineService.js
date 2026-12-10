@@ -335,7 +335,7 @@ const clip = (s) => (s.length > 120 ? s.slice(0, 120) + '…' : s)
  */
 export async function logActivityEntry({
   entityType, entityId, entityLabel = '', kind, description = '', result = '',
-  activityDate = null, nextFollowupDate = null, followupTaskId = null, files = [],
+  activityDate = null, nextFollowupDate = null, followupTaskId = null, files = [], offerVersion = null,
   actorName, actorId = null,
 }) {
   const { iso, hasTime } = occurredAtFor(activityDate)
@@ -347,6 +347,8 @@ export async function logActivityEntry({
   const extra = {
     result, nextFollowupDate, followupTaskId, files, hasTime,
     createdAt: new Date().toISOString(),
+    // step117a2: the offer version an email carried (stored in the activity's existing metadata JSON; no column needed).
+    ...(Number(offerVersion) > 0 ? { offerVersion: Number(offerVersion) } : {}),
   }
   const text = description || result || (files.length ? `Attached: ${files.join(', ')}` : '')
 

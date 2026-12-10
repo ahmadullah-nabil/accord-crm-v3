@@ -12,7 +12,7 @@ export function ClientsSummaryBar({ clients = [] }) {
       key: s, label: s, count: clients.filter((c) => c.status === s).length,
     })),
   ], [clients])
-  return <FacetChips exclusive label="Client status" items={items} value={statusFilter} onChange={setStatusFilter} />
+  return <FacetChips label="Client status" items={items} value={statusFilter} onChange={setStatusFilter} />
 }
 
 export default ClientsSummaryBar
