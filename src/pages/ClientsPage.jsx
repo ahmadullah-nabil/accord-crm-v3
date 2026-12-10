@@ -15,6 +15,9 @@ import { ClientsToolbar }      from '../components/clients/ClientsToolbar.jsx'
 import { ClientsTable }        from '../components/clients/ClientsTable.jsx'
 import { ClientFormGate }      from '../components/clients/ClientFormGate.jsx'
 import { UnauthorizedState }   from '../components/ui/UnauthorizedState.jsx'
+import { useColumnPrefs }     from '../hooks/useColumnPrefs.js'
+import { useClientColumnsStore } from '../stores/listColumnsStore.js'
+import { CLIENT_COLUMNS, CLIENT_COLUMNS_PREFIX } from '../lib/listColumns.js'
 
 // step085: scroll position of <main> when the user opens a client, restored on
 // the browser Back button (a POP navigation) — same as the Leads page.
@@ -25,6 +28,9 @@ export function ClientsPage() {
   const navigate = useNavigate()
   const navType  = useNavigationType()
   const { detailPanelOpen, selectedClientId, closeDetail } = useClientsStore()
+  // step117c: visible columns, per person AND company (shared hook).
+  useColumnPrefs({ prefix: CLIENT_COLUMNS_PREFIX, defs: CLIENT_COLUMNS,
+                   columns: useClientColumnsStore((s) => s.columns), setColumns: useClientColumnsStore.getState().setColumns })
 
   // Clients open as a full page. Anything that still calls openDetail(id)
   // lands here with the id selected, so forward it.

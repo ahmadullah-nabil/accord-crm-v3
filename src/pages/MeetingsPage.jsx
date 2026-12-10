@@ -18,10 +18,16 @@ import { localISODate } from '../lib/calendarView.js'
 import { UnauthorizedState }     from '../components/ui/UnauthorizedState.jsx'
 // Task modals — mounted here so they work when triggered from MeetingDetailPanel
 import { TaskFormModal }         from '../components/tasks/TaskFormModal.jsx'
+import { useColumnPrefs }        from '../hooks/useColumnPrefs.js'
+import { useMeetingColumnsStore } from '../stores/listColumnsStore.js'
+import { MEETING_COLUMNS, MEETING_COLUMNS_PREFIX } from '../lib/listColumns.js'
 
 export function MeetingsPage() {
   const { data: allMeetings = [], isLoading, isError, error, refetch } = useMeetings()
   const { applyFilters } = useMeetingsStore()
+  // step117c: visible columns, per person AND company (shared hook).
+  useColumnPrefs({ prefix: MEETING_COLUMNS_PREFIX, defs: MEETING_COLUMNS,
+                   columns: useMeetingColumnsStore((s) => s.columns), setColumns: useMeetingColumnsStore.getState().setColumns })
 
   const tab = useMeetingsStore((s) => s.tab)
   const today = localISODate(new Date())

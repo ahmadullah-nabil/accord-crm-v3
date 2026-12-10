@@ -26,6 +26,9 @@ import { ImportNotice } from '../ui/ImportNotice.jsx'
 import { ImportModal }  from '../import-export/ImportModal.jsx'
 import { ExportButton } from '../import-export/ExportButton.jsx'
 import { ViewHeader }   from '../ui/ViewHeader.jsx'
+import { ColumnsControl } from '../ui/ColumnsControl.jsx'
+import { useClientColumnsStore } from '../../stores/listColumnsStore.js'
+import { CLIENT_COLUMNS } from '../../lib/listColumns.js'
 import { useImportRequest } from '../ui/ListEmpty.jsx'
 
 const REVIEW_DUE = 'Due within 90 days'
@@ -43,6 +46,7 @@ export function ClientsToolbar({ clients = [], filtered = [], total }) {
     clearFilters,
   } = useClientsStore()
   const navigate = useNavigate()
+  const { columns, toggleColumn, resetColumns } = useClientColumnsStore()
 
   const user      = useAuthStore((s) => s.user)
   const canImport = isManager(user)
@@ -82,14 +86,14 @@ export function ClientsToolbar({ clients = [], filtered = [], total }) {
           { label: 'Price review', width: 160, value: reviewFilter === 'due90' ? REVIEW_DUE : reviewFilter === 'noTerms' ? REVIEW_NONE : 'All',
             onChange: (v) => setReviewFilter(v === REVIEW_DUE ? 'due90' : v === REVIEW_NONE ? 'noTerms' : 'All'), options: [REVIEW_DUE, REVIEW_NONE] },
         ]}
-        optionsSlot={viewFilter === 'ending' && (
+        optionsSlot={viewFilter === 'ending' ? (
           <>
             <Segmented>
               {ENDING_CHIPS.map((n) => <SegButton key={n} active={endingChip === n} onClick={() => setEndingChip(n)}>{n} days</SegButton>)}
             </Segmented>
             <span className="text-[13px] text-gray-500">Reminders go out at 90, 60 and 30 days before a contract ends.</span>
           </>
-        )}
+        ) : <ColumnsControl defs={CLIENT_COLUMNS} columns={columns} onToggle={toggleColumn} onReset={resetColumns} />}
         hasFilters={hasFilters}
         onClearFilters={clearFilters}
         actions={

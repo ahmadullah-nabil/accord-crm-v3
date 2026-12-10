@@ -21,6 +21,9 @@ import { reviewState, formatDate } from '../../lib/commercialTerms.js'
 import { todayLocal } from '../../lib/dates.js'
 import { monthlyAmount, pricingLabel, fmtMoney, amountOrZero } from '../../lib/clientPricing.js'
 import { statusColor, fmtDate } from '../../lib/clientsData.js'
+import { useClientColumnsStore } from '../../stores/listColumnsStore.js'
+import { CLIENT_COLUMNS, scaledWidths } from '../../lib/listColumns.js'
+import { visibleColumns } from '../../lib/tableColumns.js'
 import { effectiveContractEnd, daysLeft, daysLeftBadge, reminderSummary, renewalNotRecorded, countedClients } from '../../lib/clientOffboarding.js'
 
 const Dash = () => <span className="text-faint">—</span>
@@ -80,12 +83,13 @@ function PriceReviewCell({ client }) {
 export function ClientsTable({ clients = [], isLoading = false }) {
   const { sortField, sortDir, setSort, viewFilter } = useClientsStore()
   const navigate = useNavigate()
+  const choice = useClientColumnsStore((s) => s.columns)
   const openDetail = (id) => navigate(`/clients/${id}`)   // step085: full page, not a side panel
 
   if (viewFilter === 'ending') return <EndingSoonTable clients={clients} isLoading={isLoading} />
 
   // step115: the columns of design-reference/clients-list.html. Group, Team lead and Payment are gone.
-  const columns = [
+  const allColumns = [
     {
       key: 'name', label: 'Client', sortable: true, width: '19.6%', cellStyle: { paddingLeft: 16, paddingRight: 4 },
       render: (c) => (
@@ -116,6 +120,14 @@ export function ClientsTable({ clients = [], isLoading = false }) {
     { key: 'status', label: 'Status', sortable: true, width: '8.5%', cellStyle: { paddingLeft: 4, paddingRight: 16 },
       render: (c) => (c.status ? <span className={`badge ${statusColor(c.status)}`}>{c.status}</span> : <Dash />) },
   ]
+
+  // step117c: only the columns the person chose; the widths are scaled so a fixed table still adds up to 100%.
+  const shown = visibleColumns(choice, CLIENT_COLUMNS)
+  const widths = scaledWidths(shown)
+  const columns = allColumns.filter((c) => widths[c.key]).map((c, i, a) => ({
+    ...c, width: widths[c.key],
+    cellStyle: { ...c.cellStyle, paddingLeft: i === 0 ? 16 : 4, paddingRight: i === a.length - 1 ? 16 : 4 },
+  }))
 
   // step117b: offboarded clients are not in the recurring revenue or headcount totals (they stay in the list and the export).
   const counted = countedClients(clients)

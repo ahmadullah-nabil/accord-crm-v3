@@ -29,6 +29,9 @@ import { useAssignableMembers }    from '../../hooks/useTeam.js'
 import { ViewHeader }              from '../ui/ViewHeader.jsx'
 import { Segmented, SegButton }    from '../ui/Segmented.jsx'
 import { MeetingsSummaryBar }      from './MeetingsSummaryBar.jsx'
+import { ColumnsControl }          from '../ui/ColumnsControl.jsx'
+import { useMeetingColumnsStore }  from '../../stores/listColumnsStore.js'
+import { MEETING_COLUMNS }         from '../../lib/listColumns.js'
 import { meetingTabCounts } from '../../lib/meetingGroups.js'
 import { localISODate } from '../../lib/calendarView.js'
 
@@ -41,6 +44,7 @@ export function MeetingsToolbar({ meetings = [] }) {
     openAddModal,    clearFilters,
   } = useMeetingsStore()
 
+  const { columns, toggleColumn, resetColumns } = useMeetingColumnsStore()
   const user = useAuthStore((s) => s.user)
   const { names: assigneeNames } = useAssignableMembers()
 
@@ -78,6 +82,7 @@ export function MeetingsToolbar({ meetings = [] }) {
         { label: 'Organizer', value: organizerFilter, onChange: setOrganizerFilter, options: assigneeNames },
         { label: 'Related to', value: relatedFilter, onChange: setRelatedFilter, options: relatedTypeOptions(RELATED_TYPES, '') },
       ]}
+      optionsSlot={<ColumnsControl defs={MEETING_COLUMNS} columns={columns} onToggle={toggleColumn} onReset={resetColumns} />}
       hasFilters={hasFilters}
       onClearFilters={clearFilters}
       actions={

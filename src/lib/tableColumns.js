@@ -10,7 +10,7 @@
 // A third page (Clients) adopts it like this: write src/lib/clientColumns.jsx with
 // the defs and a storage prefix ('accord.clients.columns'), keep `columns` +
 // setColumns/toggleColumn/resetColumns in its store, call useColumnPrefs(...) in
-// the page, render <ColumnsMenu defs=... /> in the toolbar, and map the visible
+// the page, render <ColumnsControl defs=... /> in the toolbar, and map the visible
 // defs in its table.
 
 /** { key: boolean } for every column; always-on columns are true. */
@@ -59,4 +59,13 @@ export function loadColumns(storage, prefix, userId, orgId, defs, version) {
 }
 export function saveColumns(storage, prefix, userId, orgId, map, defs, version) {
   try { storage.setItem(columnsStorageKey(prefix, userId, orgId), serializeColumns(map, defs, version)) } catch { /* private mode */ }
+}
+
+// step117c: what the shared Columns control shows. `shownCount` is how many columns are drawn
+// (always-on ones included); `isCustomised` is true when the choice differs from the list's
+// current defaults (the button turns teal and shows the count only then).
+export const shownCount = (map, defs) => visibleColumns(map, defs).length
+export function isCustomised(map, defs) {
+  const d = defaultColumns(defs)
+  return defs.some((c) => Boolean(map?.[c.key]) !== d[c.key] && !c.alwaysOn)
 }

@@ -8,9 +8,14 @@ import { useNavigate } from 'react-router-dom'
 import { groupMeetingsByDay } from '../../lib/meetingGroups.js'
 import { Skeleton } from '../ui/Skeleton.jsx'
 import { ListEmpty } from '../ui/ListEmpty.jsx'
+import { useMeetingColumnsStore } from '../../stores/listColumnsStore.js'
+import { MEETING_COLUMNS } from '../../lib/listColumns.js'
+import { visibleColumns } from '../../lib/tableColumns.js'
 
 export function MeetingsTable({ meetings, isLoading, tab = 'upcoming' }) {
   const navigate = useNavigate()
+  const choice = useMeetingColumnsStore((s) => s.columns)
+  const has = (k) => visibleColumns(choice, MEETING_COLUMNS).some((c) => c.key === k)   // step117c
 
   if (isLoading) {
     return (
@@ -47,16 +52,16 @@ export function MeetingsTable({ meetings, isLoading, tab = 'upcoming' }) {
                     onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); navigate(`/meetings/${m.id}`) } }}
                     className="flex items-center gap-6 px-4 py-4 border-t border-gray-200 cursor-pointer hover:bg-gray-50"
                   >
-                    <div className="w-16 flex-shrink-0">
+                    {has('when') && <div className="w-16 flex-shrink-0">
                       <p className="text-base font-bold text-gray-900 tnum">{(m.scheduledTime || '').slice(0, 5) || '--:--'}</p>
                       <p className="text-xs text-gray-500">{m.durationMins ? `${m.durationMins} min` : ''}</p>
-                    </div>
+                    </div>}
                     <div className="min-w-0 flex-1">
                       <p className={`text-sm font-semibold truncate ${cancelled ? 'line-through text-gray-500' : 'text-gray-900'}`}>{m.title}</p>
-                      <p className="text-[13px] text-gray-700 truncate">
-                        {rel && <><span className="font-semibold text-teal-600">{m.relatedType}</span> {m.relatedLabel}</>}
-                        {rel && m.location ? ' \u00b7 ' : ''}{m.location}
-                      </p>
+                      {(has('related') || has('location')) && <p className="text-[13px] text-gray-700 truncate">
+                        {has('related') && rel && <><span className="font-semibold text-teal-600">{m.relatedType}</span> {m.relatedLabel}</>}
+                        {has('related') && rel && has('location') && m.location ? ' \u00b7 ' : ''}{has('location') && m.location}
+                      </p>}
                     </div>
                   </div>
                 )

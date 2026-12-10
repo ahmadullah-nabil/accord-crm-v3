@@ -23,21 +23,16 @@ import { isConvertedLead } from '../lib/leadScope.js'
 import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
 import { LEAD_STATUSES, LOST_REASONS } from '../lib/leadStatus.js'
 import { SOURCE_DETAIL_LABELS, sourceHasDetail } from '../lib/leadSources.js'
-import { mmcFromRate, r2 } from '../lib/commercialTerms.js'
-import { computeLeadValue } from '../lib/leadValue.js'
 import {
-  EMPTY_LEAD_FORM, formFromLead, validateLead, buildLeadPayload, headcountOf, billingStartOptions,
+  EMPTY_LEAD_FORM, formFromLead, validateLead, buildLeadPayload,
 } from '../lib/leadForm.js'
 import { FormField, SelectControl } from '../components/ui/FormKit.jsx'
 import { AssignedManagerField } from '../components/ui/AssignedManagerField.jsx'
 import { ErrorCard, LoadingCard, NotFoundCard } from '../components/ui/StateCards.jsx'
 import { useConfirm } from '../hooks/useConfirm.js'
 import { UNSAVED_CHANGES } from '../lib/confirmCore.js'
-import { toast } from '../stores/toastStore.js'
-import { getOfferVersions, reviseLeadOffer } from '../services/leadOffersService.js'
-import { currentVersion, offerOfPayload, offerPriceDiffers, payloadHasOffer, payloadFromOffer } from '../lib/leadOffer.js'
 
-const FIELD_ORDER = ['company', 'headcount', 'name', 'email', 'assignee', 'ratePerEmployee']
+const FIELD_ORDER = ['company', 'headcount', 'name', 'email', 'assignee']
 const CARD = 'bg-white border border-gray-200 rounded-3xl p-[22px] flex flex-col gap-4'
 const GRID2 = 'grid grid-cols-1 sm:grid-cols-2 gap-4'
 const GRID3 = 'grid grid-cols-1 sm:grid-cols-3 gap-4'
@@ -163,9 +158,6 @@ export function LeadFormPage() {
 
   const dirty = JSON.stringify({ f: form, m: manager }) !== initial.current
   const errors = validateLead(form, manager)
-  const perEmployee = form.pricingMode === 'per_employee'
-  const isAmc = form.recurringType === 'amc'
-  const hc = headcountOf(form)
 
   const goBack = () => {
     if ((window.history.state?.idx ?? 0) > 0) navigate(-1)
@@ -188,21 +180,7 @@ export function LeadFormPage() {
     }
     setSaving(true); setSaveFailed(false)
     const payload = buildLeadPayload(form, manager, members, lead)
-    // step117a: an edited offer or proposal is a NEW version (the old one stays as it was). The revision runs BEFORE the lead is
-    // saved, so a lead that only has its old columns gets its real v1 from the values they held before this edit.
-    if (isEdit) {
-      try {
-        const before = currentVersion(await getOfferVersions(lead.id), lead)
-        const after = offerOfPayload(payload)
-        // Only a change that PRICES the offer makes a new version. The form has no sent date / version text any more (they live in
-        // Record offer / Revise offer), and an offer left empty creates nothing.
-        if (before && payloadHasOffer(after) && offerPriceDiffers(before, after)) await reviseLeadOffer(lead.id, payloadFromOffer(after))
-      } catch (err) {
-        toast.error(err?.message ?? 'Could not record the new offer version.')
-        setSaving(false); setSaveFailed(true)
-        return
-      }
-    }
+    // step117b: the form has no offer, so this save never touches the offer columns or the offer versions.
     if (isEdit) await updateLead(lead.id, payload)
     else await addLead(payload)
     // The store actions re-open the old modal flag when the save fails.
@@ -244,9 +222,6 @@ export function LeadFormPage() {
       actionLabel="Back to the lead" onAction={() => navigate(`/leads/${lead.id}`)} /></>)
   }
 
-  // The live derived value. Same helper the save uses.
-  const liveMonthly = perEmployee ? mmcFromRate(form.ratePerEmployee, hc) : Number(form.mmc) || 0
-  const annualised = computeLeadValue({ ...form, mmc: liveMonthly, amc: perEmployee ? r2(liveMonthly * 12) : form.amc })
   const statuses = LEAD_STATUSES.filter((s) => s.key !== 'onboarded' || form.status === 'onboarded').map((s) => [s.key, s.key === 'lost' ? 'Lost' : s.label])
   const showLost = form.status === 'unlikely' || form.status === 'lost'
   const moduleOptions = getSelectableModules(form.modules)
@@ -342,44 +317,6 @@ export function LeadFormPage() {
               <textarea className="input-base resize-none" rows={2} placeholder="Anything custom they asked for"
                         value={form.scopeOfCustomization} onChange={set('scopeOfCustomization')} />
             </FormField>
-          </div>
-        </Card>
-
-        <Card title="Offer">
-          <RadioPills label="Pricing mode" value={form.pricingMode}
-            onChange={(v) => setForm((f) => ({ ...f, pricingMode: v }))}
-            options={[['flat_tier', 'Flat tier'], ['per_employee', 'Per employee']]} />
-          <div className={GRID3}>
-            <FormField label="One-time cost (BDT)">
-              <input type="number" min="0" className="input-base tabular-nums" placeholder="0" value={form.otc} onChange={set('otc')} />
-            </FormField>
-            {perEmployee ? (
-              <FormField label="Rate per employee per month (BDT)" {...fe('ratePerEmployee')}>
-                <input id="lead-ratePerEmployee" type="number" min="0" className="input-base tabular-nums" placeholder="0"
-                       value={form.ratePerEmployee} onChange={set('ratePerEmployee')} />
-              </FormField>
-            ) : (
-              <FormField label="Monthly (MMC) or Annual (AMC)">
-                <input type="number" min="0" className="input-base tabular-nums" placeholder="0"
-                       value={isAmc ? form.amc : form.mmc} onChange={set(isAmc ? 'amc' : 'mmc')} />
-              </FormField>
-            )}
-            <FormField label="Recurring type">
-              <SelectControl className="input-base" value={form.recurringType} onChange={set('recurringType')}>
-                <option value="mmc">Monthly</option>
-                <option value="amc">Annual</option>
-              </SelectControl>
-            </FormField>
-          </div>
-          <div className="w-full sm:w-1/3">
-            <FormField label="Billing starts">
-              <SelectControl className="input-base" value={form.billingStartOffsetMonths} onChange={set('billingStartOffsetMonths')}>
-                {billingStartOptions(form.billingStartOffsetMonths).map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-              </SelectControl>
-            </FormField>
-          </div>
-          <div className="bg-gray-50 rounded-xl px-3.5 py-3 text-ds-13.5" aria-live="polite">
-            Total value, derived: <b>BDT {annualised.toLocaleString('en-US')}</b> ({isAmc ? 'one-time + annual' : 'one-time + 12 x monthly'})
           </div>
         </Card>
 

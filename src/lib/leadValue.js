@@ -74,18 +74,3 @@ export function effectiveLeadValue(lead) {
   const derived = computeLeadValue(lead)
   return derived > 0 ? derived : toAmount(lead?.value)
 }
-
-/**
- * What to WRITE to leads.value from the form.
- *   • pricing present                → the derived figure
- *   • pricing just cleared on a lead that had it → 0 (do not keep a stale number)
- *   • legacy lead (stored value, never had pricing) → keep the stored value
- *   • new lead with nothing          → 0
- */
-export function valueForSave(form, existing) {
-  const derived = computeLeadValue(form)
-  if (derived > 0) return derived
-  if (!existing) return 0
-  if (hasLeadPricing(existing)) return 0
-  return toAmount(existing.value)
-}

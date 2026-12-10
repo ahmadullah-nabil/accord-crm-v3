@@ -15,7 +15,7 @@ import { useAuthStore } from '../../stores/authStore.js'
 import { isAdmin, isManager } from '../../lib/permissions.js'
 import { ViewHeader, SelectBox } from '../ui/ViewHeader.jsx'
 import { CategoryTabs } from './CategoryTabs.jsx'
-import { ColumnsMenu } from '../ui/ColumnsMenu.jsx'
+import { ColumnsControl } from '../ui/ColumnsControl.jsx'
 import { PROSPECT_COLUMNS } from '../../lib/prospectColumns.jsx'
 
 export function ProspectsToolbar({ total, onImport, onManage }) {
@@ -68,7 +68,7 @@ export function ProspectsToolbar({ total, onImport, onManage }) {
             {!sortKnown && <option value="" disabled>Sort</option>}
             {SORT_OPTIONS.map((o) => <option key={o.key} value={`${o.key}:${o.dir}`}>{o.label}</option>)}
           </SelectBox>
-          <ColumnsMenu defs={PROSPECT_COLUMNS} columns={columns} onToggle={toggleColumn} onReset={resetColumns} />
+          <ColumnsControl defs={PROSPECT_COLUMNS} columns={columns} onToggle={toggleColumn} onReset={resetColumns} />
         </>}
         tabs={<CategoryTabs categories={active} usage={usage} value={categoryFilter} onChange={setCategoryFilter} />}
         onClearFilters={() => { setText(''); clearFilters() }}

@@ -296,3 +296,22 @@ REGIONS['offboard-dialog'] = [{
     return page.getByRole('dialog')
   },
 }]
+
+// ── step117c: column-picker.html (the shared Columns control). The design draws one popover per list; compared here: the Leads popover on the Leads list, and the phone sheet on a 390 screen. ──
+const openColumns = async (page) => {
+  await page.waitForTimeout(800)
+  await page.getByRole('button', { name: /^Columns/ }).click()
+  await page.getByRole('dialog', { name: 'Columns' }).waitFor()
+  await page.waitForTimeout(300)
+  return page.getByRole('dialog', { name: 'Columns' })
+}
+REGIONS['column-picker'] = [{
+  label: 'leads popover',
+  design: panel(0),
+  app: openColumns,
+}, {
+  label: 'phone sheet',
+  width: 390,
+  design: (page) => page.locator('div[style*="-10px 30px"]'),
+  app: openColumns,
+}]

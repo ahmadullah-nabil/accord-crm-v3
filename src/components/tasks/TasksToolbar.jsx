@@ -43,6 +43,9 @@ import { useAssignableMembers }    from '../../hooks/useTeam.js'
 import { ViewHeader }              from '../ui/ViewHeader.jsx'
 import { Segmented, SegButton }    from '../ui/Segmented.jsx'
 import { TasksSummaryBar }         from './TasksSummaryBar.jsx'
+import { ColumnsControl }          from '../ui/ColumnsControl.jsx'
+import { useTaskColumnsStore }     from '../../stores/listColumnsStore.js'
+import { TASK_COLUMNS }            from '../../lib/listColumns.js'
 
 export function TasksToolbar({ tasks = [] }) {
   const {
@@ -54,6 +57,7 @@ export function TasksToolbar({ tasks = [] }) {
     openAddModal,   clearFilters,
   } = useTasksStore()
 
+  const { columns, toggleColumn, resetColumns } = useTaskColumnsStore()
   const user = useAuthStore((s) => s.user)
   const { names: assigneeNames } = useAssignableMembers()
 
@@ -110,6 +114,7 @@ export function TasksToolbar({ tasks = [] }) {
           options: relatedTypeOptions(RELATED_TYPES, ''),
         },
       ]}
+      optionsSlot={<ColumnsControl defs={TASK_COLUMNS} columns={columns} onToggle={toggleColumn} onReset={resetColumns} />}
       hasFilters={hasFilters}
       onClearFilters={clearFilters}
       actions={

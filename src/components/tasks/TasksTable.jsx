@@ -13,6 +13,9 @@ import { localISODate }         from '../../lib/calendarView.js'
 import { Avatar }               from '../ui/Avatar.jsx'
 import { Skeleton }             from '../ui/Skeleton.jsx'
 import { ListEmpty }            from '../ui/ListEmpty.jsx'
+import { useTaskColumnsStore }  from '../../stores/listColumnsStore.js'
+import { TASK_COLUMNS }         from '../../lib/listColumns.js'
+import { visibleColumns }       from '../../lib/tableColumns.js'
 
 const RELATED_TONE = 'text-teal-600 font-semibold'
 
@@ -20,6 +23,11 @@ export function TasksTable({ tasks, isLoading }) {
   const navigate = useNavigate()
   const openAddModal = useTasksStore((s) => s.openAddModal)
   const toggle = useToggleTaskComplete()
+  const choice = useTaskColumnsStore((s) => s.columns)
+  const shown = visibleColumns(choice, TASK_COLUMNS)
+  const has = (k) => shown.some((c) => c.key === k)
+  // step117c: the grid follows the columns shown (the complete circle always sits in front of the title).
+  const gridStyle = { gridTemplateColumns: `36px ${shown.map((c) => c.fr).join(' ')}` }
   const today = localISODate(new Date())
 
   if (isLoading) {
@@ -42,8 +50,8 @@ export function TasksTable({ tasks, isLoading }) {
     <div className="bg-white border border-gray-200 rounded-3xl overflow-hidden">
       <div className="overflow-x-auto">
         <div className="min-w-[56rem]">
-          <div className="grid grid-cols-[36px_2.3fr_2.2fr_1fr_1.3fr_90px] px-4 py-3 text-ds-12.5 font-semibold text-gray-500" role="row">
-            <span /><span>Task</span><span>Related</span><span>Priority</span><span>Due</span><span>Assignee</span>
+          <div className="grid px-4 py-3 text-ds-12.5 font-semibold text-gray-500" style={gridStyle} role="row">
+            <span />{shown.map((c) => <span key={c.key}>{c.label}</span>)}
           </div>
           {groups.map((g) => (
             <section key={g.key} aria-label={g.label}>
@@ -61,7 +69,8 @@ export function TasksTable({ tasks, isLoading }) {
                     key={t.id} role="row" tabIndex={0}
                     onClick={() => navigate(`/tasks/${t.id}`)}
                     onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); navigate(`/tasks/${t.id}`) } }}
-                    className="grid grid-cols-[36px_2.3fr_2.2fr_1fr_1.3fr_90px] items-center px-4 py-[11px] border-t border-gray-200 cursor-pointer hover:bg-gray-50"
+                    style={gridStyle}
+                    className="grid items-center px-4 py-[11px] border-t border-gray-200 cursor-pointer hover:bg-gray-50"
                   >
                     <button
                       type="button"
@@ -72,12 +81,12 @@ export function TasksTable({ tasks, isLoading }) {
                       {done ? <CheckCircle2 size={20} /> : <span className="block w-5 h-5 rounded-full border-2 border-current" aria-hidden="true" />}
                     </button>
                     <span className={`text-sm font-semibold truncate ${done ? 'line-through text-gray-500' : 'text-gray-900'}`}>{t.title}</span>
-                    <span className="text-[13px] text-gray-700 truncate">
+                    {has('related') && <span className="text-[13px] text-gray-700 truncate">
                       {hasRel ? <><span className={RELATED_TONE}>{t.relatedType}</span> {t.relatedLabel || t.relatedId}</> : <span className="text-faint">None</span>}
-                    </span>
-                    <span><span className={`badge ${pc.color}`}>{pc.label}</span></span>
-                    <span className={`text-ds-13.5 tnum ${late ? 'text-chip-red font-semibold' : 'text-gray-900'}`}>{dueText(t, today)}</span>
-                    <span>{t.assignee ? <span title={t.assignee}><Avatar name={t.assignee} size="tick" /></span> : <span className="text-ds-13.5 text-faint">None</span>}</span>
+                    </span>}
+                    {has('priority') && <span><span className={`badge ${pc.color}`}>{pc.label}</span></span>}
+                    {has('due') && <span className={`text-ds-13.5 tnum ${late ? 'text-chip-red font-semibold' : 'text-gray-900'}`}>{dueText(t, today)}</span>}
+                    {has('assignee') && <span>{t.assignee ? <span title={t.assignee}><Avatar name={t.assignee} size="tick" /></span> : <span className="text-ds-13.5 text-faint">None</span>}</span>}
                   </div>
                 )
               })}

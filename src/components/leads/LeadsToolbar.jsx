@@ -38,7 +38,7 @@ import { ImportNotice } from '../ui/ImportNotice.jsx'
 import { ImportModal }   from '../import-export/ImportModal.jsx'
 import { ExportButton }  from '../import-export/ExportButton.jsx'
 import { ViewHeader }    from '../ui/ViewHeader.jsx'
-import { ColumnsMenu }   from '../ui/ColumnsMenu.jsx'
+import { ColumnsControl } from '../ui/ColumnsControl.jsx'
 import { useLeadColumnsStore } from '../../stores/leadColumnsStore.js'
 import { LEAD_COLUMNS } from '../../lib/leadColumns.jsx'
 import { useImportRequest } from '../ui/ListEmpty.jsx'
@@ -146,7 +146,7 @@ export function LeadsToolbar({ total, filtered }) {
         ]}
         hasFilters={hasFilters}
         onClearFilters={clearFilters}
-        optionsSlot={viewMode === 'table' && <ColumnsMenu defs={LEAD_COLUMNS} columns={columns} onToggle={toggleColumn} onReset={resetColumns} />}
+        optionsSlot={viewMode === 'table' && <ColumnsControl defs={LEAD_COLUMNS} columns={columns} onToggle={toggleColumn} onReset={resetColumns} />}
         actions={
           <>
             {canImport && (

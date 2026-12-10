@@ -291,18 +291,7 @@ export function revisePayload(form) {
   }
 }
 
-// ── Lead form: did the offer / proposal part change? ──────────────────────────
-
-/** The offer part of a lead-form payload (buildLeadPayload), in the version shape. */
-export function offerOfPayload(p) {
-  const amc = p.recurringType === 'amc'
-  return {
-    recurringType: amc ? 'amc' : 'mmc', oneTime: toAmount(p.otc), recurringAmount: toAmount(amc ? p.amc : p.mmc),
-    pricingMode: p.pricingMode || null, ratePerEmployee: p.pricingMode === 'per_employee' ? optNum(p.ratePerEmployee) : null,
-    coversUpTo: optNum(p.headcount), billingStartOffsetMonths: optNum(p.billingStartOffsetMonths),
-    sentDate: p.proposalSentDate || '', proposalLabel: String(p.proposalVersion ?? '').trim(),
-  }
-}
+// ── Comparing two offers ─────────────────────────────────────────────────────
 
 const same = (a, b) => (a ?? null) === (b ?? null)
 
@@ -319,18 +308,6 @@ export function offerDiffers(a, b) {
 export function offerPriceDiffers(a, b) {
   if (!a || !b) return Boolean(a) !== Boolean(b)
   return offerDiffers({ ...a, sentDate: '', proposalLabel: '' }, { ...b, sentDate: '', proposalLabel: '' })
-}
-
-/** True when the offer part of a lead-form payload holds a price or a sent date (else the lead has no offer). */
-export const payloadHasOffer = (after) => Boolean(after) && (after.oneTime > 0 || after.recurringAmount > 0 || Number(after.ratePerEmployee) > 0 || Boolean(after.sentDate))
-
-/** The jsonb for revise_lead_offer when the lead FORM saved a changed offer (here the form does hold the offset). */
-export function payloadFromOffer(o) {
-  return {
-    recurring_type: o.recurringType, one_time: o.oneTime, recurring_amount: o.recurringAmount, pricing_mode: o.pricingMode,
-    rate_per_employee: o.ratePerEmployee, covers_up_to: o.coversUpTo, billing_start_offset_months: o.billingStartOffsetMonths,
-    sent_date: o.sentDate || null, proposal_label: o.proposalLabel || null, change_note: null,
-  }
 }
 
 /**

@@ -21,10 +21,16 @@ import { TasksToolbar }       from '../components/tasks/TasksToolbar.jsx'
 import { TasksTable }         from '../components/tasks/TasksTable.jsx'
 import { TaskFormModal }      from '../components/tasks/TaskFormModal.jsx'
 import { UnauthorizedState }  from '../components/ui/UnauthorizedState.jsx'
+import { useColumnPrefs }    from '../hooks/useColumnPrefs.js'
+import { useTaskColumnsStore } from '../stores/listColumnsStore.js'
+import { TASK_COLUMNS, TASK_COLUMNS_PREFIX } from '../lib/listColumns.js'
 
 export function TasksPage() {
   const { data: allTasks = [], isLoading, isError, error, refetch } = useTasks()
   const { applyFilters } = useTasksStore()
+  // step117c: visible columns, per person AND company (shared hook).
+  useColumnPrefs({ prefix: TASK_COLUMNS_PREFIX, defs: TASK_COLUMNS,
+                   columns: useTaskColumnsStore((s) => s.columns), setColumns: useTaskColumnsStore.getState().setColumns })
 
   const filtered = applyFilters(allTasks)
 
