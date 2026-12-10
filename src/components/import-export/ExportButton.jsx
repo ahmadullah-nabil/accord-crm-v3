@@ -13,6 +13,7 @@ import {
   exportLeads, exportContacts, exportOpportunities, exportClients,
 } from '../../services/exportService.js'
 import { Spinner } from '../ui/Spinner.jsx'
+import { useUserPrefsStore } from '../../stores/userPrefsStore.js'
 
 const EXPORT_FNS = {
   lead:        exportLeads,
@@ -24,6 +25,7 @@ const EXPORT_FNS = {
 export function ExportButton({ entityType, records, label, variant = 'secondary' }) {
   const [state, setState] = useState('idle')  // 'idle' | 'exporting' | 'done' | 'error'
   const [count, setCount] = useState(0)
+  const format = useUserPrefsStore((s) => s.preferences.exportFormat)   // step118: Settings → Preferences
 
   const handleExport = async () => {
     if (state === 'exporting') return
@@ -49,9 +51,9 @@ export function ExportButton({ entityType, records, label, variant = 'secondary'
       onClick={handleExport}
       disabled={state === 'exporting'}
       className={`${btnClass} disabled:opacity-60 text-sm`}
-      title={`Export ${entityType}s as CSV`}
+      title={`Export ${entityType}s as ${format === 'csv' ? 'CSV' : 'Excel'}`}
     >
-      {state === 'idle' && <>{label ?? 'Export CSV'}</>}
+      {state === 'idle' && <>{label ?? 'Export'}</>}
       {state === 'exporting' && <><Spinner size="sm" /> Exporting…</>}
       {state === 'done' && <><CheckCircle2 size={14} /> {count} exported</>}
       {state === 'error' && <><AlertTriangle size={14} /> Export failed</>}

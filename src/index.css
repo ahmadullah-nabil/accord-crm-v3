@@ -416,6 +416,11 @@ html[data-density="compact"]     { --table-cell-py: 0.375rem;  --table-cell-px: 
 html[data-density="comfortable"] { --table-cell-py: 0.5625rem; --table-cell-px: 1rem;     }
 html[data-density="spacious"]    { --table-cell-py: 0.9375rem; --table-cell-px: 1rem;     }
 
+/* step118: lists with their own row padding (inline) add this to it: Compact tighter, Spacious looser, Comfortable unchanged. */
+html[data-density="compact"]     { --row-pad-delta: -4px; }
+html[data-density="comfortable"] { --row-pad-delta: 0px; }
+html[data-density="spacious"]    { --row-pad-delta: 5px; }
+
 html[data-density] table th,
 html[data-density] table td {
   padding-top:    var(--table-cell-py);

@@ -4,9 +4,8 @@
 // services and hooks (no new tables, no new policies):
 //
 //   saveActivity   Add activity dialog:
-//                    files  → attachments (uploaded to the lead; names also kept
-//                             on the entry)
-//                    follow-up date → a TASK (type Follow-up, or Call), through
+//                    step118: kind (Call / Email / Meeting / Note), When, the Email's subject, the text,
+//                    an optional offer, and an optional follow-up → a TASK (type Follow-up), through
 //                             useCreateTask, so Tasks page / Dashboard / the Next
 //                             follow-up line all see it
 //                    entry  → activities row (note_added / followup_logged)
@@ -20,7 +19,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../stores/authStore.js'
 import { useCreateTask, useToggleTaskComplete, useUpdateTask } from './useTasks.js'
-import { useUploadAttachments } from './useAttachments.js'
 import { timelineKeys } from './useTimeline.js'
 import { logActivityEntry, logFollowUpStatus } from '../services/timelineService.js'
 import { todayLocal } from '../lib/dates.js'
@@ -55,7 +53,6 @@ export function useRecordActivityActions({ record, entityType, relatedType, labe
   const createTask = useCreateTask()
   const toggle     = useToggleTaskComplete()
   const updateTask = useUpdateTask()
-  const { upload } = useUploadAttachments(entityType, record?.id)
 
   const actor = { actorName: user?.name ?? '', actorId: user?.id ?? null }
 
@@ -66,21 +63,12 @@ export function useRecordActivityActions({ record, entityType, relatedType, labe
   }
 
   /**
-   * @returns {Promise<{ok:true, entryId?:string} | {ok:false, uploaded:string[], remaining:File[]}>}
+   * @returns {Promise<{ok:true, entryId?:string, taskId?:string}>}
    * Throws on a write error (the dialog shows the message).
    */
   const saveActivity = async ({
-    kind, date, description, result, followUpDate, followUpType, files = [], alreadyUploaded = [], offer = null,
+    kind, date, time = '', subject = '', description, followUpDate, followUpTitle = '', offer = null,
   }) => {
-    const names = [...alreadyUploaded]
-    if (files.length) {
-      const done = await upload(files)
-      names.push(...done.map((d) => d.filename))
-      if (done.length < files.length) {
-        const remaining = files.filter((f) => !done.some((d) => d.filename === f.name))
-        return { ok: false, uploaded: names, remaining }
-      }
-    }
 
     // step117a2 (B1): an email that carries an offer. A NEW version is made first (revise_lead_offer, dated with the email's date);
     // an EXISTING version only gets the email's date when it has none yet (B3). A failure here stops everything: no activity is written.
@@ -102,9 +90,9 @@ export function useRecordActivityActions({ record, entityType, relatedType, labe
     let taskId = null
     if (followUpDate) {
       const task = await createTask.mutateAsync({
-        title:        `${followUpType} follow-up — ${shortName}`,
-        description:  (result || description || '').slice(0, 500),
-        type:         followUpType === 'Call' ? 'Call' : 'Follow-up',
+        title:        followUpTitle || `Follow-up, ${shortName}`,
+        description:  (description || '').slice(0, 500),
+        type:         'Follow-up',
         status:       'Todo',
         priority:     'Medium',
         dueDate:      followUpDate,
@@ -117,12 +105,12 @@ export function useRecordActivityActions({ record, entityType, relatedType, labe
     }
 
     let entryId = null
-    if ((description || '').trim() || (result || '').trim() || names.length || offerVersion) {
+    if ((description || '').trim() || offerVersion) {
       const ev = await logActivityEntry({
         entityType, entityId: record.id, entityLabel: label, kind,
-        description: (description || '').trim(), result: (result || '').trim(),
-        activityDate: date || todayLocal(), nextFollowupDate: followUpDate || null,
-        followupTaskId: taskId, files: names, offerVersion, ...actor,
+        description: (description || '').trim(), activityDate: date || todayLocal(), activityTime: time,
+        emailSubject: subject, nextFollowupDate: followUpDate || null,
+        followupTaskId: taskId, files: [], offerVersion, ...actor,
       })
       push(ev)
       entryId = 'ev' + ev.id

@@ -18,6 +18,8 @@ import { TaskFormModal }           from '../components/tasks/TaskFormModal.jsx'
 import { ErrorCard }               from '../components/ui/StateCards.jsx'
 import { todayLocal }              from '../lib/dates.js'
 import { visibleNotifications, filterNotifications } from '../lib/notificationsView.js'
+import { useUserPrefsStore } from '../stores/userPrefsStore.js'
+import { filterByBell } from '../lib/userPrefs.js'
 
 export function NotificationsPage() {
   const { data: raw = [], isLoading, isError, refetch } = useNotifications()
@@ -26,9 +28,10 @@ export function NotificationsPage() {
   const today = todayLocal()
 
   const { items: contractItems } = useContractReminders()   // step117b: derived, nothing stored
+  const bellPrefs = useUserPrefsStore((s) => s.notifications)   // step118: Settings → Notifications
   const visible = useMemo(
-    () => [...contractItems, ...visibleNotifications(raw, { tasks: Array.isArray(tasks) ? tasks : null, today })],
-    [raw, tasks, today, contractItems],
+    () => filterByBell([...contractItems, ...visibleNotifications(raw, { tasks: Array.isArray(tasks) ? tasks : null, today })], bellPrefs),
+    [raw, tasks, today, contractItems, bellPrefs],
   )
   const filtered = useMemo(
     () => filterNotifications(visible, { searchQuery, categoryFilter, readFilter }, today),

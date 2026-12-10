@@ -66,14 +66,16 @@ export function monthlyAmount(c) {
 /** For totals: a client with no calculable amount contributes 0. */
 export const amountOrZero = (c) => monthlyAmount(c).amount ?? 0
 
+import { defaultCurrency } from './companyDefaults.js'
+
 // ── Formatting ────────────────────────────────────────────────────────────────
 
 const SYMBOL = { BDT: '৳', USD: '$' }
 
 /** 40000 → '৳40,000'. null → null so callers can render "—". */
-export function fmtMoney(n, currency = 'BDT') {
+export function fmtMoney(n, currency = defaultCurrency()) {
   if (n === null || n === undefined || !Number.isFinite(n)) return null
-  const code = (currency || 'BDT').toUpperCase()
+  const code = (currency || defaultCurrency()).toUpperCase()
   const body = Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })
   return SYMBOL[code] ? `${SYMBOL[code]}${body}` : `${code} ${body}`
 }
@@ -84,7 +86,7 @@ export function fmtMoney(n, currency = 'BDT') {
  */
 export function pricingLabel(c) {
   if (!c) return null
-  const code = c.currency || 'BDT'
+  const code = c.currency || defaultCurrency()
   const bare = (n) => {
     const s = fmtMoney(n, code)
     return s ? s.replace(/^[৳$]/, '') : null
@@ -116,7 +118,7 @@ export function pricingLabel(c) {
 export function totalsByCurrency(clients = []) {
   const byCur = new Map()
   for (const c of clients) {
-    const cur = (c.currency || 'BDT').toUpperCase()
+    const cur = (c.currency || defaultCurrency()).toUpperCase()
     if (!byCur.has(cur)) {
       byCur.set(cur, { currency: cur, clients: 0, total: 0, perEmployee: 0, fixed: 0, other: 0 })
     }

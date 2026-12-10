@@ -26,8 +26,8 @@ const T = {
   CREATED: 'lead_created', UPDATED: 'lead_updated', STAGE: 'lead_stage_changed',
 }
 
-export const ACTIVITY_KINDS  = ['Note', 'Call', 'Meeting', 'Email', 'Visit']
-export const FOLLOWUP_KINDS  = ['Call', 'Meeting', 'Email', 'Visit', 'Other']
+// step118: the dialog offers four types (design-reference/add-activity.html). 'Visit' entries written before still show in History (KIND_LABEL).
+export const ACTIVITY_KINDS  = ['Call', 'Email', 'Meeting', 'Note']
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 
@@ -67,7 +67,7 @@ export const QUICK_DATES = [
   { key: 'tomorrow', label: 'Tomorrow',   days: 1 },
   { key: 'in3',      label: 'In 3 days',  days: 3 },
   { key: 'nextweek', label: 'Next week',  days: 7 },
-  { key: 'pick',     label: 'Pick date',  days: null },
+  { key: 'pick',     label: 'Pick a date', days: null },
 ]
 export function quickDate(key, today) {
   const q = QUICK_DATES.find((x) => x.key === key)
@@ -147,7 +147,8 @@ export function buildHistoryRows({ events = [], meetings = [], tasks = [], email
         // metadata.outcome holds the description (the original contract);
         // metadata.result holds the dialog's separate Outcome line.
         description: m.outcome || e.detail || '', outcome: m.result || '',
-        files: m.files ?? [], offerVersion: Number(m.offerVersion) > 0 ? Number(m.offerVersion) : null, ...fu(m.nextFollowupDate) })
+        files: m.files ?? [], offerVersion: Number(m.offerVersion) > 0 ? Number(m.offerVersion) : null,
+        subject: typeof m.subject === 'string' ? m.subject : '', ...fu(m.nextFollowupDate) })
     } else if (e.type === T.SCHEDULED) {
       rows.push({ ...base, kind: kindOfType(m.followupType), description: m.notes || e.detail || '',
         outcome: '', files: [], followUp: toLocalDay(m.scheduledDate), overdue: false })
@@ -218,12 +219,25 @@ export function visibleColumns(rows) {
   return { by: has('by'), followUp: has('followUp'), outcome: has('outcome') }
 }
 
-/** Save is allowed with a description, a follow-up date, or a file. */
-export function canSaveActivity({ description, followUpDate, files }) {
-  return Boolean(String(description ?? '').trim()) || Boolean(followUpDate) || (files?.length ?? 0) > 0
-}
+// ── step118: the Add activity dialog's rules (pure) ──────────────────────────
+/** The label of the one big text box, per type (design-reference/add-activity.html). */
+export const DESCRIPTION_LABEL = { Call: 'What was said', Email: 'What was sent', Meeting: 'What happened', Note: 'Note' }
 
-/** The follow-up type the dialog should default to for an activity type. */
-export function defaultFollowUpType(activityKind) {
-  return FOLLOWUP_KINDS.includes(activityKind) ? activityKind : 'Other'
+/** The follow-up task's default title: "Follow-up, Carnival Internet". */
+export const defaultFollowUpTitle = (shortName) => (String(shortName ?? '').trim() ? `Follow-up, ${String(shortName).trim()}` : 'Follow-up')
+
+/**
+ * Field errors for the dialog ({} = can save). Call / Meeting / Note need their text; Email needs a subject
+ * and what was sent; a When in the future is refused (this logs something that already happened); a follow-up
+ * that is switched on needs a due date. `now` = { day: 'YYYY-MM-DD', time: 'HH:MM' } (local).
+ */
+export function validateActivity({ kind, subject = '', description = '', date = '', time = '', followUpOn = false, followUpDate = '', canFollowUp = true }, now) {
+  const e = {}
+  if (kind === 'Email' && !String(subject).trim()) e.subject = 'Write the subject.'
+  if (!String(description).trim()) e.description = `Write ${kind === 'Note' ? 'the note' : DESCRIPTION_LABEL[kind]?.toLowerCase() ?? 'what happened'}.`
+  if (kind !== 'Note' && date && now) {
+    if (date > now.day || (date === now.day && time && time > now.time)) e.when = 'This logs something that already happened. Choose a time that has passed.'
+  }
+  if (canFollowUp && followUpOn && !followUpDate) e.followUpDate = 'Choose the due date.'
+  return e
 }

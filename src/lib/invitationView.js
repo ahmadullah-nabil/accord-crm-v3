@@ -31,3 +31,31 @@ export const STATUS_TONE = {
 }
 
 export const invitedLine = (byName, createdAt) => `Invited${byName ? ` by ${byName}` : ''}${createdAt ? `, ${shortDate(createdAt)}` : ''}`
+
+// ── step118: the Invited column and the buttons of a row (design-reference/members-invitations.html) ──────────────────────────
+/** "Emailed 7 Dec, by Nabil" · "Link only, by Nabil, 28 Nov" · "Email not sent, by Nabil, 7 Dec" (the e-mail failed: the link still exists). */
+export function invitedText(inv, byName) {
+  const by = byName ? `, by ${byName}` : ''
+  if (inv.emailedAt && inv.emailStatus !== 'failed') return `Emailed ${shortDate(inv.lastEmailedAt || inv.emailedAt)}${by}`
+  if (inv.emailStatus === 'failed') return `Email not sent${by}${inv.createdAt ? `, ${shortDate(inv.createdAt)}` : ''}`
+  return `Link only${by}${inv.createdAt ? `, ${shortDate(inv.createdAt)}` : ''}`
+}
+
+/**
+ * Which buttons a row shows. pending: "Resend email" (only if it was e-mailed, or the e-mail failed: nothing to resend for a
+ * link-only invitation), "Copy link", "Revoke". expired: "Send again", "Revoke". used / revoked: none (an accepted invitation is a
+ * member now, in the Team tab).
+ */
+export function invitationActions(inv) {
+  const st = inv.displayStatus
+  if (st === 'pending') return [...(inv.emailedAt || inv.emailStatus === 'failed' ? ['resend'] : []), 'copy', 'revoke']
+  if (st === 'expired') return ['again', 'revoke']
+  return []
+}
+
+/** Seconds a person must still wait for "Resend email" (once a minute per invitation), from the row; 0 when allowed. */
+export function resendWaitSeconds(inv, now = Date.now()) {
+  if (!inv.lastEmailedAt) return 0
+  const left = 60000 - (now - new Date(inv.lastEmailedAt).getTime())
+  return left > 0 && left <= 60000 ? Math.ceil(left / 1000) : 0
+}

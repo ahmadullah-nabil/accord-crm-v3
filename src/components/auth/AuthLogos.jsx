@@ -7,7 +7,9 @@
 // max-width keeps a much wider logo balanced against a narrower one.
 
 import React, { useState, useEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { logoCandidates, AUTH_BRANDS } from '../../lib/orgBranding.js'
+import { getPublicLogoUrl } from '../../services/settingsService.js'
 
 function BrandLogo({ slug, name }) {
   const candidates = logoCandidates(slug)
@@ -35,7 +37,17 @@ function BrandLogo({ slug, name }) {
   )
 }
 
+// step118: when the company has uploaded a logo (Settings, Company) and is the only company, that logo is shown here (sign-in and the
+// meeting answer page, which are seen before anyone signs in: public_company_logo_path() in 059). Otherwise the brand pair below.
 export function AuthLogos() {
+  const { data: uploaded } = useQuery({ queryKey: ['public-company-logo'], queryFn: getPublicLogoUrl, staleTime: 10 * 60 * 1000, retry: false })
+  if (uploaded) {
+    return (
+      <div className="flex items-center justify-center mb-2">
+        <img src={uploaded} alt="Company logo" draggable={false} className="block h-[42px] w-auto max-w-[14rem] object-contain select-none" data-testid="company-logo" />
+      </div>
+    )
+  }
   return (
     <div className="flex items-center justify-center gap-4 sm:gap-[18px] mb-2">
       {AUTH_BRANDS.map((b, i) => (

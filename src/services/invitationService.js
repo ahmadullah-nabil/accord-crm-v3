@@ -44,6 +44,11 @@ function toApp(row) {
     fullName:   row.full_name ?? '',
     revokedAt:  row.revoked_at ?? null,
     lastIssuedAt: row.last_issued_at ?? null,
+    // step118 (059): how the link reached the person. emailedAt null = "Link only".
+    emailedAt:     row.emailed_at ?? null,
+    lastEmailedAt: row.last_emailed_at ?? null,
+    emailStatus:   row.email_status ?? null,     // 'sent' | 'failed' | null
+    emailedBy:     row.emailed_by ?? null,
     // step106: 'pending' | 'expired' | 'used' | 'revoked' (see lib/inviteRules.js)
     displayStatus: inviteStatus(row),
   }

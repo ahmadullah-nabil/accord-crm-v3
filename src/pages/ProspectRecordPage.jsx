@@ -156,7 +156,7 @@ export function ProspectRecordPage() {
                      confirmLabel="Delete prospect" busy={del.isPending}
                      onConfirm={handleDelete} onCancel={() => setConfirmDelete(false)} />
       {followOpen && (
-        <AddActivityDialog initialKind="Call" canFollowUp onSave={followUp.saveActivity} onClose={() => setFollowOpen(false)} />
+        <AddActivityDialog followUpOnly canFollowUp recordType="Prospect" recordName={prospect.company} onSave={followUp.saveActivity} onClose={() => setFollowOpen(false)} />
       )}
       <ProspectFormModal />
       <ConvertDialog rows={convertRows} onClose={() => setConvertRows(null)} />

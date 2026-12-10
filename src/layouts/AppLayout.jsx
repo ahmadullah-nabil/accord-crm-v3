@@ -7,7 +7,6 @@ import { CommandMenu } from '../components/layout/CommandMenu.jsx'
 import { useUiStore } from '../stores/uiStore.js'
 import { useIntelligence } from '../hooks/useIntelligence.js'
 import { useNotificationsRealtime } from '../hooks/useNotifications.js'
-import { useAppliedAppearance } from '../hooks/useAppliedAppearance.js'
 import { useCommandMenu } from '../hooks/useCommandMenu.js'
 import { useMembershipStatus }  from '../hooks/useInvitations.js'
 import { useActiveOrg, useActiveRoleSync } from '../hooks/useOrganizations.js'
@@ -31,11 +30,6 @@ export function AppLayout() {
   // Mount the notifications realtime channel — exactly once for the whole app.
   // Do not mount this anywhere else; a second mount opens a duplicate channel.
   useNotificationsRealtime()
-
-  // Apply the user's saved theme / accent / font size / density / motion.
-  // Also mounted exactly once — a second mount would duplicate the OS theme
-  // listener used by 'system' mode.
-  useAppliedAppearance()
 
   // Command menu keyboard bindings (Ctrl/Cmd+K and `/`). step034.
   // Same rule as the two above: exactly once. A second mount would register a

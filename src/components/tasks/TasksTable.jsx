@@ -16,6 +16,8 @@ import { ListEmpty }            from '../ui/ListEmpty.jsx'
 import { useTaskColumnsStore }  from '../../stores/listColumnsStore.js'
 import { TASK_COLUMNS }         from '../../lib/listColumns.js'
 import { visibleColumns }       from '../../lib/tableColumns.js'
+import { rowPad }               from '../../lib/display.js'
+import { useUserPrefsStore }    from '../../stores/userPrefsStore.js'
 
 const RELATED_TONE = 'text-teal-600 font-semibold'
 
@@ -24,6 +26,7 @@ export function TasksTable({ tasks, isLoading }) {
   const openAddModal = useTasksStore((s) => s.openAddModal)
   const toggle = useToggleTaskComplete()
   const choice = useTaskColumnsStore((s) => s.columns)
+  const tasksOrder = useUserPrefsStore((s) => s.preferences.tasksSort)   // step118: Settings → Preferences → Tasks default sort
   const shown = visibleColumns(choice, TASK_COLUMNS)
   const has = (k) => shown.some((c) => c.key === k)
   // step117c: the grid follows the columns shown (the complete circle always sits in front of the title).
@@ -45,7 +48,7 @@ export function TasksTable({ tasks, isLoading }) {
     return <div className="bg-white border border-gray-200 rounded-3xl overflow-hidden"><ListEmpty module="tasks" /></div>
   }
 
-  const groups = groupTasksByDue(tasks, today)
+  const groups = groupTasksByDue(tasks, today, tasksOrder)
   return (
     <div className="bg-white border border-gray-200 rounded-3xl overflow-hidden">
       <div className="overflow-x-auto">
@@ -69,8 +72,8 @@ export function TasksTable({ tasks, isLoading }) {
                     key={t.id} role="row" tabIndex={0}
                     onClick={() => navigate(`/tasks/${t.id}`)}
                     onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); navigate(`/tasks/${t.id}`) } }}
-                    style={gridStyle}
-                    className="grid items-center px-4 py-[11px] border-t border-gray-200 cursor-pointer hover:bg-gray-50"
+                    style={{ ...gridStyle, paddingTop: rowPad(11), paddingBottom: rowPad(11) }}
+                    className="grid items-center px-4 border-t border-gray-200 cursor-pointer hover:bg-gray-50"
                   >
                     <button
                       type="button"

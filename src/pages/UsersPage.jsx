@@ -41,6 +41,7 @@ import { useWorkspaceUsers, useSetUserActive } from '../hooks/useUserManagement.
 import { useInvitations }    from '../hooks/useInvitations.js'
 import { UsersTable }        from '../components/users/UsersTable.jsx'
 import { UserEditModal }     from '../components/users/UserEditModal.jsx'
+import { MemberPanel }       from '../components/users/MemberPanel.jsx'
 import { MemberAddModal }    from '../components/users/MemberAddModal.jsx'
 import { ResetPasswordModal } from '../components/users/ResetPasswordModal.jsx'
 import { useMustChangeIds } from '../hooks/useAccountAdmin.js'
@@ -48,7 +49,6 @@ import { PendingInvitations } from '../components/users/PendingInvitations.jsx'
 import { GridTable, GridRow } from '../components/users/GridTable.jsx'
 import { RoleChip } from '../components/users/RoleChip.jsx'
 import { ViewHeader }        from '../components/ui/ViewHeader.jsx'
-import { FacetChips }        from '../components/ui/FacetChips.jsx'
 import { Segmented, SegButton } from '../components/ui/Segmented.jsx'
 import { ErrorCard, EmptyCard, ConfirmDialog } from '../components/ui/StateCards.jsx'
 import { ROLES, ROLE_HIERARCHY } from '../lib/users.js'
@@ -78,7 +78,8 @@ export function UsersPage() {
   const [editing,     setEditing]     = useState(null)   // { user, mode: 'role' | 'details' }
   const [showCreate,  setShowCreate]  = useState(false)
   const [toggling,    setToggling]    = useState(null)   // the member being (de)activated
-  const [filter,      setFilter]      = useState('all')   // 'all' | 'active' | 'inactive'
+  const [filter,      setFilter]      = useState('All')   // Status: 'All' | 'Active' | 'Inactive' (step118: a select next to Role, as drawn)
+  const [panelUser,   setPanelUser]   = useState(null)  // the member whose panel is open
   const [roleFilter,  setRoleFilter]  = useState('All')
   const [query,       setQuery]       = useState('')
 
@@ -94,13 +95,11 @@ export function UsersPage() {
   }
 
   const total    = users.length
-  const active   = users.filter((u) => u.isActive).length
-  const inactive = users.filter((u) => !u.isActive).length
   const pendingN = invitations.filter((i) => i.displayStatus === 'pending').length
 
   const q = query.trim().toLowerCase()
   const visible = users.filter((u) => {
-    const statusOk = filter === 'all' ? true : filter === 'active' ? u.isActive : !u.isActive
+    const statusOk = filter === 'All' ? true : filter === 'Active' ? u.isActive : !u.isActive
     const roleOk   = roleFilter === 'All' || u.role === roleFilter
     const textOk   = !q
       || (u.name  || '').toLowerCase().includes(q)
@@ -108,8 +107,8 @@ export function UsersPage() {
     return statusOk && roleOk && textOk
   })
 
-  const hasFilters = filter !== 'all' || roleFilter !== 'All' || q !== ''
-  const clearFilters = () => { setFilter('all'); setRoleFilter('All'); setQuery('') }
+  const hasFilters = filter !== 'All' || roleFilter !== 'All' || q !== ''
+  const clearFilters = () => { setFilter('All'); setRoleFilter('All'); setQuery('') }
 
   const confirmToggle = () => {
     const user = toggling
@@ -139,7 +138,10 @@ export function UsersPage() {
           }
           search={section === 'team' ? { value: query, onChange: setQuery, placeholder: 'Search a member' } : undefined}
           filters={section === 'team'
-            ? [{ label: 'Role', value: roleFilter, onChange: setRoleFilter, options: Object.values(ROLES), width: 160 }]
+            ? [
+              { label: 'Role', value: roleFilter, onChange: setRoleFilter, options: Object.values(ROLES), width: 160 },
+              { label: 'Status', value: filter, onChange: setFilter, options: ['Active', 'Inactive'], width: 160 },
+            ]
             : []}
           hasFilters={section === 'team' && hasFilters}
           onClearFilters={clearFilters}
@@ -148,13 +150,8 @@ export function UsersPage() {
 
         {section === 'team' && (
           <>
-            <FacetChips exclusive label="Status" value={filter} onChange={setFilter}
-              items={[
-                { key: 'all',      label: 'All',      count: total },
-                { key: 'active',   label: 'Active',   count: active },
-                { key: 'inactive', label: 'Inactive', count: inactive },
-              ]} />
             <UsersTable
+              onOpen={(user) => setPanelUser(user)}
               users={visible}
               isLoading={isLoading}
               hasFilters={hasFilters}
@@ -192,6 +189,12 @@ export function UsersPage() {
         )}
       </div>
 
+      {panelUser && (
+        <MemberPanel user={users.find((u) => u.id === panelUser.id) || panelUser} allUsers={users}
+          mustChange={mustChangeIds.includes(panelUser.id)} onClose={() => setPanelUser(null)}
+          onEditDetails={() => setEditing({ user: panelUser, mode: 'details' })} onChangeRole={() => setEditing({ user: panelUser, mode: 'role' })}
+          onResetPassword={() => setResetting(panelUser)} onToggleActive={() => setToggling(panelUser)} />
+      )}
       {editing && <UserEditModal user={editing.user} mode={editing.mode} allUsers={users} onClose={() => setEditing(null)} />}
       {showCreate && <MemberAddModal onClose={() => setShowCreate(false)} />}
       {resetting && <ResetPasswordModal user={resetting} onClose={() => setResetting(null)} />}

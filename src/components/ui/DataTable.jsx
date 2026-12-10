@@ -43,6 +43,8 @@ import {
 } from 'lucide-react'
 import { Skeleton }   from './Skeleton.jsx'
 import { EmptyState } from './EmptyState.jsx'
+import { Pagination } from '../prospects/Pagination.jsx'
+import { rowPad } from '../../lib/display.js'
 
 export function DataTable({
   columns,
@@ -70,9 +72,15 @@ export function DataTable({
   fixed = false,        // table-layout: fixed, so percentage widths are honoured exactly
   rowPadY,
   headNowrap,           // keep header labels on one line even on a fixed table
+  pagination,           // step118: { pageSize, onPageSize } — draw only one page of `rows` and a Rows / page footer (Settings → Preferences → Rows per page)
   // rowPadY above: body row vertical padding in px (design: 9 on leads, 12 on clients)
 }) {
   const [selected, setSelected] = useState(() => new Set())
+  const [page, setPage] = useState(1)
+  const pageSize = pagination?.pageSize
+  const pages = pageSize ? Math.max(1, Math.ceil(rows.length / pageSize)) : 1
+  const curPage = Math.min(page, pages)
+  const view = pageSize ? rows.slice((curPage - 1) * pageSize, curPage * pageSize) : rows
 
   // Rows can be filtered out from under a selection. Dropping ids that are no
   // longer present stops a "3 selected" count from outliving its rows and a
@@ -187,7 +195,7 @@ export function DataTable({
           </thead>
 
           <tbody>
-            {rows.map((row) => {
+            {view.map((row) => {
               const id = getRowId(row)
               const isSelected = selected.has(id)
               return (
@@ -207,7 +215,7 @@ export function DataTable({
                   {selectable && (
                     <td
                       className="w-[40px]"
-                      style={rowPadY ? { paddingTop: rowPadY, paddingBottom: rowPadY } : undefined}
+                      style={rowPadY ? { paddingTop: rowPad(rowPadY), paddingBottom: rowPad(rowPadY) } : undefined}
                       onClick={(e) => e.stopPropagation()}
                     >
                       <Checkbox
@@ -221,7 +229,7 @@ export function DataTable({
                   {columns.map((col) => (
                     <td
                       key={col.key}
-                      style={{ ...(rowPadY ? { paddingTop: rowPadY, paddingBottom: rowPadY } : null), ...col.cellStyle }}
+                      style={{ ...(rowPadY ? { paddingTop: rowPad(rowPadY), paddingBottom: rowPad(rowPadY) } : null), ...col.cellStyle }}
                       onClick={col.interactive ? (e) => { if (e.target.closest('button, a')) e.stopPropagation() } : undefined}
                       className={`
                         text-gray-900
@@ -272,6 +280,9 @@ export function DataTable({
           Aggregates are computed by the caller, not here: only the caller
           knows which of its columns are money, which are counts, and which
           are meaningless to total. */}
+      {pageSize && rows.length > 0 && (
+        <Pagination page={curPage} pageSize={pageSize} total={rows.length} onPage={setPage} onPageSize={(n) => { setPage(1); pagination.onPageSize?.(n) }} selectedCount={selected.size} />
+      )}
       {aggregates?.length > 0 && (
         <div className="flex items-center gap-6 px-3 h-8 border-t border-gray-200 bg-gray-50">
           {aggregates.map((a) => (

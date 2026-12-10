@@ -1,152 +1,27 @@
-// ─── Settings Data Layer ───────────────────────────────────────────────────────
-//
-// This file holds two things, and only two things:
-//
-//   1. DEFAULT_* shapes — the blank form shape a section falls back to when the
-//      signed-in user has no user_preferences row yet, or the workspace has no
-//      company_settings row yet. These are NOT mock data: they contain no demo
-//      person, no demo company and no fabricated values. They exist so a
-//      controlled React form always has every key it renders.
-//
-//   2. Domain constants — the dropdown option lists rendered by the Settings
-//      UI (timezones, currencies, industries, accent colours, …).
-//
-// The in-memory mock store that used to live here — `_settings`, fetchSettings,
-// fetchCompanySettings, updateProfileSettings, changePassword and friends — has
-// been removed. It was the ACTIVE backend for five of the six Settings sections;
-// real persistence now goes through services/settingsService.js → Supabase.
-//
-// The constants below are still imported by ProfileSection, CompanySection,
-// AppearanceSection, PreferencesSection, SecuritySection and NotificationsSection,
-// so this file is deliberately kept rather than deleted.
+// ─── Settings data ────────────────────────────────────────────────────────────
+// step118. The blank shape of the Company form and the option lists the Settings pages use. NO mock data. (The old
+// Appearance, Security, Notifications and Preferences defaults are gone: per-person choices live in lib/userPrefs.js and
+// lib/display.js.)
+import { MONTHS } from './financialYear.js'
 
-// ── Fallback shapes ───────────────────────────────────────────────────────────
-// Keys mirror the JSONB payloads persisted in public.user_preferences and the
-// columns of public.company_settings. Blank/neutral by design.
-
-/** Profile fields with no column on public.profiles — persisted in
- *  user_preferences.preferences under the reserved `profile` key. */
-export const DEFAULT_PROFILE_EXTRAS = {
-  bio:        '',
-  timezone:   'Asia/Dhaka',
-  language:   'English',
-  dateFormat: 'DD/MM/YYYY',
-}
-
-/** Mirrors the columns of public.company_settings. */
 export const DEFAULT_COMPANY = {
-  name:       '',
-  website:    '',
-  industry:   '',
-  size:       '',
-  address:    '',
-  phone:      '',
-  taxId:      '',
-  currency:   'BDT',
-  fiscalYear: 'January',
+  name: '', website: '', phone: '', address: '', taxId: '',
+  currency: 'BDT', fiscalYear: 'January', defaultVatRate: null, logoPath: '', logoUrl: null,
 }
 
-/** Persisted as user_preferences.notifications (JSONB). */
-export const DEFAULT_NOTIFICATIONS = {
-  emailOnLeadAssigned:    true,
-  emailOnDealWon:         true,
-  emailOnTaskDue:         true,
-  emailOnMeetingReminder: true,
-  emailOnTeamActivity:    false,
-  emailOnSystemUpdate:    true,
-  pushLeads:              true,
-  pushTasks:              true,
-  pushMeetings:           true,
-  pushDeals:              true,
-  pushSystem:             false,
-  digestFrequency:        'daily',  // 'realtime' | 'daily' | 'weekly' | 'never'
-}
-
-/** Persisted as user_preferences.appearance (JSONB). */
-export const DEFAULT_APPEARANCE = {
-  theme:            'light',        // 'light' | 'dark' | 'system'
-  accentColor:      'teal',         // 'teal' | 'blue' | 'purple' | 'orange'
-  fontSize:         'medium',       // 'small' | 'medium' | 'large'
-  density:          'comfortable',  // 'compact' | 'comfortable' | 'spacious'
-  sidebarCollapsed: false,
-  animations:       true,
-  tableRowHover:    true,
-}
-
-/** Persisted as user_preferences.security (JSONB).
- *  lastPasswordChange is written by settingsService after a real password
- *  change. activeSessions is display-only — see the note in settingsService. */
-export const DEFAULT_SECURITY = {
-  twoFactorEnabled:   false,
-  sessionTimeout:     '8h',
-  loginNotification:  true,
-  ipWhitelist:        '',
-  lastPasswordChange: '',
-  activeSessions:     1,
-}
-
-/** Persisted as user_preferences.preferences (JSONB). */
-export const DEFAULT_PREFERENCES = {
-  defaultModule:     'dashboard',
-  leadsDefaultView:  'table',    // 'table' | 'kanban'
-  taskDefaultSort:   'dueDate',
-  showWelcomeBanner: true,
-  confirmDelete:     true,
-  autoSaveDrafts:    true,
-  exportFormat:      'xlsx',     // 'xlsx' | 'csv' | 'pdf'
-  itemsPerPage:      25,
-}
-
-// ── Domain constants ──────────────────────────────────────────────────────────
-
+/** Left rail of Settings: YOU is for everyone, WORKSPACE is for Admins. */
 export const SETTINGS_SECTIONS = [
-  { id: 'profile',      label: 'Profile',       icon: 'User'      },
-  { id: 'company',      label: 'Company',        icon: 'Building2' },
-  { id: 'notifications',label: 'Notifications',  icon: 'Bell'      },
-  { id: 'appearance',   label: 'Appearance',     icon: 'Palette'   },
-  { id: 'security',     label: 'Security',       icon: 'Shield'    },
-  { id: 'integrations', label: 'Integrations',   icon: 'Plug'      },
-  { id: 'preferences',  label: 'Preferences',    icon: 'Sliders'   },
+  { id: 'profile',       label: 'Profile',        group: 'you' },
+  { id: 'notifications', label: 'Notifications',  group: 'you' },
+  { id: 'appearance',    label: 'Appearance',     group: 'you' },
+  { id: 'security',      label: 'Security',       group: 'you' },
+  { id: 'preferences',   label: 'Preferences',    group: 'you' },
+  { id: 'company',       label: 'Company',        group: 'workspace', admin: true },
+  { id: 'email',         label: 'Email sending',  group: 'workspace', admin: true },
 ]
 
-export const TIMEZONES = [
-  'Asia/Dhaka', 'Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore',
-  'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles',
-  'UTC',
+export const CURRENCIES = [
+  { value: 'BDT', label: 'BDT (৳)' },
+  { value: 'USD', label: 'USD ($)' },
 ]
-
-export const LANGUAGES = ['English', 'Bengali', 'Hindi', 'Arabic', 'French', 'Spanish']
-export const DATE_FORMATS = ['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD']
-export const CURRENCIES = ['BDT', 'USD', 'EUR', 'GBP', 'AED', 'INR', 'SGD']
-export const FISCAL_YEARS = ['January', 'April', 'July', 'October']
-export const INDUSTRY_OPTIONS = [
-  'Software / SaaS', 'Finance / Banking', 'Healthcare',
-  'Manufacturing', 'Retail / E-commerce', 'Logistics',
-  'Education', 'Real Estate', 'Other',
-]
-export const COMPANY_SIZES = [
-  '1-10 employees', '11-50 employees', '51-200 employees',
-  '201-500 employees', '500+ employees',
-]
-export const SESSION_TIMEOUTS = ['1h', '4h', '8h', '24h', '7d', 'never']
-export const DIGEST_FREQUENCIES = [
-  { value: 'realtime', label: 'Real-time' },
-  { value: 'daily',    label: 'Daily digest' },
-  { value: 'weekly',   label: 'Weekly digest' },
-  { value: 'never',    label: 'Never' },
-]
-export const MODULE_OPTIONS = [
-  { value: 'dashboard',     label: 'Dashboard'     },
-  { value: 'leads',         label: 'Leads'         },
-  { value: 'clients',       label: 'Clients'       },
-  { value: 'tasks',         label: 'Tasks'         },
-  { value: 'meetings',      label: 'Meetings'      },
-  { value: 'analytics',     label: 'Analytics'     },
-  { value: 'notifications', label: 'Notifications' },
-]
-export const ITEMS_PER_PAGE_OPTIONS = [10, 25, 50, 100]
-export const EXPORT_FORMATS = [
-  { value: 'xlsx', label: 'Excel (.xlsx)' },
-  { value: 'csv',  label: 'CSV (.csv)'   },
-  { value: 'pdf',  label: 'PDF (.pdf)'   },
-]
+export const FISCAL_MONTHS = MONTHS

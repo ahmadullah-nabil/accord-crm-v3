@@ -1,67 +1,70 @@
 // ─── AddActivityDialog ────────────────────────────────────────────────────────
 //
-// step079. The ONE dialog for logging anything on a lead: Note, Call, Meeting,
-// Email or Visit. Replaces the old Add-note card, the Log-completed / Schedule-
-// next card, and the Schedule-meeting / Add-task buttons on the lead pages.
+// step079, redone in step118 (design-reference/add-activity.html). The ONE dialog for logging something on a
+// lead or client: Call, Email, Meeting (already happened) or Note.
 //
-// Fields: Type pills · Date · Description · Outcome · Next follow-up (quick
-// chips, then a follow-up type) · Attach files.
+//   Call     What was said (required) · When
+//   Email    Subject (required) · What was sent (required) · Offer in this email · When
+//   Meeting  What happened (required) · When          (a future meeting is planned with New meeting)
+//   Note     Note (required)
+//   + "Set a follow-up": switch, quick choices (Tomorrow / In 3 days / Next week / Pick a date), due date, optional task title.
+//     It creates a TASK for the record (the same task the old follow-up date made).
+// Button: Save to History. What Save writes is in hooks/useLeadActivity.js. The stored activity format is unchanged
+// (an Email's subject is kept in the entry's metadata).
 //
-// What Save writes is in hooks/useLeadActivity.js (entry → activities, follow-up
-// date → a task, files → attachments).
-//
-// Keyboard: Ctrl/Cmd+Enter saves; Enter in a single-line field does nothing;
-// Esc / X / backdrop ask "Discard?" only if something was typed or attached.
-// Focus is trapped in the dialog and restored on close.
+// followUpOnly (Prospect page, "Set follow-up"): a prospect has no History, so there only the follow-up block is shown.
+// Keyboard: Ctrl/Cmd+Enter saves. Esc / X / backdrop ask "Discard?" only if something was typed. On a phone it is a full-height sheet.
 
 import React, { useRef, useState, useEffect } from 'react'
-import { Paperclip, X } from 'lucide-react'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
-import { FormError, BlockedHint } from '../ui/FormKit.jsx'
+import { FormError } from '../ui/FormKit.jsx'
 import { useFocusTrap } from '../../hooks/useFocusTrap.js'
 import { todayLocal } from '../../lib/dates.js'
 import { todayDhaka } from '../../lib/datePick.js'
 import {
-  ACTIVITY_KINDS, FOLLOWUP_KINDS, QUICK_DATES, quickDate, canSaveActivity, defaultFollowUpType,
+  ACTIVITY_KINDS, DESCRIPTION_LABEL, QUICK_DATES, quickDate, validateActivity, defaultFollowUpTitle,
 } from '../../lib/leadActivity.js'
 import { DateField } from '../ui/DateField.jsx'
+import { TimeField } from '../ui/TimeField.jsx'
 import { useConfirm } from '../../hooks/useConfirm.js'
 import { Select } from '../ui/Select.jsx'
 import { PillRadio } from '../clients/FormParts.jsx'
 import { OfferFormFields } from './OfferFormFields.jsx'
 import {
-  reviseFormFrom, validateReviseForm, draftFromForm, revisePayload, offerPriceDiffers, EMPTY_OFFER_TEXT, versionPriceText, versionName, offerSummaryText, nextVersionNumber,
+  reviseFormFrom, validateReviseForm, draftFromForm, revisePayload, offerPriceDiffers, EMPTY_OFFER_TEXT, versionName, offerSummaryText, nextVersionNumber,
 } from '../../lib/leadOffer.js'
 import { UNSAVED_CHANGES } from '../../lib/confirmCore.js'
 
+const field = 'input-base min-h-11'
 const PLACEHOLDER = {
+  Call:    'What was said on the call…',
+  Email:   'What was sent in the email…',
+  Meeting: 'What happened in the meeting…',
   Note:    'Write a note…',
-  Call:    'What happened or what was discussed on the call…',
-  Meeting: 'What was discussed or decided in the meeting…',
-  Email:   'What the email was about…',
-  Visit:   'What happened during the visit…',
 }
-
-const field = 'input-base min-h-10'
+const nowLocal = () => { const d = new Date(); return { day: todayLocal(), time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` } }
+const Req = () => <span className="text-[#B42318]"> *</span>
 
 // offerLead / offerVersions (lead page only, step117a2): an Email can carry an offer. offerVersions = the lead's versions, newest first
 // (a lead with no offer: an empty list, and then only "Record a new version" is offered).
 /** "v1" / "v1 and v2" / "v1, v2 and v3" (the versions a new one keeps). */
 const keptText = (vs) => { const n = vs.slice().sort((a, b) => a.version - b.version).map(versionName); return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` }
 
-export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initialKind = 'Call', offerLead = null, offerVersions = [] }) {
-  const today = todayLocal()
-  const followToday = todayDhaka()      // follow-up dates count from Dhaka's today, the same as the date picker's Today
+export function AddActivityDialog({
+  onClose, onSave, canFollowUp = true, initialKind = 'Call', offerLead = null, offerVersions = [],
+  recordType = 'Lead', recordName = '', followUpOnly = false,
+}) {
   const ask = useConfirm()
-  const [kind, setKind]               = useState(initialKind)
-  const [date, setDate]               = useState(today)
+  const followToday = todayDhaka()      // follow-up dates count from Dhaka's today, the same as the date picker's Today
+  const start = useRef(nowLocal()).current
+  const [kind, setKind]               = useState(ACTIVITY_KINDS.includes(initialKind) ? initialKind : 'Call')
+  const [date, setDate]               = useState(start.day)
+  const [time, setTime]               = useState(start.time)
+  const [subject, setSubject]         = useState('')
   const [description, setDescription] = useState('')
-  const [result, setResult]           = useState('')
-  const [followUpDate, setFollowUpDate] = useState('')
-  const [followUpType, setFollowUpType] = useState(defaultFollowUpType(initialKind))
-  const [typeTouched, setTypeTouched] = useState(false)
-  const [files, setFiles]             = useState([])
-  const [uploaded, setUploaded]       = useState([])     // names that already uploaded on a failed attempt
+  const [fuOn, setFuOn]               = useState(followUpOnly)
+  const [fuDate, setFuDate]           = useState(followUpOnly ? quickDate('tomorrow', followToday) : '')
+  const [tried, setTried]             = useState(false)
   const [pending, setPending]         = useState(false)
   const [error, setError]             = useState('')
   const currentOffer = offerVersions[0] ?? null
@@ -74,13 +77,19 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
   const withOffer = Boolean(offerLead) && kind === 'Email' && offerOn
   const offerErrors = withOffer && offerMode === 'new' ? validateReviseForm({ ...offerForm, sentDate: '' }) : {}
   const descRef = useRef(null)
-  const fileRef = useRef(null)
+  const followOn = canFollowUp && fuOn
+  const defaultTitle = defaultFollowUpTitle(recordName)
+  const [fuTitle, setFuTitle]         = useState(defaultTitle)   // shown filled in, as in the design; emptied → the default again
 
   useFocusTrap(true)
   useEffect(() => { descRef.current?.focus() }, [])
 
-  const dirty = Boolean(description.trim() || result.trim() || followUpDate || files.length || (withOffer && (offerMode === 'new' ? JSON.stringify(offerForm) !== offerStart.current : true)))
-  const canSave = (canSaveActivity({ description, followUpDate, files: [...files, ...uploaded] }) || withOffer) && !pending
+  const errors = followUpOnly
+    ? (followOn && !fuDate ? { followUpDate: 'Choose the due date.' } : {})
+    : validateActivity({ kind, subject, description, date, time, followUpOn: fuOn, followUpDate: fuDate, canFollowUp }, nowLocal())
+
+  const dirty = Boolean(subject.trim() || description.trim() || (fuOn && !followUpOnly) || (fuTitle.trim() && fuTitle.trim() !== defaultTitle)
+    || (withOffer && (offerMode === 'new' ? JSON.stringify(offerForm) !== offerStart.current : true)))
 
   const requestClose = async () => {
     if (pending) return
@@ -88,14 +97,11 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
     onClose()
   }
 
-  const pickKind = (k) => {
-    setKind(k)
-    if (!typeTouched) setFollowUpType(defaultFollowUpType(k))
-  }
-
   const submit = async (e) => {
     e?.preventDefault?.()
-    if (!canSave) return
+    if (pending) return
+    setTried(true)
+    if (Object.keys(errors).length) return
     // The offer part follows the Revise offer rules: refused when empty or identical to the current version.
     let offer = null
     if (withOffer) {
@@ -117,19 +123,11 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
     setPending(true); setError('')
     try {
       const res = await onSave({
-        kind, date, description, result,
-        followUpDate: canFollowUp ? followUpDate : '', followUpType,
-        files, alreadyUploaded: uploaded, offer,
+        kind, date: kind === 'Note' ? start.day : date, time: kind === 'Note' ? '' : time,
+        subject: kind === 'Email' ? subject.trim() : '', description: description.trim(),
+        followUpDate: followOn ? fuDate : '', followUpTitle: followOn ? (fuTitle.trim() || defaultTitle) : '',
+        offer, followUpOnly,
       })
-      if (res?.ok === false) {
-        // Some files failed: keep the dialog, drop the ones that went through.
-        setUploaded(res.uploaded)
-        setFiles(res.remaining)
-        const n = res.remaining.length
-        setError(`${n} file${n > 1 ? 's' : ''} could not be uploaded (too large, empty, or a connection problem). Nothing else was saved — try again, or remove the file.`)
-        setPending(false)
-        return
-      }
       onClose(res?.entryId)
     } catch (err) {
       setError(err?.code === 'EMPTY_OFFER' ? EMPTY_OFFER_TEXT : err?.code === 'NO_CHANGE' ? 'This offer is the same as the current version. Use an existing version instead.' : (err?.message || 'Could not save. Please try again.'))
@@ -142,20 +140,19 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); submit(); return }
     if (e.target.tagName === 'INPUT') e.preventDefault()
   }
+  const err = (k) => (tried && errors[k] ? <FormError>{errors[k]}</FormError> : null)
 
   return (
     <Modal
-      open
+      open sheet
       onClose={requestClose}
-      title="Add activity"
-      size="md"
+      title={followUpOnly ? 'Set follow-up' : 'Add activity'}
+      size="member"
       footer={
         <>
-          <button type="button" onClick={requestClose} className="btn-secondary min-h-10 mr-auto" disabled={pending}>Cancel</button>
-          <BlockedHint reason={!canSave && !pending ? 'Write a note, set a follow-up date, or attach a file' : ''} />
-          <button type="submit" form="add-activity-form" className="btn-primary min-h-10 px-5" disabled={!canSave}
-                  title={!canSave && !pending ? 'Write a note, set a follow-up date, or attach a file' : undefined}>
-            {pending ? 'Saving…' : 'Save'}
+          <button type="button" onClick={requestClose} className="btn-secondary min-h-11" disabled={pending}>Cancel</button>
+          <button type="submit" form="add-activity-form" className="btn-primary min-h-11 px-[18px]" disabled={pending}>
+            {pending ? 'Saving…' : followUpOnly ? 'Save follow-up' : 'Save to History'}
           </button>
         </>
       }
@@ -163,46 +160,51 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
       <form id="add-activity-form" noValidate onSubmit={submit} onKeyDown={onKeyDown}
             className="flex-1 min-h-0 flex flex-col">
         <ModalBody>
-          <div className="space-y-3">
-            <div>
-              <p className="label-base" id="aa-type">Type</p>
-              <div role="group" aria-labelledby="aa-type" className="flex flex-wrap gap-2">
-                {ACTIVITY_KINDS.map((k) => (
-                  <button key={k} type="button" aria-pressed={kind === k} onClick={() => pickKind(k)}
-                    className={`min-h-10 px-3.5 rounded-lg border text-sm font-medium transition-colors duration-120
-                      ${kind === k ? 'bg-teal-50 border-teal-500 text-teal-800'
-                                   : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
-                    {k}
-                  </button>
-                ))}
+          <div className="flex flex-col gap-[18px]">
+            {recordName && (
+              <div className="flex items-center gap-2 -mt-1">
+                <span className="px-2.5 py-[3px] rounded-full text-xs font-semibold bg-[#E3F3F0] text-[#0B6556] whitespace-nowrap">{recordType}</span>
+                <span className="text-[13.5px] text-gray-700">{recordName}</span>
               </div>
-            </div>
+            )}
 
-            <div>
-              <label className="label-base" htmlFor="aa-date">Date</label>
-              <DateField id="aa-date" className={`${field} w-auto`} value={date}
-                     max={today} onChange={(e) => setDate(e.target.value || today)} />
-            </div>
+            {!followUpOnly && (
+              <div className="flex flex-col gap-1.5">
+                <p className="text-[13px] font-semibold" id="aa-type">Type</p>
+                <div role="group" aria-labelledby="aa-type" className="flex w-full rounded-lg border border-gray-300 bg-white overflow-hidden text-[13.5px] font-semibold">
+                  {ACTIVITY_KINDS.map((k) => (
+                    <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setTried(false) }}
+                            className={`min-h-11 px-[18px] transition-colors duration-120 ${kind === k ? 'bg-[#E3F3F0] text-[#0B6556]' : 'bg-white text-gray-700 hover:bg-gray-50'}`}>{k}</button>
+                  ))}
+                </div>
+              </div>
+            )}
 
-            <div>
-              <label className="label-base" htmlFor="aa-desc">Description</label>
-              <textarea id="aa-desc" ref={descRef} rows={3} className={`${field} resize-none`}
-                        placeholder={PLACEHOLDER[kind]} value={description}
-                        onChange={(e) => setDescription(e.target.value)} />
-            </div>
+            {!followUpOnly && kind === 'Email' && (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[13px] font-semibold" htmlFor="aa-subject">Subject<Req /></label>
+                <input id="aa-subject" className={field} value={subject} onChange={(e) => setSubject(e.target.value)}
+                       placeholder="Subject of the email" aria-invalid={tried && Boolean(errors.subject)} />
+                {err('subject')}
+              </div>
+            )}
 
-            <div>
-              <label className="label-base" htmlFor="aa-result">Outcome <span className="text-gray-400 font-normal">(optional)</span></label>
-              <input id="aa-result" className={field} placeholder="Result or next step"
-                     value={result} onChange={(e) => setResult(e.target.value)} />
-            </div>
+            {!followUpOnly && (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[13px] font-semibold" htmlFor="aa-desc">{DESCRIPTION_LABEL[kind]}<Req /></label>
+                <textarea id="aa-desc" ref={descRef} rows={3} className={`${field} min-h-24 resize-none`}
+                          placeholder={PLACEHOLDER[kind]} value={description} aria-invalid={tried && Boolean(errors.description)}
+                          onChange={(e) => setDescription(e.target.value)} />
+                {err('description')}
+              </div>
+            )}
 
-            {offerLead && kind === 'Email' && (
+            {!followUpOnly && offerLead && kind === 'Email' && (
               <div className="rounded-xl border border-gray-200 bg-[#FAFBFC] p-4 flex flex-col gap-3.5" data-testid="email-offer">
                 <label className="flex justify-between items-center gap-3 cursor-pointer" htmlFor="aa-offer">
                   <span className="min-w-0">
                     <span className="block font-bold text-[14.5px]">Offer in this email</span>
-                    <span className="block text-ds-12.5 text-gray-500">Optional. Use it when you sent prices or a proposal.</span>
+                    <span className="block text-ds-12.5 text-gray-500">Optional. Link a version or record a new one.</span>
                   </span>
                   <span className="relative flex-none w-[42px] h-6">
                     <input id="aa-offer" type="checkbox" role="switch" className="peer absolute inset-0 z-10 w-full h-full opacity-0 cursor-pointer m-0" checked={offerOn} onChange={(e) => setOfferOn(e.target.checked)} />
@@ -242,64 +244,70 @@ export function AddActivityDialog({ onClose, onSave, canFollowUp = true, initial
               </div>
             )}
 
-            {canFollowUp && (
-              <div>
-                <p className="label-base" id="aa-fu">Next follow-up <span className="text-gray-400 font-normal">(optional)</span></p>
-                <div role="group" aria-labelledby="aa-fu" className="flex flex-wrap items-center gap-2">
-                  {QUICK_DATES.map((q) => {
-                    const v = quickDate(q.key, followToday)
-                    const on = q.days !== null && followUpDate === v
-                    return (
-                      <button key={q.key} type="button" aria-pressed={on}
-                        onClick={() => {
-                          if (q.days === null) document.getElementById('aa-fu-date')?.focus()
-                          else setFollowUpDate(on ? '' : v)
-                        }}
-                        className={`min-h-10 px-3 rounded-lg border text-sm transition-colors duration-120
-                          ${on ? 'bg-teal-50 border-teal-500 text-teal-800 font-medium'
-                               : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
-                        {q.label}
-                      </button>
-                    )
-                  })}
-                  <DateField id="aa-fu-date" aria-label="Follow-up date" quick className={`${field} w-auto`}
-                         min={followToday} value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} />
+
+            {!followUpOnly && kind !== 'Note' && (
+              <div className="flex flex-col gap-1.5">
+                <p className="text-[13px] font-semibold" id="aa-when">When</p>
+                <div role="group" aria-labelledby="aa-when" className="flex gap-2.5 flex-wrap">
+                  <DateField id="aa-date" aria-label="Date" className={`${field} w-auto min-w-[11rem]`} value={date}
+                             max={start.day} onChange={(e) => setDate(e.target.value || start.day)} />
+                  <TimeField id="aa-time" hideZone className={`${field} w-auto`} value={time} onChange={(e) => setTime(e.target.value)} />
                 </div>
-                {followUpDate && (
-                  <div className="mt-2 flex items-center gap-2">
-                    <label className="text-sm text-gray-500" htmlFor="aa-futype">Follow-up type</label>
-                    <Select id="aa-futype" className={`${field} w-auto`} value={followUpType}
-                            onChange={(e) => { setFollowUpType(e.target.value); setTypeTouched(true) }}>
-                      {FOLLOWUP_KINDS.map((t) => <option key={t}>{t}</option>)}
-                    </Select>
-                  </div>
-                )}
+                {err('when')}
+                {kind === 'Meeting' && <p className="text-ds-12.5 text-gray-500">To plan a future meeting use New meeting on the {recordType.toLowerCase()} page.</p>}
               </div>
             )}
 
-            <div>
-              <p className="label-base">Attach files <span className="text-gray-400 font-normal">(optional)</span></p>
-              <input ref={fileRef} type="file" multiple className="hidden"
-                     onChange={(e) => { setFiles((fs) => [...fs, ...Array.from(e.target.files ?? [])]); e.target.value = '' }} />
-              <button type="button" onClick={() => fileRef.current?.click()} className="btn-secondary min-h-10">
-                <Paperclip size={14} /> Choose files
-              </button>
-              {(files.length > 0 || uploaded.length > 0) && (
-                <ul className="mt-2 space-y-1">
-                  {uploaded.map((n) => (
-                    <li key={'u' + n} className="text-sm text-gray-500 truncate">{n} — uploaded</li>
-                  ))}
-                  {files.map((f, i) => (
-                    <li key={f.name + i} className="flex items-center gap-2 text-sm text-gray-700">
-                      <span className="truncate">{f.name}</span>
-                      <button type="button" aria-label={`Remove ${f.name}`}
-                              onClick={() => setFiles((fs) => fs.filter((_, j) => j !== i))}
-                              className="p-1 rounded text-gray-400 hover:text-red-500 hover:bg-red-50"><X size={14} /></button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            {canFollowUp && (
+              <div className="rounded-xl border border-gray-200 bg-[#FAFBFC] p-4 flex flex-col gap-3.5" data-testid="followup-block">
+                {followUpOnly ? (
+                  <p className="font-bold text-[14.5px]">Follow up</p>
+                ) : (
+                  <label className="flex justify-between items-center gap-3 cursor-pointer" htmlFor="aa-fu-switch">
+                    <span className="min-w-0">
+                      <span className="block font-bold text-[14.5px]">Set a follow-up</span>
+                      <span className="block text-ds-12.5 text-gray-500">Creates a task for this {recordType.toLowerCase()}.</span>
+                    </span>
+                    <span className="relative flex-none w-[42px] h-6">
+                      <input id="aa-fu-switch" type="checkbox" role="switch" className="peer absolute inset-0 z-10 w-full h-full opacity-0 cursor-pointer m-0"
+                             checked={fuOn} onChange={(e) => { setFuOn(e.target.checked); if (e.target.checked && !fuDate) setFuDate(quickDate('tomorrow', followToday)) }} />
+                      <span className="absolute inset-0 rounded-xl bg-gray-300 peer-checked:bg-teal-600 peer-focus-visible:ring-2 peer-focus-visible:ring-teal-600/40 transition-colors" aria-hidden="true" />
+                      <span className={`absolute top-[3px] w-[18px] h-[18px] rounded-full bg-white transition-all ${fuOn ? 'right-[3px]' : 'left-[3px]'}`} aria-hidden="true" />
+                    </span>
+                  </label>
+                )}
+                {fuOn && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <p className="text-[13px] font-semibold" id="aa-fu">Follow up on</p>
+                      <div role="group" aria-labelledby="aa-fu" className="flex flex-wrap gap-2">
+                        {QUICK_DATES.map((q) => {
+                          const v = quickDate(q.key, followToday)
+                          const on = q.days !== null ? fuDate === v : Boolean(fuDate) && !QUICK_DATES.some((o) => o.days !== null && quickDate(o.key, followToday) === fuDate)
+                          return (
+                            <button key={q.key} type="button" aria-pressed={on}
+                              onClick={() => { if (q.days === null) document.getElementById('aa-fu-date')?.focus(); else setFuDate(v) }}
+                              className={`min-h-9 px-3.5 rounded-full border text-[13px] font-semibold transition-colors duration-120
+                                ${on ? 'bg-[#E3F3F0] border-teal-600 text-[#0B6556]' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'}`}>
+                              {q.label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-[13px] font-semibold" htmlFor="aa-fu-date">Due date</label>
+                      <DateField id="aa-fu-date" className={`${field} w-full`} min={followToday} value={fuDate} onChange={(e) => setFuDate(e.target.value)} />
+                      {err('followUpDate')}
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-[13px] font-semibold" htmlFor="aa-fu-title">Task title<span className="font-normal text-gray-500"> optional</span></label>
+                      <input id="aa-fu-title" className={field} value={fuTitle} onChange={(e) => setFuTitle(e.target.value)} />
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
 
             <FormError>{error}</FormError>
           </div>

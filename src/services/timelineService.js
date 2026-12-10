@@ -320,8 +320,14 @@ const localDay = (d) => {
 }
 
 /** Today → now (time is real). Any other day → noon local (time is synthetic). */
-export function occurredAtFor(date) {
+export function occurredAtFor(date, time = '') {
   const today = localDay(new Date())
+  // step118: the dialog's When field gives a real time of day ('HH:MM', local): keep it exactly.
+  if (date && /^\d{2}:\d{2}$/.test(time || '')) {
+    const [y, m, d] = date.split('-').map(Number)
+    const [hh, mm] = time.split(':').map(Number)
+    return { iso: new Date(y, m - 1, d, hh, mm, 0).toISOString(), hasTime: true }
+  }
   if (!date || date === today) return { iso: new Date().toISOString(), hasTime: true }
   const [y, m, d] = date.split('-').map(Number)
   return { iso: new Date(y, m - 1, d, 12, 0, 0).toISOString(), hasTime: false }
@@ -335,10 +341,10 @@ const clip = (s) => (s.length > 120 ? s.slice(0, 120) + '…' : s)
  */
 export async function logActivityEntry({
   entityType, entityId, entityLabel = '', kind, description = '', result = '',
-  activityDate = null, nextFollowupDate = null, followupTaskId = null, files = [], offerVersion = null,
+  activityDate = null, activityTime = '', emailSubject = '', nextFollowupDate = null, followupTaskId = null, files = [], offerVersion = null,
   actorName, actorId = null,
 }) {
-  const { iso, hasTime } = occurredAtFor(activityDate)
+  const { iso, hasTime } = occurredAtFor(activityDate, activityTime)
   const common = {
     actor: actorName, actor_id: actorId, subject: entityLabel,
     entity_type: entityType, entity_id: String(entityId), entity_label: entityLabel,
@@ -349,6 +355,8 @@ export async function logActivityEntry({
     createdAt: new Date().toISOString(),
     // step117a2: the offer version an email carried (stored in the activity's existing metadata JSON; no column needed).
     ...(Number(offerVersion) > 0 ? { offerVersion: Number(offerVersion) } : {}),
+    // step118: an Email carries its subject (stored in the same metadata JSON; no column needed).
+    ...(kind === 'Email' && String(emailSubject).trim() ? { subject: String(emailSubject).trim() } : {}),
   }
   const text = description || result || (files.length ? `Attached: ${files.join(', ')}` : '')
 

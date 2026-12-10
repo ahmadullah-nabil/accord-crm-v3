@@ -1,4 +1,6 @@
 // ─── SecuritySection ──────────────────────────────────────────────────────────
+// step118: live rules are the design's three (10 characters, a letter and a number, matches the confirmation); "Where you are signed
+// in" has "Sign out" (this browser) and "Sign out everywhere else" (Supabase signOut scope "others", with an in-app confirm dialog).
 // step115b Batch 5: design-reference/settings-security.html - "Change password" (current / new / confirm, Show toggles, the live
 // rule list), "This device" (Sign out), and one bar at the bottom (Cancel, Update password).
 //
@@ -12,6 +14,8 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useChangePassword } from '../../hooks/useSettings.js'
+import { signOutOtherDevices } from '../../services/settingsService.js'
+import { useConfirm } from '../../hooks/useConfirm.js'
 import { useAuthStore } from '../../stores/authStore.js'
 import { toast } from '../../stores/toastStore.js'
 import { validatePasswordChange } from '../../lib/passwordChange.js'
@@ -62,6 +66,7 @@ function PasswordInput({ value, onChange, show, onToggle, placeholder, autoCompl
 export function SecuritySection() {
   const passwordMutation = useChangePassword()
   const navigate = useNavigate()
+  const ask = useConfirm()
   const user = useAuthStore((s) => s.user)
   const signOut = useAuthStore((s) => s.logout)
 
@@ -91,6 +96,15 @@ export function SecuritySection() {
     }
   }
 
+  const signOutOthers = async () => {
+    const ok = await ask({
+      title: 'Sign out everywhere else?', body: 'Every other browser and device where you are signed in will be signed out. This browser stays signed in.',
+      confirmLabel: 'Sign out everywhere else', tone: 'warn',
+    })
+    if (!ok) return
+    try { await signOutOtherDevices(); toast.success('Signed out of every other device') } catch (err) { toast.error(err?.message || 'Could not sign out the other devices. Try again.') }
+  }
+
   const cancel = () => { setPw(EMPTY); setTried(false); setServerError({}) }
   const dirty = Boolean(pw.current || pw.next || pw.confirm)
 
@@ -115,10 +129,14 @@ export function SecuritySection() {
         {serverError.form && <p role="alert" className="text-ds-13 text-chip-red">{serverError.form}</p>}
       </SettingCard>
 
-      <SettingCard title="This device">
-        <div className="flex justify-between items-center gap-4">
-          <div className="text-sm">Sign out of Accord CRM on this browser.</div>
+      <SettingCard title="Where you are signed in">
+        <div className="flex justify-between items-center gap-4 flex-wrap">
+          <div className="text-sm"><div className="font-semibold">This browser</div><div className="text-gray-500 text-ds-13">Sign out of Accord CRM here.</div></div>
           <button type="button" className="btn-secondary" onClick={() => { signOut?.(); navigate('/login') }}>Sign out</button>
+        </div>
+        <div className="flex justify-between items-center gap-4 flex-wrap">
+          <div className="text-sm"><div className="font-semibold">Every other device</div><div className="text-gray-500 text-ds-13">Use this if you lost a device or signed in on a shared computer.</div></div>
+          <button type="button" className="btn-secondary" onClick={signOutOthers}>Sign out everywhere else</button>
         </div>
       </SettingCard>
 

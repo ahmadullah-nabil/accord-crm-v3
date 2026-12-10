@@ -25,7 +25,7 @@ export function sortUsers(users, sort) {
   })
 }
 
-export function UsersTable({ users, isLoading, onChangeRole, onEditDetails, onToggleActive, hasFilters = false, mustChangeIds = [], onResetPassword, onClearFilters }) {
+export function UsersTable({ onOpen, users, isLoading, onChangeRole, onEditDetails, onToggleActive, hasFilters = false, mustChangeIds = [], onResetPassword, onClearFilters }) {
   const [sort, setSort] = React.useState({ field: 'name', dir: 'asc' })
   const toggle = (field) => setSort((s) => ({ field, dir: s.field === field && s.dir === 'asc' ? 'desc' : 'asc' }))
 
@@ -48,7 +48,7 @@ export function UsersTable({ users, isLoading, onChangeRole, onEditDetails, onTo
     <GridTable cols={TEAM_COLS} label="Members" overflowVisible
       heads={[<Th key="n" field="name" label="Name" />, <Th key="r" field="role" label="Role" />, <Th key="d" field="department" label="Department" />, 'Manager', 'Status', '']}>
       {sorted.map((user) => (
-        <UserRow key={user.id} user={user} allUsers={users}
+        <UserRow key={user.id} user={user} allUsers={users} onOpen={onOpen ? () => onOpen(user) : undefined}
           mustChange={mustChangeIds.includes(user.id)}
           onChangeRole={() => onChangeRole(user)} onEditDetails={() => onEditDetails(user)}
           onToggleActive={() => onToggleActive(user)}
@@ -58,12 +58,14 @@ export function UsersTable({ users, isLoading, onChangeRole, onEditDetails, onTo
   )
 }
 
-function UserRow({ user, allUsers, mustChange, onChangeRole, onEditDetails, onToggleActive, onResetPassword }) {
+function UserRow({ onOpen, user, allUsers, mustChange, onChangeRole, onEditDetails, onToggleActive, onResetPassword }) {
   const manager = allUsers.find((u) => u.id === user.managerId)
   return (
-    <GridRow cols={TEAM_COLS}>
+    <GridRow cols={TEAM_COLS} onClick={onOpen} className={onOpen ? 'cursor-pointer hover:bg-gray-50' : ''} tabIndex={onOpen ? 0 : undefined}
+             onKeyDown={onOpen ? (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen() } } : undefined}
+             aria-label={onOpen ? `Open ${user.name || user.email}` : undefined}>
       <div className="flex gap-3 items-center">
-        <Avatar name={user.name || user.email || '?'} size="row" tinted />
+        <Avatar src={user.avatarUrl} name={user.name || user.email || '?'} size="row" tinted />
         <div className="min-w-0">
           <div className={`font-semibold truncate ${user.isActive ? '' : 'text-gray-500'}`}>{user.name || '—'}</div>
           <div className="text-ds-12.5 text-gray-500 truncate">{user.email}</div>
@@ -95,7 +97,7 @@ function RowMenu({ name, isActive, onChangeRole, onEditDetails, onResetPassword,
   const run = (fn) => () => { setOpen(false); fn() }
   const item = 'block w-full text-left px-3 py-2.5 text-sm hover:bg-gray-50 rounded-md'
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative" ref={ref} onClick={(e) => e.stopPropagation()}>
       <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} aria-label={`Actions for ${name}`}
               className="text-[18px] leading-none text-gray-500 tracking-[2px] px-1 -my-1 hover:text-gray-900">···</button>
       {open && (

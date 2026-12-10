@@ -1,21 +1,21 @@
 // ─── MemberAddModal ───────────────────────────────────────────────────────────
-// step106 logic, step115b Batch 5 look (design-reference/add-member-dialog.html). Two ways, both server-side:
-//   Send invitation link          name + email + role -> a ONE-TIME link (shown once, 7 days). The person sets their own
-//                                 password. Admin (any role) / AGM (below Admin): the SERVER enforces it.
-//   Create with temporary password  name + email + role + a temporary password -> the person must choose their own at
-//                                 first sign-in. Admin only. The password is shown once.
-// Department and Manager (drawn) show ONLY for 'Send invitation link': create-invite accepts them; create-user has no such
-// input, so for a temporary-password user they are set afterwards from the row menu (Edit details).
-// NOT drawn but kept: the temporary-password box (the function needs one).
-// The button says what happens: nothing is emailed, the admin gets a link to pass on.
+// step118: design-reference/add-member-dialog.html. Full name, Work email, Role, Department, Manager (optional), then three ways in:
+//   email   "Email the invitation"            create-invite with sendEmail: the person gets an email from the company mailbox with a
+//                                             single-use link (7 days). Success: "Invitation sent". If the email fails the invitation
+//                                             still exists: "Member added, email not sent" (Copy link, Try email again).
+//   link    "Copy an invitation link"          create-invite as before: nothing is emailed; the link is shown once.
+//   create  "Create with a temporary password" create-user (Admin only): you share the password, they must change it at first sign-in.
+// Department and Manager travel with every way (create-user takes them too; if that step fails the member exists and the answer says
+// so: set them from the member panel).
 import React, { useState } from 'react'
 import { Modal, ModalBody } from '../ui/Modal.jsx'
 import { FormField, FormError, SelectControl } from '../ui/FormKit.jsx'
 import { ShowOnce } from './ShowOnce.jsx'
+import { InviteResultDialog } from './InviteResultDialog.jsx'
 import { useAuthStore } from '../../stores/authStore.js'
-import { useInviteUser } from '../../hooks/useInvitations.js'
+import { useInviteUser, useReissueInvite } from '../../hooks/useInvitations.js'
 import { useCreateUserWithPassword } from '../../hooks/useAccountAdmin.js'
-import { INVITE_ROLES, INVITE_DAYS, canInviteRole, buildInviteUrl } from '../../lib/inviteRules.js'
+import { INVITE_ROLES, canInviteRole, buildInviteUrl } from '../../lib/inviteRules.js'
 import { checkPassword } from '../../lib/passwordRules.js'
 import { PasswordRuleList } from '../auth/PasswordRuleList.jsx'
 import { validateMemberForm, buildInvitePayload } from '../../lib/memberForm.js'
@@ -28,13 +28,22 @@ function randomPassword() {
   return Array.from(buf, (n) => ALPHABET[n % ALPHABET.length]).join('')
 }
 
-function Choice({ checked, onSelect, children }) {
+const WAYS = [
+  { id: 'email',  title: 'Email the invitation',            text: 'They get an email from your company mailbox with a link where they choose their own password.' },
+  { id: 'link',   title: 'Copy an invitation link',         text: 'Nothing is emailed. You share the link yourself. It works once and expires in 7 days.' },
+  { id: 'create', title: 'Create with a temporary password', text: 'You share the password yourself. They must change it at first sign in.', adminOnly: true },
+]
+const SUBMIT = { email: 'Send invitation', link: 'Create invitation link', create: 'Create user' }
+
+function Way({ way, checked, onSelect, disabled }) {
   return (
-    <button type="button" role="radio" aria-checked={checked} onClick={onSelect}
-            className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-ds-13.5
-              ${checked ? 'border-teal-600 bg-teal-50 font-semibold text-teal-800' : 'border-gray-300 bg-white font-medium text-gray-700'}`}>
-      <span className={`w-4 h-4 rounded-full border-2 box-border ${checked ? 'border-teal-600 bg-[radial-gradient(#0E7C6B_45%,#fff_50%)]' : 'border-faint bg-white'}`} />
-      {children}
+    <button type="button" role="radio" aria-checked={checked} onClick={onSelect} disabled={disabled}
+            className={`flex gap-3 items-start text-left w-full p-3.5 rounded-xl border ${checked ? 'border-teal-600 bg-teal-50' : 'border-gray-300 bg-white hover:bg-gray-50'}`}>
+      <span aria-hidden="true" className={`mt-0.5 flex-none w-4 h-4 rounded-full border-2 box-border ${checked ? 'border-teal-600 bg-[radial-gradient(#0E7C6B_45%,#fff_50%)]' : 'border-faint bg-white'}`} />
+      <span className="min-w-0">
+        <span className={`block text-ds-14 ${checked ? 'font-semibold text-teal-800' : 'font-semibold text-gray-900'}`}>{way.title}</span>
+        <span className="block text-ds-12.5 text-gray-500 mt-0.5">{way.text}</span>
+      </span>
     </button>
   )
 }
@@ -44,56 +53,78 @@ export function MemberAddModal({ onClose }) {
   const roles = INVITE_ROLES.filter((r) => canInviteRole(me?.role, r))
   const canCreate = me?.role === 'Admin'
   const invite = useInviteUser()
+  const reissue = useReissueInvite()
   const create = useCreateUserWithPassword()
 
-  const [mode, setMode] = useState('invite')
+  const [mode, setMode] = useState('email')
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [role, setRole] = useState(roles.includes('Employee') ? 'Employee' : roles[0])
   const [password, setPassword] = useState('')
   const [department, setDepartment] = useState('')
   const [managerId, setManagerId] = useState('')
-  const { data: team = [] } = useTeamMembers()   // active CRM users
+  const { data: team = [] } = useTeamMembers()
   const [submitTried, setSubmitTried] = useState(false)
   const [error, setError] = useState('')
-  const [result, setResult] = useState(null)   // { kind: 'invite'|'user', ... } — shown once
+  const [result, setResult] = useState(null)   // shown once: { kind: 'sent' | 'notSent' | 'link' | 'user', ... }
+  const [tryError, setTryError] = useState('')
 
   const busy = invite.isPending || create.isPending
   const errors = validateMemberForm({ fullName, email, mode, password, checkPassword })
+
+  const toResult = (r, sendEmail) => {
+    const base = { url: buildInviteUrl(window.location.origin, r.token), email: r.invite.email, expiresAt: r.invite.expiresAt, id: r.invite.id }
+    if (!sendEmail) return { ...base, kind: 'link' }
+    return r.email?.sent ? { ...base, kind: 'sent' } : { ...base, kind: 'notSent', reason: r.email?.error }
+  }
 
   const submit = async (e) => {
     e.preventDefault()
     setError(''); setSubmitTried(true)
     if (Object.keys(errors).length) return
     try {
-      if (mode === 'invite') {
-        const r = await invite.mutateAsync(buildInvitePayload({ email, fullName, role, department, managerId }))
-        setResult({ kind: 'invite', url: buildInviteUrl(window.location.origin, r.token), email: r.invite.email, expiresAt: r.invite.expiresAt })
+      if (mode === 'create') {
+        const r = await create.mutateAsync({ email: email.trim(), fullName: fullName.trim(), role, password, department: department.trim(), managerId })
+        setResult({ kind: 'user', email: r.user.email, password: r.temporaryPassword, profileUpdated: r.profileUpdated !== false })
       } else {
-        const r = await create.mutateAsync({ email: email.trim(), fullName: fullName.trim(), role, password })
-        setResult({ kind: 'user', email: r.user.email, password: r.temporaryPassword })
+        const sendEmail = mode === 'email'
+        const r = await invite.mutateAsync(buildInvitePayload({ email, fullName, role, department, managerId, sendEmail }))
+        setResult(toResult(r, sendEmail))
       }
     } catch (err) { setError(err.message) }
   }
 
-  const title = result ? (result.kind === 'invite' ? 'Invitation ready' : 'User created') : 'Add member'
-  return (
-    <Modal open onClose={onClose} title={title} size="member">
-      <ModalBody>
-        {result ? (
+  const tryAgain = async () => {
+    setTryError('')
+    try {
+      const r = await reissue.mutateAsync({ id: result.id, sendEmail: true })
+      setResult(toResult(r, true))
+    } catch (err) { setTryError(err.message) }
+  }
+
+  if (result && result.kind !== 'user') {
+    return <InviteResultDialog {...result} title={result.kind === 'link' ? 'Invitation ready' : undefined} onTryAgain={tryAgain} trying={reissue.isPending} tryError={tryError} onClose={onClose} />
+  }
+  if (result) {
+    return (
+      <Modal open onClose={onClose} title="User created" size="member">
+        <ModalBody>
           <div className="space-y-4">
-            {result.kind === 'invite' ? (
-              <ShowOnce label={`Invite link for ${result.email}`} value={result.url}
-                note={`Send this link to the person. It works once. It expires on ${new Date(result.expiresAt).toLocaleDateString()} (${INVITE_DAYS} days). You will not be able to see it again. Make a new one from Invitations if needed.`} />
-            ) : (
-              <ShowOnce label={`Temporary password for ${result.email}`} value={result.password}
-                note="They will be asked to choose a new password at first sign in. You will not be able to see this again." />
-            )}
+            <ShowOnce label={`Temporary password for ${result.email}`} value={result.password}
+              note="They will be asked to choose a new password at first sign in. You will not be able to see this again." />
+            {!result.profileUpdated && <p className="text-ds-13 text-chip-amber m-0">Department or manager could not be saved. Set them from the member panel (Edit details).</p>}
             <div className="flex justify-end"><button type="button" className="btn-primary" onClick={onClose}>Done</button></div>
           </div>
-        ) : (
-          <form onSubmit={submit} className="flex flex-col gap-[18px]" noValidate>
-            <div className="grid grid-cols-2 gap-4">
+        </ModalBody>
+      </Modal>
+    )
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Add member" subtitle="Only Admins can add members." size="member" sheet>
+      <ModalBody>
+        <form onSubmit={submit} className="flex flex-col gap-[18px]" noValidate>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField label="Full name" required error={errors.fullName} submitTried={submitTried}>
               <input className="input-base" value={fullName} onChange={(e) => setFullName(e.target.value)} disabled={busy} placeholder="Farhana Karim" />
             </FormField>
@@ -101,63 +132,46 @@ export function MemberAddModal({ onClose }) {
               <input type="email" className="input-base" value={email} onChange={(e) => setEmail(e.target.value)} disabled={busy} placeholder="farhana@company.com" />
             </FormField>
             <FormField label="Role" required>
-              <SelectControl value={role} onChange={(e) => setRole(e.target.value)} disabled={busy}>
+              <SelectControl aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)} disabled={busy}>
                 {roles.map((r) => <option key={r} value={r}>{r}</option>)}
               </SelectControl>
             </FormField>
-            {mode === 'invite' && (
-              <FormField label="Department">
-                <input className="input-base" value={department} onChange={(e) => setDepartment(e.target.value)} disabled={busy} placeholder="Sales" maxLength={120} />
-              </FormField>
-            )}
-            </div>
-            {mode === 'invite' && (
-              <FormField label={<>Manager<span className="font-normal text-gray-500"> optional</span></>}>
-                <SelectControl value={managerId} onChange={(e) => setManagerId(e.target.value)} disabled={busy}>
-                  <option value="">Choose a manager</option>
-                  {team.filter((m) => m.name).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                </SelectControl>
-              </FormField>
-            )}
+            <FormField label="Department">
+              <input className="input-base" value={department} onChange={(e) => setDepartment(e.target.value)} disabled={busy} placeholder="Sales" maxLength={120} />
+            </FormField>
+          </div>
+          <FormField label={<>Manager<span className="font-normal text-gray-500"> optional</span></>}>
+            <SelectControl aria-label="Manager" value={managerId} onChange={(e) => setManagerId(e.target.value)} disabled={busy}>
+              <option value="">Choose a manager</option>
+              {team.filter((m) => m.name).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </SelectControl>
+          </FormField>
 
-            <div className="flex flex-col gap-1.5">
-              <span className="label-base !mb-0">How should they get access?</span>
-              {canCreate ? (
-                <div className="flex gap-2.5 flex-wrap" role="radiogroup" aria-label="How should they get access?">
-                  <Choice checked={mode === 'invite'} onSelect={() => setMode('invite')}>Send invitation link</Choice>
-                  <Choice checked={mode === 'create'} onSelect={() => setMode('create')}>Create with temporary password</Choice>
+          <div className="flex flex-col gap-2">
+            <span className="label-base !mb-0">How should they get access?</span>
+            <div className="flex flex-col gap-2" role="radiogroup" aria-label="How should they get access?">
+              {WAYS.filter((w) => !w.adminOnly || canCreate).map((w) => <Way key={w.id} way={w} checked={mode === w.id} onSelect={() => setMode(w.id)} disabled={busy} />)}
+            </div>
+          </div>
+
+          {mode === 'create' && (
+            <div>
+              <FormField label="Temporary password" required error={errors.password} submitTried={submitTried}>
+                <div className="flex gap-2">
+                  <input className="input-base flex-1 font-mono text-xs" value={password} onChange={(e) => setPassword(e.target.value)} disabled={busy} autoComplete="off" />
+                  <button type="button" className="btn-secondary shrink-0" onClick={() => setPassword(randomPassword())} disabled={busy}>Generate</button>
                 </div>
-              ) : (
-                <div className="flex gap-2.5"><Choice checked onSelect={() => {}}>Send invitation link</Choice></div>
-              )}
-              <p className="text-ds-12.5 text-gray-500">
-                {mode === 'invite'
-                  ? `You get a one-time link, valid ${INVITE_DAYS} days, where they choose their own password. Nothing is emailed: you pass the link on yourself.`
-                  : 'With a temporary password, you share it yourself and they must change it at first sign in.'}
-              </p>
+              </FormField>
+              <div className="mt-2"><PasswordRuleList password={password} email={email} name={fullName} /></div>
             </div>
+          )}
 
-            {mode === 'create' && (
-              <div>
-                <FormField label="Temporary password" required error={errors.password} submitTried={submitTried}>
-                  <div className="flex gap-2">
-                    <input className="input-base flex-1 font-mono text-xs" value={password} onChange={(e) => setPassword(e.target.value)} disabled={busy} autoComplete="off" />
-                    <button type="button" className="btn-secondary shrink-0" onClick={() => setPassword(randomPassword())} disabled={busy}>Generate</button>
-                  </div>
-                </FormField>
-                <div className="mt-2"><PasswordRuleList password={password} email={email} name={fullName} /></div>
-              </div>
-            )}
-
-            {error && <FormError>{error}</FormError>}
-            <div className="flex justify-end gap-2.5 border-t border-gray-200 pt-4">
-              <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
-              <button type="submit" className="btn-primary" disabled={busy}>
-                {busy ? 'Working…' : mode === 'invite' ? 'Create invitation link' : 'Create user'}
-              </button>
-            </div>
-          </form>
-        )}
+          {error && <FormError>{error}</FormError>}
+          <div className="flex justify-end gap-2.5 border-t border-gray-200 pt-4">
+            <button type="button" className="btn-secondary min-h-11" onClick={onClose} disabled={busy}>Cancel</button>
+            <button type="submit" className="btn-primary min-h-11" disabled={busy}>{busy ? 'Working…' : SUBMIT[mode]}</button>
+          </div>
+        </form>
       </ModalBody>
     </Modal>
   )

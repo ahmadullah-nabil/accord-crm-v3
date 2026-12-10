@@ -16,8 +16,9 @@ export function validateMemberForm({ fullName, email, mode, password, checkPassw
 // step115b Batch 5 (owner answer 6): the body sent to the EXISTING create-invite function. Department and Manager are
 // optional and only travel on the invitation path; the temporary-password path never sends them.
 // create-invite reads `department` and `managerId` from the body (supabase/functions/create-invite).
-export function buildInvitePayload({ email, fullName, role, department, managerId }) {
+export function buildInvitePayload({ email, fullName, role, department, managerId, sendEmail = false }) {
   const p = { email: String(email ?? '').trim(), fullName: String(fullName ?? '').trim(), role }
+  if (sendEmail) p.sendEmail = true   // step118: also e-mail the link (create-invite)
   const d = String(department ?? '').trim()
   if (d) p.department = d.slice(0, 120)
   if (managerId) p.managerId = managerId

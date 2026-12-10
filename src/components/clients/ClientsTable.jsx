@@ -10,6 +10,7 @@
 // than the client has. The hint never blocks anything.
 
 import React from 'react'
+import { defaultCurrency } from '../../lib/companyDefaults.js'
 import { useNavigate } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 import { useClientsStore } from '../../stores/clientsStore.js'
@@ -24,6 +25,7 @@ import { statusColor, fmtDate } from '../../lib/clientsData.js'
 import { useClientColumnsStore } from '../../stores/listColumnsStore.js'
 import { CLIENT_COLUMNS, scaledWidths } from '../../lib/listColumns.js'
 import { visibleColumns } from '../../lib/tableColumns.js'
+import { useRowsPerPage } from '../../hooks/useUserPrefs.js'
 import { effectiveContractEnd, daysLeft, daysLeftBadge, reminderSummary, renewalNotRecorded, countedClients } from '../../lib/clientOffboarding.js'
 
 const Dash = () => <span className="text-faint">—</span>
@@ -84,6 +86,7 @@ export function ClientsTable({ clients = [], isLoading = false }) {
   const { sortField, sortDir, setSort, viewFilter } = useClientsStore()
   const navigate = useNavigate()
   const choice = useClientColumnsStore((s) => s.columns)
+  const rowsPagination = useRowsPerPage()   // step118: Settings → Preferences → Rows per page
   const openDetail = (id) => navigate(`/clients/${id}`)   // step085: full page, not a side panel
 
   if (viewFilter === 'ending') return <EndingSoonTable clients={clients} isLoading={isLoading} />
@@ -94,7 +97,7 @@ export function ClientsTable({ clients = [], isLoading = false }) {
       key: 'name', label: 'Client', sortable: true, width: '19.6%', cellStyle: { paddingLeft: 16, paddingRight: 4 },
       render: (c) => (
         <div className="flex items-center gap-3 min-w-0">
-          <Avatar name={c.name || 'Client'} size="row" tinted />
+          <Avatar name={c.name || 'Client'} size="row" tinted photo={false} />
           {c.name
             ? <span className="font-semibold text-gray-900 truncate">{c.name}</span>
             : <span className="text-gray-500 italic">Unnamed client</span>}
@@ -133,7 +136,7 @@ export function ClientsTable({ clients = [], isLoading = false }) {
   const counted = countedClients(clients)
   const monthlyByCur = {}
   for (const c of counted) {
-    const cur = (c.currency || 'BDT').toUpperCase()
+    const cur = (c.currency || defaultCurrency()).toUpperCase()
     monthlyByCur[cur] = (monthlyByCur[cur] ?? 0) + (c.termsMonthly ?? amountOrZero(c))   // same figure the Monthly column shows
   }
   const monthlyText = Object.entries(monthlyByCur).map(([cur, n]) => fmtMoney(n, cur)).join(' · ') || '—'
@@ -141,6 +144,7 @@ export function ClientsTable({ clients = [], isLoading = false }) {
 
   return (
     <DataTable
+      pagination={rowsPagination}
       columns={columns}
       rows={clients}
       isLoading={isLoading}
@@ -170,7 +174,7 @@ export function EndingSoonTable({ clients = [], isLoading = false }) {
     { key: 'name', label: 'Client', width: '23%', cellStyle: { paddingLeft: 16, paddingRight: 4 },
       render: (c) => (
         <div className="flex items-center gap-3 min-w-0">
-          <Avatar name={c.name || 'Client'} size="row" tinted />
+          <Avatar name={c.name || 'Client'} size="row" tinted photo={false} />
           <div className="min-w-0">
             <div className="font-semibold text-gray-900 truncate">{c.name || 'Unnamed client'}</div>
             {c.modules?.length > 0 && <div className="text-ds-12.5 text-gray-500 truncate">{c.modules.join(', ')}</div>}

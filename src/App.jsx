@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 
 import { AppLayout }   from './layouts/AppLayout.jsx'
@@ -6,6 +6,11 @@ import { AuthLayout }  from './layouts/AuthLayout.jsx'
 import { ProtectedRoute } from './router/ProtectedRoute.jsx'
 import { GuestRoute }     from './router/GuestRoute.jsx'
 import { DefaultRedirect } from './router/DefaultRedirect.jsx'
+import { useUserPrefsLoader } from './hooks/useUserPrefs.js'
+import { useTeamMembers } from './hooks/useTeam.js'
+import { useCompanySettings } from './hooks/useSettings.js'
+import { useAvatarStore } from './stores/avatarStore.js'
+import { setCompanyDefaults } from './lib/companyDefaults.js'
 import { useAuthStore } from './stores/authStore.js'
 import { gateDecision } from './lib/passwordGate.js'
 import { ForcePasswordChangePage } from './pages/auth/ForcePasswordChangePage.jsx'
@@ -49,9 +54,21 @@ function GateOnly({ children }) {
     ? <ForcePasswordChangePage /> : children
 }
 
+// step118: the person's notification switches and preferences load once per sign-in, for the whole app (the "/" redirect needs them too).
+function PrefsLoader() {
+  useUserPrefsLoader()
+  // Profile photos by name (Avatar) and the company's default currency and VAT rate (plain code reads them from lib/companyDefaults.js).
+  const { data: members } = useTeamMembers()
+  const { data: company } = useCompanySettings()
+  useEffect(() => { useAvatarStore.getState().setFromMembers(members) }, [members])
+  useEffect(() => { setCompanyDefaults({ currency: company?.currency, vatRate: company?.defaultVatRate }) }, [company?.currency, company?.defaultVatRate])
+  return null
+}
+
 export default function App() {
   return (
     <BrowserRouter>
+      <PrefsLoader />
       <Routes>
         {/* Root redirect — honours Settings → Preferences → default module */}
         <Route

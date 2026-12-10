@@ -43,7 +43,7 @@ export const LEAD_COLUMNS = [
       const sub = [l.company && !ctx.has('name') ? l.name : '', ctx.has('designation') ? '' : l.designation].filter(Boolean).join(' · ')
       return (
         <div className="flex items-center gap-3 min-w-0">
-          <Avatar name={l.company || l.name} size="row" tinted />
+          <Avatar name={l.company || l.name} size="row" tinted photo={false} />
           <div className="min-w-0">
             <p className="font-semibold text-gray-900 truncate">
               {primary || <span className="text-gray-400 italic">Unnamed lead</span>}

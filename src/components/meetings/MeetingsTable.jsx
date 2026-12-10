@@ -11,6 +11,7 @@ import { ListEmpty } from '../ui/ListEmpty.jsx'
 import { useMeetingColumnsStore } from '../../stores/listColumnsStore.js'
 import { MEETING_COLUMNS } from '../../lib/listColumns.js'
 import { visibleColumns } from '../../lib/tableColumns.js'
+import { rowPad } from '../../lib/display.js'
 
 export function MeetingsTable({ meetings, isLoading, tab = 'upcoming' }) {
   const navigate = useNavigate()
@@ -50,7 +51,8 @@ export function MeetingsTable({ meetings, isLoading, tab = 'upcoming' }) {
                     key={m.id} role="row" tabIndex={0}
                     onClick={() => navigate(`/meetings/${m.id}`)}
                     onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); navigate(`/meetings/${m.id}`) } }}
-                    className="flex items-center gap-6 px-4 py-4 border-t border-gray-200 cursor-pointer hover:bg-gray-50"
+                    style={{ paddingTop: rowPad(16), paddingBottom: rowPad(16) }}
+                    className="flex items-center gap-6 px-4 border-t border-gray-200 cursor-pointer hover:bg-gray-50"
                   >
                     {has('when') && <div className="w-16 flex-shrink-0">
                       <p className="text-base font-bold text-gray-900 tnum">{(m.scheduledTime || '').slice(0, 5) || '--:--'}</p>

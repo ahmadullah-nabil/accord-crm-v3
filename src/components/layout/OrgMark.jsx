@@ -12,11 +12,13 @@
 import React, { useState, useEffect } from 'react'
 import { logoCandidates, iconCandidates, initials, iconText } from '../../lib/orgBranding.js'
 
-export function OrgMark({ slug, name, height = 22, variant = 'full', className = '' }) {
+// step118: `logoUrl` (the logo uploaded under Settings, Company) is tried first; if it fails to load the slug files and the initials follow.
+export function OrgMark({ slug, name, height = 22, variant = 'full', className = '', logoUrl = null }) {
   const isIcon = variant === 'icon'
-  const candidates = isIcon ? iconCandidates(slug) : logoCandidates(slug)
+  const base = isIcon ? iconCandidates(slug) : logoCandidates(slug)
+  const candidates = logoUrl ? [{ src: logoUrl }, ...base] : base
   const [idx, setIdx] = useState(0)
-  useEffect(() => { setIdx(0) }, [slug, variant])
+  useEffect(() => { setIdx(0) }, [slug, variant, logoUrl])
 
   const c = candidates[idx]
   if (!c) {

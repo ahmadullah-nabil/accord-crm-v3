@@ -16,9 +16,9 @@ export function GridTable({ cols, heads, label, overflowVisible = false, childre
   )
 }
 
-export function GridRow({ cols, padY = 12, children, ...rest }) {
+export function GridRow({ cols, padY = 12, children, className = '', ...rest }) {
   return (
-    <div role="row" className="grid items-center px-5 border-t border-gray-200" style={{ gridTemplateColumns: cols, paddingTop: padY, paddingBottom: padY }} {...rest}>
+    <div role="row" className={`grid items-center px-5 border-t border-gray-200 ${className}`} style={{ gridTemplateColumns: cols, paddingTop: padY, paddingBottom: padY }} {...rest}>
       {React.Children.map(children, (c, i) => <div role="cell" className="min-w-0" key={i}>{c}</div>)}
     </div>
   )

@@ -1,126 +1,72 @@
 // ─── SettingsPage ─────────────────────────────────────────────────────────────
-//
-// ┌─────────────────────────────────────────────────────────────────────────┐
-// │ step058 — THE PAGE STOPS SCROLLING; THE CONTENT PANE SCROLLS            │
-// ├─────────────────────────────────────────────────────────────────────────┤
-// │ The rail was `sticky top-6` inside a `card p-2` and the content was a    │
-// │ column beside it, so the WINDOW scrolled: on Profile you lost sight of   │
-// │ the section list the moment you reached Locale & Formatting, and the     │
-// │ page header went with it.                                                │
-// │                                                                          │
-// │ Now it is the step055 shape — root `h-full min-h-0 flex`, rail           │
-// │ `shrink-0`, content `flex-1 min-h-0 overflow-y-auto`. The rail and the   │
-// │ heading never move. `AppLayout` already passes `h-full` down, so no      │
-// │ layout change is needed anywhere else.                                   │
-// │                                                                          │
-// │ "EVERYTHING FITS ON ONE SCREEN" MEANS THE PAGE, NOT THE FORM. Profile    │
-// │ alone is a name, an email, a phone, a department, a bio and a locale     │
-// │ block; no honest layout puts all of that plus a nav rail in 700px, and   │
-// │ the four failed calendar heights are what trying looks like. What fits   │
-// │ is the FRAME: nav, heading and pane boundaries stay put, and only the    │
-// │ fields move. Shortening the sections themselves is a different batch,    │
-// │ one section at a time, because each one is a form with its own           │
-// │ validation and its own save state.                                       │
-// │                                                                          │
-// │ THE CARD AROUND THE RAIL IS GONE. A bordered box around a nav is the     │
-// │ same furniture ViewHeader removed from every module toolbar in step036.  │
-// │ The rail is separated by a hairline instead — one border, not four.       │
-// │                                                                          │
-// │ `?section` IS DELIBERATELY NOT ADOPTED HERE, and that is the opposite    │
-// │ of the call made on Members in this same batch. On Members nothing else  │
-// │ owns the tab, so the URL owns it outright. Here `settingsStore` ALREADY  │
-// │ owns `activeSection`; putting it in the URL as well would be one value   │
-// │ with two owners — the ?leadOwner / ?owner tangle, exactly. The mount     │
-// │ effect below stays as the one-way door it already was: the OAuth         │
-// │ callback returns to /settings?section=integrations, the effect reads it  │
-// │ ONCE and hands it to the store, and the store is the owner from then on. │
-// │ Moving this to the URL means REMOVING it from the store, as one batch,   │
-// │ not adding a second writer.                                              │
-// └─────────────────────────────────────────────────────────────────────────┘
+// step118: left rail YOU (Profile, Notifications, Appearance, Security, Preferences) and WORKSPACE (Company, Email sending; Admins),
+// content on the right (max 760px). On a phone the rail is a section selector. The Integrations page is gone: its old address
+// (/settings?section=integrations, which the OAuth callback also returns to) opens Email sending for Admins and Profile for others.
+// `settingsStore` owns the open section; the URL is read once on mount (see step058: one owner, not two).
 
 import React from 'react'
 import { useSettingsStore }       from '../stores/settingsStore.js'
 import { useSettingsPermissions } from '../hooks/usePermissions.js'
+import { useAuthStore }           from '../stores/authStore.js'
+import { isAdmin }                from '../lib/permissions.js'
 import { SettingsSidebar }        from '../components/settings/SettingsSidebar.jsx'
 import { ProfileSection }         from '../components/settings/ProfileSection.jsx'
 import { CompanySection }         from '../components/settings/CompanySection.jsx'
 import { NotificationsSection }   from '../components/settings/NotificationsSection.jsx'
 import { AppearanceSection }      from '../components/settings/AppearanceSection.jsx'
 import { SecuritySection }        from '../components/settings/SecuritySection.jsx'
-import { IntegrationsSection }    from '../components/settings/IntegrationsSection.jsx'
 import { EmailSendingCard }       from '../components/settings/EmailSendingCard.jsx'
 import { PreferencesSection }     from '../components/settings/PreferencesSection.jsx'
 import { SETTINGS_SECTIONS }      from '../lib/settingsData.js'
 import { Select } from '../components/ui/Select.jsx'
 
-// step116 Batch 4: the Integrations pane is the Integrations card plus the read-only Email sending card (Admin only, hidden for others).
-function IntegrationsPane() {
-  return (<><IntegrationsSection /><EmailSendingCard /></>)
-}
-
 const ALL_SECTIONS = {
   profile:       ProfileSection,
-  company:       CompanySection,
   notifications: NotificationsSection,
   appearance:    AppearanceSection,
   security:      SecuritySection,
-  integrations:  IntegrationsPane,
   preferences:   PreferencesSection,
+  company:       CompanySection,
+  email:         EmailSendingCard,
 }
 
-// Sections restricted to admin-level users
-const ADMIN_ONLY_SECTIONS = new Set(['company'])
+/** Which sections this person may open (the server enforces the same: RLS on company_settings, the email-sending function). */
+export function visibleSectionIds({ canEditCompany, admin }) {
+  return Object.keys(ALL_SECTIONS).filter((id) => (id === 'company' ? canEditCompany : id === 'email' ? admin : true))
+}
+
+/** Maps an address's ?section= to a section id: the old 'integrations' page now means Email sending (Admins) or Profile. */
+export function requestedSection(requested, { admin }) {
+  if (requested === 'integrations') return admin ? 'email' : 'profile'
+  return requested && ALL_SECTIONS[requested] ? requested : null
+}
 
 export function SettingsPage() {
   const { activeSection, setActiveSection } = useSettingsStore()
   const perms = useSettingsPermissions()
+  const admin = isAdmin(useAuthStore((s) => s.user))
 
-  // The OAuth callback redirects back to /settings?section=integrations so the
-  // user lands on the section they started from rather than on Profile.
-  // Read ONCE, on mount — see the header note on ownership.
   React.useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get('section')
-    if (requested && ALL_SECTIONS[requested]) setActiveSection(requested)
+    const wanted = requestedSection(new URLSearchParams(window.location.search).get('section'), { admin })
+    if (wanted) setActiveSection(wanted)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const visibleSections = Object.fromEntries(
-    Object.entries(ALL_SECTIONS).filter(([key]) =>
-      !ADMIN_ONLY_SECTIONS.has(key) || perms.canEditCompany
-    )
-  )
-
-  const effectiveSection = visibleSections[activeSection] ? activeSection : 'profile'
-  const ActiveComponent  = visibleSections[effectiveSection] || ProfileSection
-
+  const ids = visibleSectionIds({ canEditCompany: perms.canEditCompany, admin })
+  const effectiveSection = ids.includes(activeSection) ? activeSection : 'profile'
+  const ActiveComponent = ALL_SECTIONS[effectiveSection] || ProfileSection
 
   return (
     <div className="flex flex-col gap-4">
       {/* Mobile section selector: the rail is hidden below sm. */}
       <div className="sm:hidden">
-        <Select
-          className="input-base"
-          aria-label="Settings section"
-          value={effectiveSection}
-          onChange={(e) => setActiveSection(e.target.value)}
-        >
-          {Object.keys(visibleSections).map((key) => (
-            <option key={key} value={key}>
-              {SETTINGS_SECTIONS.find((s) => s.id === key)?.label
-                || key.charAt(0).toUpperCase() + key.slice(1)}
-            </option>
-          ))}
+        <Select className="input-base" aria-label="Settings section" value={effectiveSection} onChange={(e) => setActiveSection(e.target.value)}>
+          {ids.map((key) => (<option key={key} value={key}>{SETTINGS_SECTIONS.find((s) => s.id === key)?.label || key}</option>))}
         </Select>
       </div>
 
-      {/* step115b Batch 5 (settings-*.html): rail 220px + content (max 760px), 28px between, 16px between cards.
-          The page flows and <main> scrolls, as on every other page. */}
       <div className="flex gap-7 items-start">
-        <div className="hidden sm:block w-[220px] flex-none">
-          <SettingsSidebar visibleSections={Object.keys(visibleSections)} />
-        </div>
-        <div className="flex-1 min-w-0 max-w-[760px] flex flex-col gap-4">
-          <ActiveComponent />
-        </div>
+        <div className="hidden sm:block w-[220px] flex-none"><SettingsSidebar visibleSections={ids} /></div>
+        <div className="flex-1 min-w-0 max-w-[760px] flex flex-col gap-4"><ActiveComponent /></div>
       </div>
     </div>
   )

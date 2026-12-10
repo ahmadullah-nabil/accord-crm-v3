@@ -20,7 +20,7 @@ const fnFake = {
   'integration-list': async () => ({ data: { accounts: (globalThis.__integrationAccounts ??= [{ id: 'acc-1', provider: 'google', capabilities: ['email', 'calendar'], status: 'connected', account_email: 'nabil@example.com' }]), catalogue: [{ id: 'google', capabilities: ['email', 'calendar'] }, { id: 'microsoft', capabilities: ['email', 'calendar'] }] }, error: null }),
   'integration-disconnect': async (o) => { log({ table: 'fn:integration-disconnect', op: 'invoke', payload: o?.body }); globalThis.__integrationAccounts = (globalThis.__integrationAccounts ?? []).filter((x) => x.id !== o?.body?.accountId); return { data: { disconnected: true, revokedAtProvider: true }, error: null } },
   'send-meeting-invites': async (o) => { log({ table: 'fn:send-meeting-invites', op: 'invoke', payload: o?.body }); return { data: globalThis.__inviteReply ?? { ok: true, sent: 0, failed: 0, results: [], removed: [], mailConfigured: true }, error: null } },
-  'email-sending': async (o) => { log({ table: 'fn:email-sending', op: 'invoke', payload: o?.body }); return { data: o?.body?.action === 'test' ? (globalThis.__testReply ?? { ok: true, provider: 'zoho', to: 'nabil@accord.example' }) : (globalThis.__emailStatus ?? { ok: true, configured: true, provider: 'zoho', fromAddress: 'crm@accord.example', missing: [], errors: [] }), error: null } },
+  'email-sending': async (o) => { log({ table: 'fn:email-sending', op: 'invoke', payload: o?.body }); return { data: o?.body?.action === 'test' ? (globalThis.__testReply ?? { ok: true, provider: 'zoho', to: 'nabil@accord.example' }) : (globalThis.__emailStatus ?? { ok: true, configured: true, provider: 'zoho', fromAddress: 'ashraf.nabil@accordhrm.com', fromName: 'Accord Technologies Limited', missing: [], errors: [] }), error: null } },
   'oauth-start': async (o) => { log({ table: 'fn:oauth-start', op: 'invoke', payload: o?.body }); return { data: { authUrl: '#oauth-' + o?.body?.provider + '-' + o?.body?.capability }, error: null } },
 }
 
@@ -73,7 +73,8 @@ export const supabase = {
     resend: async () => ({ data: {}, error: null }),
   },
   functions: { invoke: async (name, opts) => { const h = fnFake[name]; return h ? h(opts) : invokeFunction(name, opts) } },
-  storage: { from: () => ({ upload: async () => ({ data: {}, error: null }), getPublicUrl: () => ({ data: { publicUrl: '' } }), remove: async () => ({ data: {}, error: null }), createSignedUrl: async () => ({ data: { signedUrl: '' }, error: null }) }) },
+  __fake: true,
+  storage: { from: (bucket) => ({ upload: async (path) => { log({ table: 'storage:' + bucket, op: 'upload', payload: { path } }); return { data: {}, error: null } }, getPublicUrl: (path) => ({ data: { publicUrl: path ? 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' : '' } }), remove: async (paths) => { log({ table: 'storage', op: 'remove', payload: { paths } }); return { data: {}, error: null } }, createSignedUrl: async () => ({ data: { signedUrl: '' }, error: null }) }) },
   channel: () => { const c = { on: () => c, subscribe: () => c, unsubscribe() {} }; return c },
   removeChannel: async () => {},
   getChannels: () => [],

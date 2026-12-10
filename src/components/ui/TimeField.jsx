@@ -37,7 +37,7 @@ function Column({ items, selected, onPick, label, wide }) {
   )
 }
 
-export function TimeField({ value = '', onChange, timezone = 'Asia/Dhaka', disabled, id, className = 'input-base', placeholder = '3:30 PM', error }) {
+export function TimeField({ value = '', onChange, timezone = 'Asia/Dhaka', disabled, id, className = 'input-base', placeholder = '3:30 PM', error, hideZone = false }) {
   const [text, setText] = useState(format12(value))
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState(null)
@@ -112,7 +112,7 @@ export function TimeField({ value = '', onChange, timezone = 'Asia/Dhaka', disab
           <Clock size={15} />
         </button>
       </span>
-      <div className="text-ds-12.5 text-gray-500 mt-1.5">{timezone || 'Asia/Dhaka'}</div>
+      {!hideZone && <div className="text-ds-12.5 text-gray-500 mt-1.5">{timezone || 'Asia/Dhaka'}</div>}
       {open && pos && createPortal(
         <div ref={pop} role="dialog" aria-label="Select time"
              style={{ position: 'fixed', top: pos.top, left: pos.left, width: WIDTH }}

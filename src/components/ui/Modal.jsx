@@ -54,6 +54,7 @@ const SIZES = {
   sm: 'max-w-[420px]',
   md: 'max-w-[560px]',
   form: 'max-w-[600px]',   // the task / lead dialogs of design-reference (600px)
+  photo: 'max-w-[480px]',  // avatar-upload.html (480px)
   member: 'max-w-[620px]', // add-member-dialog.html (620px)
   lg: 'max-w-[680px]',
   xl: 'max-w-[1180px]',   // the commercial terms dialog (design-reference/terms-dialog.html)
@@ -70,6 +71,7 @@ export function Modal({
   footer,
   children,
   closeOnBackdrop = true,
+  sheet = false,    // step118: on a phone (under 640px) the dialog becomes a full-height sheet
 }) {
   // Escape closes. Registered only while open, so a page with several modals
   // defined never has more than one listener.
@@ -92,7 +94,7 @@ export function Modal({
   if (!open) return null
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+    <div className={`fixed inset-0 z-[100] flex items-center justify-center p-4 ${sheet ? 'max-sm:p-0' : ''}`}>
       {/* `fixed`, not `absolute` — see the header. */}
       <div
         className="fixed inset-0 bg-black/40 backdrop-blur-sm"
@@ -102,6 +104,7 @@ export function Modal({
       <div
         className={`relative bg-white rounded-[16px] shadow-[0_12px_40px_rgba(22,32,42,.25)] p-[26px] gap-[18px]
                     w-full ${SIZES[size] || SIZES.md} max-h-[calc(100vh-2rem)]
+                    ${sheet ? 'max-sm:h-[100dvh] max-sm:max-h-none max-sm:rounded-none max-sm:p-4' : ''}
                     flex flex-col animate-fade-in`}
         role="dialog"
         aria-modal="true"

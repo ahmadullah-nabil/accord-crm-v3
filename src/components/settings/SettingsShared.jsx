@@ -78,7 +78,7 @@ export function StoredPreferenceNote({ children }) {
 
 // ── Two-column form grid ──────────────────────────────────────────────────────
 export function FieldGrid({ children, cols = 2 }) {
-  const gridClass = cols === 1 ? 'flex flex-col gap-4' : 'grid grid-cols-1 sm:grid-cols-2 gap-4'
+  const gridClass = cols === 1 ? 'flex flex-col gap-4' : cols === 3 ? 'grid grid-cols-1 sm:grid-cols-3 gap-4' : 'grid grid-cols-1 sm:grid-cols-2 gap-4'
   return <div className={gridClass}>{children}</div>
 }
 

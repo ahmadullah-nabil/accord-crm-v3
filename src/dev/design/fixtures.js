@@ -220,6 +220,7 @@ clients.push(C(25, 'Offboarded sample Ltd', 60, { status: 'Offboarded', created_
 
 export const tables = {
   client_offboardings,
+  company_settings: [{ org_id: ORG_ID, name: 'Accord Technologies Limited', website: 'accordhrm.com', phone: '+880 2-5566-7788', tax_id: '', address: 'Dhaka', currency: 'BDT', fiscal_year: 'July', default_vat_rate: 15, logo_path: null }],
   lead_offer_versions, client_headcount_months,
   meeting_attendees: meetingAttendees,
   profiles: [{ id: USER_ID, name: 'Nabil', email: 'nabil@example.com', department: 'Accord', avatar_url: null, is_active: true, role: 'Admin' }],

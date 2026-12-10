@@ -13,10 +13,11 @@ import { RowActionsMenu, Checkbox } from '../ui/DataTable.jsx'
 import { useProspectsStore } from '../../stores/prospectsStore.js'
 import { PROSPECT_COLUMNS, visibleColumns, tableMinWidth } from '../../lib/prospectColumns.jsx'
 import { convertBlockReason } from '../../lib/prospectsData.js'
+import { rowPad } from '../../lib/display.js'
 
 const TH = 'sticky top-0 bg-gray-50 font-semibold text-ds-12.5 text-gray-500 whitespace-nowrap'
 const HEAD_PAD = { paddingTop: 12, paddingBottom: 12 }
-const ROW_PAD = { paddingTop: 11, paddingBottom: 11 }
+const ROW_PAD = { paddingTop: rowPad(11), paddingBottom: rowPad(11) }   // step118: follows Settings → Appearance → Table density
 const alignCls = (c) => (c.align === 'right' ? 'text-right' : 'text-left')
 
 export function ProspectsTable({

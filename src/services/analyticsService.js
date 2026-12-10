@@ -26,10 +26,13 @@ import { getClients } from './clientsService.js'
 import { getOffboardings } from './clientOffboardingService.js'
 import { offboardingFigures } from '../lib/analyticsView.js'
 import { listProspects } from './prospectsService.js'
+import { financialYearStart, parseFyKey } from '../lib/financialYear.js'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function rangeToDate(range) {
+  const fy = parseFyKey(range)          // step118: "This financial year" arrives as 'fy:<start month>'
+  if (fy) return financialYearStart(fy, new Date())
   const d = new Date()
   const days = range === '7d' ? 7 : range === '30d' ? 30 : range === '90d' ? 90 : 365
   d.setDate(d.getDate() - days)

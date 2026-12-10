@@ -315,3 +315,62 @@ REGIONS['column-picker'] = [{
   design: (page) => page.locator('div[style*="-10px 30px"]'),
   app: openColumns,
 }]
+
+// ── step118: add-activity.html (the Add activity dialog: Call + follow-up, Note, Email, Meeting) ──
+const openActivity = async (page, kind) => {
+  await page.waitForTimeout(900)
+  await page.getByRole('button', { name: kind === 'Note' ? 'Add note' : 'Log follow-up' }).first().click()
+  const dlg = page.getByRole('dialog', { name: undefined }).last()
+  await dlg.waitFor()
+  if (kind === 'Email' || kind === 'Meeting') await dlg.getByRole('button', { name: kind, exact: true }).click()
+  return dlg
+}
+REGIONS['add-activity'] = [{
+  label: 'call with follow-up', design: panel(0),
+  app: async (page) => {
+    const d = await openActivity(page, 'Call')
+    await d.locator('#aa-desc').fill('Spoke to the HR head. Asked for a revised quote including the salary sheet.')
+    await d.getByRole('switch').last().check({ force: true })
+    await d.getByRole('button', { name: 'Next week' }).click()
+    await page.waitForTimeout(300)
+    return d
+  },
+}, {
+  label: 'note', design: panel(1),
+  app: async (page) => {
+    const d = await openActivity(page, 'Note')
+    await d.locator('#aa-desc').fill('Company incorporation is still in progress. Decision expected in January.')
+    return d
+  },
+}, {
+  label: 'email', design: panel(2),
+  app: async (page) => {
+    const d = await openActivity(page, 'Email')
+    await d.locator('#aa-subject').fill('Financial proposal for Carnival Internet')
+    await d.locator('#aa-desc').fill('Sent the proposal with the payroll scope and the custom salary sheet.')
+    return d
+  },
+}, {
+  label: 'meeting', design: panel(3),
+  app: async (page) => {
+    const d = await openActivity(page, 'Meeting')
+    await d.locator('#aa-desc').fill('Demo went well. Two decision makers joined.')
+    await d.getByRole('switch').last().check({ force: true })
+    await d.getByRole('button', { name: 'Next week' }).click()
+    return d
+  },
+}]
+
+// step118: the photo dialog (design-reference/avatar-upload.html): "Adjust your photo" and "Not accepted".
+const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+const photoDialog = async (page, file) => {
+  await page.getByRole('button', { name: 'Upload photo' }).click()
+  const dlg = page.getByRole('dialog')
+  await dlg.getByTestId('avatar-file').setInputFiles(file)
+  await page.waitForTimeout(500)
+  return dlg
+}
+REGIONS['avatar-upload'] = [
+  { label: 'adjust', design: panel(0), app: (page) => photoDialog(page, { name: 'ok.png', mimeType: 'image/png', buffer: PNG1 }) },
+  { label: 'not accepted', design: panel(2), app: (page) => photoDialog(page, { name: 'photo-large.heic', mimeType: 'image/heic', buffer: Buffer.alloc(8.2 * 1024 * 1024) }) },
+]

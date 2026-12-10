@@ -20,7 +20,8 @@ import { useProspectsStore } from '../stores/prospectsStore.js'
 import { useAuthStore } from '../stores/authStore.js'
 import { useActiveOrg } from '../hooks/useOrganizations.js'
 import { isAdmin, isManager } from '../lib/permissions.js'
-import { loadView, saveView, loadPageSize, savePageSize } from '../lib/prospectView.js'
+import { loadView, saveView } from '../lib/prospectView.js'
+import { useRowsPerPage } from '../hooks/useUserPrefs.js'
 import { PROSPECT_COLUMNS } from '../lib/prospectColumns.jsx'
 import { useColumnPrefs } from '../hooks/useColumnPrefs.js'
 import { emptyDecision } from '../lib/emptyState.js'
@@ -81,12 +82,12 @@ export function ProspectsPage() {
       ...(v.sortField ? { sortField: v.sortField, sortDir: v.sortDir } : {}),
       ...(v.categoryFilter ? { categoryFilter: v.categoryFilter } : {}),
     })
-    // step092: rows per page is the PERSON's choice (not the company's).
-    const size = loadPageSize(window.localStorage, user?.id)
-    if (size !== useProspectsStore.getState().pageSize) useProspectsStore.setState({ pageSize: size })
     setHydrated(true)
   }, [orgId, user?.id])
-  const onPageSize = (n) => { setPageSize(n); savePageSize(window.localStorage, user?.id, n) }
+  // step118: rows per page is the person's setting (Settings → Preferences), the same for every list; the footer changes it.
+  const { pageSize: prefPageSize, onPageSize: savePageSizePref } = useRowsPerPage()
+  useEffect(() => { if (prefPageSize !== useProspectsStore.getState().pageSize) setPageSize(prefPageSize) }, [prefPageSize, setPageSize])
+  const onPageSize = (n) => { setPageSize(n); savePageSizePref(n) }
   useEffect(() => {
     if (catsLoading || categoryFilter.length === 0) return
     if (!allCats.some((c) => c.id === categoryFilter[0])) setCategoryFilter([])   // category was removed

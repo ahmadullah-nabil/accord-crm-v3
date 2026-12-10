@@ -21,6 +21,7 @@
 // writes are role-scoped by the 032 policies. org_id is never sent from here —
 // the column DEFAULT (current_org_id()) fills it from the JWT.
 
+import { defaultCurrency } from '../lib/companyDefaults.js'
 import { supabase }        from '../lib/supabaseClient.js'
 import { throwClassified } from '../lib/supabaseErrors.js'
 import { getAllActiveTerms } from './commercialTermsService.js'
@@ -312,7 +313,7 @@ export async function convertLeadToClient(lead, user) {
     contactId:    lead.contactId,
     leadId:       lead.id,
     status:       'Active',
-    currency:     'BDT',
+    currency:     defaultCurrency(),   // step118: the company's default currency (Settings, Company)
     headcount:    lead.headcount ?? null,   // step078
     pricingModel: mmc > 0 ? 'fixed' : null,
     fixedFee:     mmc > 0 ? mmc : null,

@@ -31,13 +31,18 @@ export async function callFunction(name, body = {}) {
 
 // ── Invite links ─────────────────────────────────────────────────────────────
 export const createInvite  = (body) => callFunction('create-invite', body)   // body: { email, fullName, role, department?, managerId? } (see lib/memberForm buildInvitePayload)
-export const reissueInvite = (id) => callFunction('create-invite', { reissueId: id })
+/** A NEW link for an invitation (the old one stops working). { sendEmail: true } also e-mails it (Resend email / Send again). */
+export const reissueInvite = (arg) => {
+  const { id, sendEmail } = typeof arg === 'string' ? { id: arg, sendEmail: false } : arg
+  return callFunction('create-invite', { reissueId: id, ...(sendEmail ? { sendEmail: true } : {}) })
+}
 export const revokeInvite  = (id) => callFunction('revoke-invite', { id })
 export const previewInvite = (token) => callFunction('accept-invite', { action: 'preview', token })
 export const acceptInvite  = (token, password) => callFunction('accept-invite', { action: 'accept', token, password })
 
 // ── Admin-created users ──────────────────────────────────────────────────────
-export const createUserWithPassword = ({ email, fullName, role, password }) => callFunction('create-user', { email, fullName, role, password })
+export const createUserWithPassword = ({ email, fullName, role, password, department, managerId }) =>
+  callFunction('create-user', { email, fullName, role, password, ...(department ? { department } : {}), ...(managerId ? { managerId } : {}) })
 export const resetUserPassword = (userId, password) => callFunction('reset-user-password', { userId, password })
 
 /** After supabase.auth.updateUser({ password }): the server clears the flag only if that password now works. */

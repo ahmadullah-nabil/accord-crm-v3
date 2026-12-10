@@ -81,6 +81,7 @@ export function rowTitle(r) {
   if (r.source?.type === 'task') return `${r.kind === 'followup' ? 'Follow-up' : 'Task'}: ${r.description}`
   if (r.kind === 'system') return r.description
   if (r.kind === 'email' && !r.evType) return `Email sent: ${r.description}`
+  if (r.evType === 'followup_logged' && r.kind === 'email' && r.subject) return `Email sent: ${r.subject}`   // step118: the subject the dialog asked for
   if (r.evType === 'followup_logged') return `${KIND_VERB[r.kind] ?? 'Follow-up'} logged`
   if (r.evType === 'followup_scheduled') return `${KIND_VERB[r.kind] ?? 'Follow-up'} follow-up scheduled`
   return r.description || KIND_LABEL[r.kind] || 'Update'

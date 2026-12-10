@@ -236,12 +236,12 @@ export function useProspectFollowUp(prospect) {
   const user = useAuthStore((s) => s.user)
   const createTask = useCreateTask()
   const refresh = useProspectRefresh()
-  const saveActivity = async ({ followUpDate, followUpType, description, result }) => {
+  const saveActivity = async ({ followUpDate, followUpTitle }) => {
     if (!followUpDate) throw new Error('Pick a follow-up date.')
     await createTask.mutateAsync({
-      title:        `${followUpType} follow-up — ${prospect.company}`,
-      description:  (result || description || '').slice(0, 500),
-      type:         followUpType === 'Call' ? 'Call' : 'Follow-up',
+      title:        followUpTitle || `Follow-up, ${prospect.company}`,
+      description:  '',
+      type:         'Follow-up',
       status:       'Todo',
       priority:     'Medium',
       dueDate:      followUpDate,

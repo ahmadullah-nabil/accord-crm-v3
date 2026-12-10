@@ -18,7 +18,7 @@ export function HeaderCard({ client, today }) {
   return (
     <div className={`${CARD} p-6 flex flex-wrap gap-x-6 gap-y-5 items-center justify-between`}>
       <div className="flex gap-[18px] items-center min-w-0 flex-1 basis-[260px]">
-        <Avatar name={client.name || 'Client'} size="xl" />
+        <Avatar name={client.name || 'Client'} size="xl" photo={false} />
         <div className="flex flex-col gap-2 min-w-0">
           <h1 className="m-0 text-[26px] leading-[1.2] font-bold text-gray-900 font-sans">{client.name || 'Unnamed client'}</h1>
           <div className="flex gap-2 items-center flex-wrap">

@@ -65,6 +65,7 @@ export const DATE_RANGES = [
   { value: '30d', label: 'Last 30 days' },
   { value: '90d', label: 'Last 90 days' },
   { value: '1y',  label: 'This year'    },
+  { value: 'fy',  label: 'This financial year' },
 ]
 
 import { shortMoney } from './money.js'

@@ -246,7 +246,7 @@ function ClientDetail({ client }) {
       {reactivateOpen && <ReactivateDialog client={client} onClose={() => setReactivateOpen(false)} />}
       {dialogOpen && (
         <AddActivityDialog
-          canFollowUp={canEdit} initialKind="Note" onSave={actions.saveActivity}
+          canFollowUp={canEdit} initialKind="Note" onSave={actions.saveActivity} recordType="Client" recordName={client.name}
           onClose={(entryId) => { setDialogOpen(false); flash(entryId) }}
         />
       )}

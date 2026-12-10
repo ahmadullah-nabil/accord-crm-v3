@@ -29,6 +29,8 @@ export interface EmailInput {
   links?: { yes: string; maybe: string; no: string }
   /** Reminder only: the text of the Join button, e.g. "Join Google Meet". */
   joinLabel?: string
+  /** step118: public https address of the company logo (Settings → Company), drawn at the top. Omit when there is none. */
+  logoUrl?: string | null
 }
 
 const esc = (s: unknown) =>
@@ -107,10 +109,13 @@ export function buildMeetingEmail(i: EmailInput): { subject: string; text: strin
        </tr></table>`
     : ''
 
+  const logo = isHttp(i.logoUrl) ? `<p style="margin:0 0 20px"><img src="${esc(i.logoUrl!.trim())}" alt="" height="40" style="display:block;height:40px;width:auto;max-width:200px;border:0"></p>
+` : ''
+
   const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#F4F6F8;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #E2E7EC;border-radius:12px"><tr><td style="padding:28px 32px">
-<p style="margin:0 0 16px;font-size:15px;color:#1B232B">${esc(hello)}</p>
+${logo}<p style="margin:0 0 16px;font-size:15px;color:#1B232B">${esc(hello)}</p>
 <p style="margin:0 0 20px;font-size:15px;color:#1B232B">${esc(leadText)}</p>
 <h1 style="margin:0 0 16px;font-size:22px;line-height:1.25;color:#1B232B;${cancelled ? 'text-decoration:line-through;' : ''}">${esc(i.title)}</h1>
 <table role="presentation" cellpadding="0" cellspacing="0">${detailRows}</table>

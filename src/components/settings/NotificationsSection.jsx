@@ -1,131 +1,44 @@
-import React, { useState, useEffect } from 'react'
-import { useNotificationSettings, useUpdateNotifications } from '../../hooks/useSettings.js'
-import { Skeleton } from '../ui/Skeleton.jsx'
-import {
-  SettingCard, ToggleRow, SaveBar, SectionDivider, Field,
-} from './SettingsShared.jsx'
-import { DIGEST_FREQUENCIES } from '../../lib/settingsData.js'
-import { Select } from '../ui/Select.jsx'
+// ─── NotificationsSection ─────────────────────────────────────────────────────
+// step118: design-reference/settings-notifications.html. Bell (three switches the bell and the Notifications page obey) and Email
+// (two switches the meeting e-mail functions obey for a CRM user). Saved to user_preferences.notifications (own row).
+// Not shown, because nothing in the app produces them: "Follow-ups due" and "Emails that failed to send" (see handover 55).
+import React, { useState } from 'react'
+import { useUserPrefsStore } from '../../stores/userPrefsStore.js'
+import { useSaveUserPrefs } from '../../hooks/useUserPrefs.js'
+import { SettingsBlock, SettingsGroup, ToggleRow, SaveBar } from './SettingsShared.jsx'
+
+const BELL = [
+  ['bellMeetingAnswers', 'Meeting answers', 'When someone replies Yes, Maybe or No to a meeting you organized.'],
+  ['bellOverdueTasks', 'Overdue tasks', 'One notification per overdue task, with the days overdue.'],
+  ['bellContractsEnding', 'Contracts ending soon', 'At 90, 60 and 30 days before a client contract ends.'],
+]
+const EMAIL = [
+  ['emailMeetingReminders', 'Meeting reminders', 'Email me 30 minutes before a meeting I am invited to.'],
+  ['emailMeetingChanges', 'Meeting changes', 'Email me when a meeting I am invited to is moved or cancelled.'],
+]
 
 export function NotificationsSection() {
-  const { data: prefs, isLoading } = useNotificationSettings()
-  const updateMutation = useUpdateNotifications()
-
-  const [form, setForm]   = useState(null)
-  const [dirty, setDirty] = useState(false)
-
-  useEffect(() => {
-    if (prefs && !form) setForm({ ...prefs })
-  }, [prefs])
-
-  if (isLoading || !form) return <NotifSkeleton />
-
-  const toggle = (field) => (val) => {
-    setForm((f) => ({ ...f, [field]: val }))
-    setDirty(true)
-  }
-
-  const setField = (field) => (e) => {
-    setForm((f) => ({ ...f, [field]: e.target.value }))
-    setDirty(true)
-  }
-
-  const handleSave = async () => {
-    await updateMutation.mutateAsync(form)
-    setDirty(false)
-  }
-
-  const handleCancel = () => {
-    setForm({ ...prefs })
-    setDirty(false)
-  }
+  const saved = useUserPrefsStore((s) => s.notifications)
+  const loaded = useUserPrefsStore((s) => s.loaded)
+  const { saveNotifications } = useSaveUserPrefs()
+  const [form, setForm] = useState(null)
+  const cur = form ?? saved
+  const dirty = form !== null && Object.keys(saved).some((k) => form[k] !== saved[k])
+  const set = (key) => (val) => setForm({ ...cur, [key]: val })
+  const row = ([key, label, description]) => <ToggleRow key={key} label={label} description={description} checked={cur[key]} onChange={set(key)} disabled={!loaded} />
 
   return (
-    <div className="space-y-4">
-      {/* Email notifications */}
-      <SettingCard
-        title="Email Notifications"
-      >
-        <ToggleRow
-          label="Lead assigned to me"
-          description="When a lead is assigned to you by a manager"
-          checked={form.emailOnLeadAssigned}
-          onChange={toggle('emailOnLeadAssigned')}
-        />
-        <ToggleRow
-          label="Task due today"
-          description="Morning digest of tasks due today"
-          checked={form.emailOnTaskDue}
-          onChange={toggle('emailOnTaskDue')}
-        />
-        <ToggleRow
-          label="Meeting reminder"
-          description="30-minute reminder before any scheduled meeting"
-          checked={form.emailOnMeetingReminder}
-          onChange={toggle('emailOnMeetingReminder')}
-        />
-        <ToggleRow
-          label="Team activity"
-          description="Updates from teammates: new contacts, stage moves"
-          checked={form.emailOnTeamActivity}
-          onChange={toggle('emailOnTeamActivity')}
-        />
-        <ToggleRow
-          label="System updates"
-          description="Release notes, maintenance windows, and announcements"
-          checked={form.emailOnSystemUpdate}
-          onChange={toggle('emailOnSystemUpdate')}
-        />
-
-        <SectionDivider label="Digest frequency" />
-
-        <Field label="Email digest frequency">
-          <Select className="input-base" value={form.digestFrequency} onChange={setField('digestFrequency')}>
-            {DIGEST_FREQUENCIES.map((d) => (
-              <option key={d.value} value={d.value}>{d.label}</option>
-            ))}
-          </Select>
-        </Field>
-
-        <SaveBar
-          onSave={handleSave}
-          onCancel={handleCancel}
-          isPending={updateMutation.isPending}
-          isDirty={dirty}
-        />
-      </SettingCard>
-
-      {/* In-app / push notifications */}
-      <SettingCard
-        title="In-App Notifications"
-      >
-        <ToggleRow label="Lead activity"     description="New leads and stage changes" checked={form.pushLeads}     onChange={toggle('pushLeads')} />
-        <ToggleRow label="Task reminders"    description="Overdue and upcoming tasks"  checked={form.pushTasks}     onChange={toggle('pushTasks')} />
-        <ToggleRow label="Meeting alerts"    description="Upcoming and cancelled meetings" checked={form.pushMeetings} onChange={toggle('pushMeetings')} />
-        <ToggleRow label="System messages"   description="CRM updates and announcements" checked={form.pushSystem}  onChange={toggle('pushSystem')} />
-
-        <SaveBar
-          onSave={handleSave}
-          onCancel={handleCancel}
-          isPending={updateMutation.isPending}
-          isDirty={dirty}
-        />
-      </SettingCard>
+    <div className="flex flex-col gap-4">
+      <SettingsBlock title="Bell notifications" description="What appears under the bell in the top bar.">
+        <SettingsGroup className="!border-0 !rounded-none [&>div]:!py-4 border-t">{BELL.map(row)}</SettingsGroup>
+      </SettingsBlock>
+      <SettingsBlock title="Email" description="Sent from your company mailbox.">
+        <SettingsGroup className="!border-0 !rounded-none [&>div]:!py-4">{EMAIL.map(row)}</SettingsGroup>
+        <p className="text-ds-12.5 text-gray-500 m-0">Guests outside the company always get the emails for meetings they are invited to.</p>
+      </SettingsBlock>
+      <SaveBar isDirty={dirty} isPending={false} onSave={async () => { await saveNotifications(form); setForm(null) }} onCancel={() => setForm(null)} />
     </div>
   )
 }
 
-function NotifSkeleton() {
-  return (
-    <div className="card p-6 space-y-4">
-      <Skeleton className="h-4 w-40 mb-1" />
-      <Skeleton className="h-3 w-72 mb-5" />
-      {Array.from({ length: 5 }).map((_, i) => (
-        <div key={i} className="flex items-center justify-between py-3 border-b border-gray-50">
-          <div className="space-y-1.5"><Skeleton className="h-3.5 w-40" /><Skeleton className="h-3 w-60" /></div>
-          <Skeleton className="w-9 h-5 rounded-full flex-shrink-0" />
-        </div>
-      ))}
-    </div>
-  )
-}
+export default NotificationsSection

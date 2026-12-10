@@ -7,7 +7,7 @@ import React from 'react'
 import { useSettingsStore } from '../../stores/settingsStore.js'
 import { SETTINGS_SECTIONS } from '../../lib/settingsData.js'
 
-const WORKSPACE_IDS = new Set(['company', 'integrations'])
+const WORKSPACE_IDS = new Set(['company', 'email'])   // step118: the Workspace group is for Admins
 
 export function SettingsSidebar({ visibleSections }) {
   const { activeSection, setActiveSection } = useSettingsStore()
@@ -39,7 +39,7 @@ export function SettingsSidebar({ visibleSections }) {
                     ? 'bg-teal-50 text-teal-800 font-semibold'
                     : 'font-medium text-gray-600 hover:bg-gray-50'}`}
               >
-                {section.label}
+                <span className="flex items-center justify-between gap-2">{section.label}{section.admin && <span className="text-[11px] font-medium text-gray-500">Admins</span>}</span>
               </button>
             )
           })}

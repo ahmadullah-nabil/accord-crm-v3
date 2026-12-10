@@ -2,6 +2,7 @@
 // Pure mapping between the commercial-terms form (all strings), the stored terms
 // (camelCase, from commercialTermsService.toAppTerms), the calculator input and
 // the jsonb the RPCs take. No React, no I/O: unit-tested in Node.
+import { defaultVatRate } from './companyDefaults.js'
 import { DEFAULT_VAT_SOFTWARE, DEFAULT_VAT_MANAGED, DEFAULT_LOCK_MONTHS, isAmc, mmcFromRate } from './commercialTerms.js'
 
 const s = (v) => (v === null || v === undefined ? '' : String(v))
@@ -17,8 +18,9 @@ export function emptyTermsForm() {
     paymentDueDays: '7', advancePercent: '', paymentNote: '',
     lockMonths: String(DEFAULT_LOCK_MONTHS), increasePercent: '', priceStepRepeat: false, priceStepEveryMonths: '',
     priceStepToBeAgreed: false, renewalMode: 'mutual', noticeTerminationDays: '', noticeBreachDays: '',
-    vatSoftwarePercent: String(DEFAULT_VAT_SOFTWARE), managedSupportEnabled: false, managedSupportFee: '',
-    managedSupportBasis: 'monthly', vatManagedPercent: String(DEFAULT_VAT_MANAGED), itesExempt: '',
+    // step118: the company's default VAT rate (Settings, Company), when set, pre-fills both VAT fields of NEW terms.
+    vatSoftwarePercent: String(defaultVatRate() ?? DEFAULT_VAT_SOFTWARE), managedSupportEnabled: false, managedSupportFee: '',
+    managedSupportBasis: 'monthly', vatManagedPercent: String(defaultVatRate() ?? DEFAULT_VAT_MANAGED), itesExempt: '',
     extras: [],
   }
 }

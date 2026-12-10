@@ -1,6 +1,7 @@
 import React from 'react'
 import { initials as makeInitials } from '../../lib/initials.js'
 import { avatarTone } from '../../lib/avatarTone.js'
+import { useAvatarStore, nameKey } from '../../stores/avatarStore.js'
 
 // step115b: one look for every avatar, as drawn in design-reference: soft teal fill, soft-teal text, weight 700.
 // (The old rotating colour palette is gone: no purple / pink / blue avatars.)
@@ -16,7 +17,11 @@ const sizeClasses = {
   '2xl': 'w-20 h-20 text-2xl',
 }
 
-export function Avatar({ src, name = '', size = 'md', className = '', status = null, tinted = false }) {
+// step118: with no `src`, a person's photo is found by name (stores/avatarStore.js). `photo={false}` is for companies and other
+// things that are not people, so a company named like a team member never shows that member's face.
+export function Avatar({ src: srcProp, name = '', size = 'md', className = '', status = null, tinted = false, photo = true }) {
+  const looked = useAvatarStore((s) => (photo && !srcProp ? s.byName[nameKey(name)] : undefined))
+  const src = srcProp || looked
   const sizeClass = sizeClasses[size] || sizeClasses.md
   const initials  = makeInitials(name)
 

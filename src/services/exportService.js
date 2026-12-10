@@ -18,6 +18,8 @@ import { todayLocal } from '../lib/dates.js'
 import { LEADS_STAGE_ENABLED } from '../lib/leadsConfig.js'
 import { sourceText } from '../lib/leadValue.js'
 import { leadStatusLabel } from '../lib/leadStatus.js'
+import { buildXlsx, XLSX_MIME } from '../lib/xlsxWrite.js'
+import { useUserPrefsStore } from '../stores/userPrefsStore.js'
 
 // ── CSV builder ───────────────────────────────────────────────────────────────
 
@@ -156,9 +158,27 @@ const CLIENT_EXPORT_FIELDS = [
 ]
 
 // ── Date-stamped filename helper ──────────────────────────────────────────────
-function filename(entity) {
+function filename(entity, ext = 'csv') {
   const date = todayLocal()
-  return `accord-crm-${entity}-export-${date}.csv`
+  return `accord-crm-${entity}-export-${date}.${ext}`
+}
+
+// step118: Settings → Preferences → Default export format decides what every Export button downloads.
+export const exportFormat = () => useUserPrefsStore.getState().preferences.exportFormat
+
+/** The table as rows of values (header first), each field's own formatter applied. Numbers stay numbers. */
+export function tableRows(fields, records) {
+  return [fields.map((f) => f.header), ...records.map((r) => fields.map((f) => { const v = f.format ? f.format(r[f.key], r) : r[f.key]; return v === null || v === undefined ? '' : v }))]
+}
+
+function deliver(fields, data, entity, format = exportFormat()) {
+  if (format === 'xlsx') {
+    const blob = new Blob([buildXlsx(tableRows(fields, data), entity[0].toUpperCase() + entity.slice(1))], { type: XLSX_MIME })
+    const url = URL.createObjectURL(blob); const a = document.createElement('a')
+    a.href = url; a.download = filename(entity, 'xlsx'); document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url)
+    return
+  }
+  triggerDownload(buildCsvString(fields, data), filename(entity))
 }
 
 // ── Public export functions ───────────────────────────────────────────────────
@@ -171,28 +191,24 @@ export async function exportLeads(records = null) {
   // If records are provided (e.g. pre-filtered from the page), use them.
   // Otherwise fetch fresh from Supabase (RLS scoped).
   const data = records ?? await getLeads()   // step104: source stays plain; Source Detail is its own column
-  const csv  = buildCsvString(LEAD_EXPORT_FIELDS, data)
-  triggerDownload(csv, filename('leads'))
+  deliver(LEAD_EXPORT_FIELDS, data, 'leads')
   return data.length
 }
 
 export async function exportContacts(records = null) {
   const data = records ?? await getContacts()
-  const csv  = buildCsvString(CONTACT_EXPORT_FIELDS, data)
-  triggerDownload(csv, filename('contacts'))
+  deliver(CONTACT_EXPORT_FIELDS, data, 'contacts')
   return data.length
 }
 
 export async function exportOpportunities(records = null) {
   const data = records ?? await getOpportunities()
-  const csv  = buildCsvString(OPPORTUNITY_EXPORT_FIELDS, data)
-  triggerDownload(csv, filename('opportunities'))
+  deliver(OPPORTUNITY_EXPORT_FIELDS, data, 'opportunities')
   return data.length
 }
 
 export async function exportClients(records = null) {
   const data = records ?? await getClients()
-  const csv  = buildCsvString(CLIENT_EXPORT_FIELDS, data)
-  triggerDownload(csv, filename('clients'))
+  deliver(CLIENT_EXPORT_FIELDS, data, 'clients')
   return data.length
 }

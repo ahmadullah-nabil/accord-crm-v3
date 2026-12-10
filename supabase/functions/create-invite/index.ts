@@ -1,14 +1,23 @@
 // create-invite — Admin (any role) or AGM (roles below Admin) issues a ONE-TIME invite link.
 // Also re-issues: pass reissueId and the old link stops working (the stored hash is replaced).
 // The plain token is returned ONCE and never stored; only its SHA-256 is.
+// step118: pass sendEmail:true to ALSO e-mail the link from the company mailbox (house e-mail style, valid 7 days, single use).
+//   · the invitation is made first; if the e-mail fails the invitation STILL EXISTS and the answer says so (email.sent:false + the
+//     reason), so the caller can copy the link or try the e-mail again (reissueId + sendEmail:true);
+//   · an e-mail for the same invitation at most once a minute (429 'rate_limited', nothing changes: the link is not replaced);
+//   · without sendEmail the e-mail record of the row is cleared (the link that was e-mailed no longer works).
 import { serveAccount, readBody, requireOrgRole, AccountError } from '../_shared/accounts.ts'
-import { json } from '../_shared/http.ts'
+import { json, resolveOrigin } from '../_shared/http.ts'
 import { canInviteRole, canManageInvite, generateToken, sha256Hex, isEmail, expiryFromNow, INVITE_DAYS } from '../_shared/invites.ts'
+import { emailCooldown } from '../_shared/inviteEmail.ts'
+import { deliverInviteEmail } from '../_shared/inviteMailer.ts'
+import { companyLogoUrl } from '../_shared/companyLogo.ts'
 
 serveAccount('create-invite', async (req, cors) => {
   const c = await requireOrgRole(req, ['Admin', 'AGM'])        // company + role come from the server, not the body
   const b = await readBody(req)
   const reissueId = typeof b.reissueId === 'string' ? b.reissueId : ''
+  const sendEmail = b.sendEmail === true
 
   let row: Record<string, any> | null = null
   if (reissueId) {
@@ -38,6 +47,13 @@ serveAccount('create-invite', async (req, cors) => {
     if (prior && !canManageInvite(c.role, prior.role)) throw new AccountError(403, 'Only an Admin can manage an Admin invitation.', 'forbidden')
   }
 
+  // One e-mail a minute per invitation: checked BEFORE anything changes, so a refused resend leaves the working link as it was.
+  if (sendEmail) {
+    const prior = row ?? (await c.admin.from('org_invitations').select('last_emailed_at').eq('org_id', c.orgId).eq('email', email).maybeSingle()).data
+    const cd = emailCooldown((prior as Record<string, any> | null)?.last_emailed_at, Date.now())
+    if (!cd.ok) throw new AccountError(429, 'An email was sent for this invitation less than a minute ago. Wait a moment, then try again.', 'rate_limited')
+  }
+
   const token = generateToken(32)
   const expiresAt = expiryFromNow(INVITE_DAYS)
   const { data: saved, error } = await c.admin.from('org_invitations').upsert({
@@ -52,5 +68,19 @@ serveAccount('create-invite', async (req, cors) => {
   await c.admin.from('user_admin_log').insert({
     org_id: c.orgId, action: reissueId || row ? 'invite_reissued' : 'invite_created', actor_id: c.userId, target_email: email, role,
   })
-  return json({ ok: true, token, invite: { id: saved.id, email: saved.email, role: saved.role, fullName: saved.full_name, expiresAt: saved.expires_at } }, 200, cors)
+  let emailResult: { requested: boolean; sent?: boolean; kind?: string; error?: string } = { requested: false }
+  if (sendEmail) {
+    const org = await c.admin.from('organizations').select('name').eq('id', c.orgId).maybeSingle()
+    const me = await c.admin.from('profiles').select('name').eq('id', c.userId).maybeSingle()
+    const r = await deliverInviteEmail(c.admin, {
+      inviteId: saved.id, to: email, name: fullName, role, token, origin: resolveOrigin(req.headers.get('Origin')),
+      company: String((org.data as Record<string, any> | null)?.name ?? ''), inviterName: String((me.data as Record<string, any> | null)?.name ?? ''),
+      logoUrl: await companyLogoUrl(c.admin, c.orgId), actorId: c.userId,
+    })
+    emailResult = r.sent ? { requested: true, sent: true } : { requested: true, sent: false, kind: r.kind, error: r.message }
+  } else {
+    // A new link without an e-mail: whatever was e-mailed before no longer works, so the "Emailed ..." record goes.
+    await c.admin.from('org_invitations').update({ emailed_at: null, last_emailed_at: null, email_status: null, emailed_by: null }).eq('id', saved.id)
+  }
+  return json({ ok: true, token, invite: { id: saved.id, email: saved.email, role: saved.role, fullName: saved.full_name, expiresAt: saved.expires_at }, email: emailResult }, 200, cors)
 })

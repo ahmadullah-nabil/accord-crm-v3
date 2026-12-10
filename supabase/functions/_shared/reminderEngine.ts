@@ -34,11 +34,13 @@ export interface ReminderAttendee {
   reminderFor: string | null
   reminderStatus: 'sending' | 'sent' | 'failed' | null
   reminderAt: string | null
+  /** step118: a CRM user who switched "Meeting reminders" off under Settings → Notifications (an outside guest is never true). */
+  emailOff?: boolean
 }
 
 export type ReminderSkip =
   | 'closed' | 'no_time' | 'too_early' | 'started'
-  | 'no_email' | 'not_invited' | 'said_no' | 'already_handled'
+  | 'no_email' | 'not_invited' | 'said_no' | 'already_handled' | 'email_off'
 
 const open = (m: ReminderMeeting) => m.status === 'Scheduled' || m.status === 'Rescheduled'
 const sameInstant = (a: string | null, b: string | null) => !!a && !!b && new Date(a).getTime() === new Date(b).getTime()
@@ -60,6 +62,7 @@ export function planReminder(m: ReminderMeeting, a: ReminderAttendee, now: numbe
   if (a.legacy || !a.email) return { send: false, reason: 'no_email' }
   if (!a.lastInvitedAt || a.lastInviteMethod === 'CANCEL') return { send: false, reason: 'not_invited' }
   if (a.rsvp === 'no') return { send: false, reason: 'said_no' }
+  if (a.emailOff) return { send: false, reason: 'email_off' }      // step118: not marked handled, so switching it back on before the meeting still sends
   if (sameInstant(a.reminderFor, m.startsAt)) return { send: false, reason: 'already_handled' }
   return { send: true }
 }

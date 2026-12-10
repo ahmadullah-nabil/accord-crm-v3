@@ -26,6 +26,8 @@ import { buildIcs } from '../_shared/ics.ts'
 import { buildMeetingEmail, formatWhen, rsvpLinks } from '../_shared/meetingEmail.ts'
 import { newRsvpToken, tokenExpiry } from '../_shared/rsvpToken.ts'
 import { planRetry } from '../_shared/reminderEngine.ts'
+import { loadOptOuts, skipsChangeEmail } from '../_shared/emailPrefs.ts'
+import { companyLogoUrl } from '../_shared/companyLogo.ts'
 import { deliverReminder, toReminderMeeting, toReminderAttendee } from '../_shared/reminderDeliver.ts'
 import {
   planSync, planResend, planRemove, planSilentCancel, inviteKey,
@@ -52,7 +54,8 @@ type Row = Record<string, any>
 interface Result {
   attendeeId: string; email: string | null; name: string
   action: 'invite' | 'update' | 'cancel' | 'reminder'
-  status: 'sent' | 'failed'
+  status: 'sent' | 'failed' | 'skipped'   // 'skipped' (step118): a CRM user who turned "Meeting changes" e-mail off; recorded as handled, no e-mail
+  skippedReason?: 'email_off'
   errorKind?: string; error?: string
 }
 
@@ -65,7 +68,7 @@ const toAttendeeFacts = (a: Row): AttendeeFacts => ({
   lastInviteSequence: a.last_invite_sequence, lastInviteMethod: a.last_invite_method, lastInviteKey: a.last_invite_key,
 })
 
-const ATT_COLS = 'id, email, name, legacy, rsvp, last_invited_at, last_invite_sequence, last_invite_method, last_invite_key, last_send_error, reminder_for, reminder_status, reminder_at'
+const ATT_COLS = 'id, user_id, email, name, legacy, rsvp, last_invited_at, last_invite_sequence, last_invite_method, last_invite_key, last_send_error, reminder_for, reminder_status, reminder_at'
 const MEET_COLS = 'id, org_id, title, description, status, starts_at, ends_at, timezone, ics_uid, ics_sequence, location, location_url, organizer, related_type, related_id'
 
 serveAccount('send-meeting-invites', async (req, cors) => {
@@ -115,8 +118,22 @@ serveAccount('send-meeting-invites', async (req, cors) => {
   const appUrl = primaryOrigin()
   const mailable = () => attendees.filter((a) => !a.legacy && a.email).map((a) => ({ email: a.email as string, name: a.name as string }))
 
+  // step118: who switched "Meeting changes" e-mail off (CRM users only; an outside guest is always mailed).
+  const logoUrl = await companyLogoUrl(c.admin, c.orgId)   // step118: the logo from Settings → Company, at the top of the e-mail
+  const changesOff = await loadOptOuts(c.admin, attendees.map((a) => a.user_id), 'emailMeetingChanges')
+
   const sendOne = async (plan: PlannedSend, to: Row, opts: { recordOnFailure: boolean }): Promise<Result> => {
     const base = { attendeeId: to.id as string, email: to.email as string | null, name: (to.name as string) ?? '', action: plan.kind }
+    if (skipsChangeEmail(plan.kind, to.user_id, changesOff)) {
+      // Moved or cancelled, but this team member does not want that e-mail. Record it as handled (so it is not re-planned on every save,
+      // and a later switch-on does not send an old change), reset the answer on a reschedule, send nothing. No new answer link is made.
+      const patch: Row = plan.kind === 'cancel'
+        ? { last_invite_method: 'CANCEL', last_invite_sequence: plan.sequence, last_invite_key: null, last_send_error: null }
+        : { last_invite_sequence: plan.sequence, last_invite_method: 'REQUEST', last_invite_key: inviteKey(mf), last_send_error: null }
+      if (plan.resetRsvp) { patch.rsvp = 'pending'; patch.rsvp_at = null }
+      await c.admin.from('meeting_attendees').update(patch).eq('id', to.id)
+      return { ...base, status: 'skipped', skippedReason: 'email_off' }
+    }
     const fail = async (kind: string, message: string): Promise<Result> => {
       if (opts.recordOnFailure) await c.admin.from('meeting_attendees').update({ last_send_error: message.slice(0, 300) }).eq('id', to.id)
       return { ...base, status: 'failed', errorKind: kind, error: message }
@@ -131,7 +148,7 @@ serveAccount('send-meeting-invites', async (req, cors) => {
       const token = cancel ? null : await newRsvpToken()
       const mail = buildMeetingEmail({
         kind: plan.kind, title: meeting.title, when, where: place, link: meeting.location_url, agenda: meeting.description,
-        recipientName: to.name || null, organizerName: meeting.organizer || null,
+        recipientName: to.name || null, organizerName: meeting.organizer || null, logoUrl,
         links: token && !cancel ? rsvpLinks(appUrl, token.token) : undefined,
       })
       const ics = buildIcs({

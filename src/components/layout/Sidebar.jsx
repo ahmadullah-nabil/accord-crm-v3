@@ -9,6 +9,7 @@ import { NavLink, Link } from 'react-router-dom'
 import { useAuthStore } from '../../stores/authStore.js'
 import { useActiveOrg } from '../../hooks/useOrganizations.js'
 import { OrgMark } from './OrgMark.jsx'
+import { useCompanySettings } from '../../hooks/useSettings.js'
 import { AccountMenu } from './AccountMenu.jsx'
 import { Avatar } from '../ui/Avatar.jsx'
 
@@ -32,6 +33,7 @@ const ADMIN_ITEMS = [
 export function Sidebar() {
   const user = useAuthStore((s) => s.user)
   const { slug, name } = useActiveOrg()
+  const { data: company } = useCompanySettings()   // step118: the logo uploaded under Settings, Company
   // UNCHANGED permission rule: the Administration group is for Admins only.
   const isAdmin = user?.role === 'Admin'
 
@@ -39,7 +41,7 @@ export function Sidebar() {
     <aside className="flex flex-col gap-1 h-full w-56 flex-shrink-0 box-border bg-white border-r border-gray-200 px-3 py-[18px]">
       <div className="px-3 pb-3.5">
         <Link to="/dashboard" aria-label="Accord, go to dashboard" className="inline-flex rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
-          <OrgMark slug={slug} name={name} height={39} />
+          <OrgMark slug={slug} name={name} height={39} logoUrl={company?.logoUrl} />
         </Link>
       </div>
 
@@ -57,7 +59,7 @@ export function Sidebar() {
       <div className="mt-auto pt-3.5 px-3 border-t border-gray-200">
         <AccountMenu placement="top-start" label="Account menu" buttonClass="rounded-lg w-full">
           <span className="flex items-center gap-2.5 text-left">
-            <Avatar name={user?.name || 'User'} size="sm" />
+            <Avatar src={user?.avatar} name={user?.name || 'User'} size="sm" />
             <span className="min-w-0">
               <span className="block font-semibold text-ds-13.5 text-gray-900 truncate">{user?.name || 'User'}</span>
               <span className="block text-xs text-gray-500 truncate">{user?.role || ''}</span>

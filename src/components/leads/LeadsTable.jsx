@@ -30,6 +30,7 @@ import { useNavigate } from 'react-router-dom'
 import { Tag, Eye, Pencil, Trash2, Calendar, ArrowDownUp, X } from 'lucide-react'
 import { useLeadsStore, STAGE_COLORS, STAGES } from '../../stores/leadsStore.js'
 import { useLeadColumnsStore } from '../../stores/leadColumnsStore.js'
+import { useRowsPerPage } from '../../hooks/useUserPrefs.js'
 import { useMeetingsStore }         from '../../stores/meetingsStore.js'
 import { useBatchLeadPermissions }  from '../../hooks/usePermissions.js'
 import { LEADS_STAGE_ENABLED } from '../../lib/leadsConfig.js'
@@ -61,6 +62,7 @@ export function LeadsTable() {
   // step096: the visible columns come from lib/leadColumns.jsx and the user's choice
   // (Columns panel). Stage is only offered while the disabled stage flag is on.
   const choice = useLeadColumnsStore((st) => st.columns)
+  const rowsPagination = useRowsPerPage()   // step118: Settings → Preferences → Rows per page
   const shown = visibleColumns(choice, LEAD_COLUMNS)
   const ctx = { has: (k) => shown.some((c) => c.key === k) }
   const columns = [
@@ -107,6 +109,7 @@ export function LeadsTable() {
       </p>
     )}
     <DataTable
+      pagination={rowsPagination}
       columns={columns}
       rows={leads}
       isLoading={false}

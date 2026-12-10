@@ -14,12 +14,14 @@ import { send } from './mailSend.ts'
 import { buildMeetingEmail, formatWhen, rsvpLinks } from './meetingEmail.ts'
 import { newRsvpToken, tokenExpiry } from './rsvpToken.ts'
 import { primaryOrigin } from './http.ts'
+import { loadOptOuts } from './emailPrefs.ts'
+import { companyLogoUrl } from './companyLogo.ts'
 import type { DeliverResult, ReminderAttendee, ReminderMeeting, RunDeps } from './reminderEngine.ts'
 
 type Row = Record<string, any>
 
 export const MEETING_COLS = 'id, org_id, title, description, status, starts_at, ends_at, timezone, location, location_url, organizer'
-export const ATTENDEE_COLS = 'id, meeting_id, email, name, legacy, rsvp, last_invited_at, last_invite_method, reminder_for, reminder_status, reminder_at'
+export const ATTENDEE_COLS = 'id, meeting_id, user_id, email, name, legacy, rsvp, last_invited_at, last_invite_method, reminder_for, reminder_status, reminder_at'
 
 const VIDEO = ['Google Meet', 'Zoom', 'Microsoft Teams']
 const joinLabel = (location?: string | null) => (location && VIDEO.includes(location) ? `Join ${location}` : 'Join meeting')
@@ -48,7 +50,7 @@ export async function deliverReminder(admin: SupabaseClient, meetingId: string, 
     const mail = buildMeetingEmail({
       kind: 'reminder', title: m.title, when: formatWhen(m.starts_at, m.ends_at, m.timezone),
       where: m.location || null, link: m.location_url, joinLabel: joinLabel(m.location), agenda: null,
-      recipientName: a.name || null, organizerName: m.organizer || null,
+      recipientName: a.name || null, organizerName: m.organizer || null, logoUrl: await companyLogoUrl(admin, m.org_id),
       links: rsvpLinks(appUrl, token.token),
     })
     await send({ to: a.email, subject: mail.subject, text: mail.text, html: mail.html })
@@ -78,7 +80,9 @@ export function reminderRunDeps(admin: SupabaseClient): RunDeps {
       if (aq.error) throw aq.error
       const byMeeting = new Map<string, Row[]>()
       for (const a of (aq.data ?? []) as Row[]) byMeeting.set(a.meeting_id, [...(byMeeting.get(a.meeting_id) ?? []), a])
-      return meetings.map((m) => ({ meeting: toReminderMeeting(m), attendees: (byMeeting.get(m.id) ?? []).map(toReminderAttendee) }))
+      // step118: CRM users who turned the reminder e-mail off (outside guests have no user id and are always mailed).
+      const off = await loadOptOuts(admin, ((aq.data ?? []) as Row[]).map((a) => a.user_id), 'emailMeetingReminders')
+      return meetings.map((m) => ({ meeting: toReminderMeeting(m), attendees: (byMeeting.get(m.id) ?? []).map((a) => ({ ...toReminderAttendee(a), emailOff: !!a.user_id && off.has(a.user_id) })) }))
     },
     async claim(attendeeId, startsAt) {
       const { data, error } = await admin.rpc('meeting_reminder_claim', { p_attendee_id: attendeeId, p_starts_at: startsAt, p_retry: false })

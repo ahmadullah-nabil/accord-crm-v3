@@ -1,175 +1,55 @@
-import React, { useState, useEffect } from 'react'
-import { usePreferencesSettings, useUpdatePreferences } from '../../hooks/useSettings.js'
-import { Skeleton } from '../ui/Skeleton.jsx'
-import {
-  SettingCard, Field, FieldGrid, ToggleRow, SaveBar, SectionDivider,
-} from './SettingsShared.jsx'
-import {
-  MODULE_OPTIONS, ITEMS_PER_PAGE_OPTIONS, EXPORT_FORMATS,
-} from '../../lib/settingsData.js'
+// ─── PreferencesSection ───────────────────────────────────────────────────────
+// step118: design-reference/settings-preferences.html. Four choices kept per person (user_preferences.preferences):
+//   Open this page first    → where you land after signing in (router/DefaultRedirect)
+//   Tasks default sort      → the order inside each group of the Tasks list
+//   Rows per page           → every list with pages (Prospects, Leads, Clients)
+//   Default export format   → every Export button (Excel or CSV)
+// "Leads default view" is drawn in the design but not built (there is no board view to default to).
+import React, { useState } from 'react'
+import { useUserPrefsStore } from '../../stores/userPrefsStore.js'
+import { useSaveUserPrefs } from '../../hooks/useUserPrefs.js'
+import { FIRST_PAGES, TASK_SORTS, ROWS_PER_PAGE, EXPORT_FORMATS } from '../../lib/userPrefs.js'
 import { Select } from '../ui/Select.jsx'
-
-const LEAD_VIEWS    = [{ value: 'table', label: 'Table' }, { value: 'kanban', label: 'Kanban' }]
-const TASK_SORTS    = [
-  { value: 'dueDate',   label: 'Due Date'   },
-  { value: 'priority',  label: 'Priority'   },
-  { value: 'createdAt', label: 'Date Created'},
-  { value: 'title',     label: 'Title'      },
-]
+import { SettingsBlock, Field, FieldGrid, SaveBar } from './SettingsShared.jsx'
 
 export function PreferencesSection() {
-  const { data: prefs, isLoading } = usePreferencesSettings()
-  const updateMutation = useUpdatePreferences()
-
-  const [form, setForm]   = useState(null)
-  const [dirty, setDirty] = useState(false)
-
-  useEffect(() => {
-    if (prefs && !form) setForm({ ...prefs })
-  }, [prefs])
-
-  if (isLoading || !form) return <PrefSkeleton />
-
-  const set = (field) => (e) => {
-    const val = e.target.value
-    setForm((f) => ({ ...f, [field]: val }))
-    setDirty(true)
-  }
-
-  const setNum = (field) => (e) => {
-    setForm((f) => ({ ...f, [field]: Number(e.target.value) }))
-    setDirty(true)
-  }
-
-  const toggle = (field) => (val) => {
-    setForm((f) => ({ ...f, [field]: val }))
-    setDirty(true)
-  }
-
-  const handleSave = async () => {
-    await updateMutation.mutateAsync(form)
-    setDirty(false)
-  }
-
-  const handleCancel = () => {
-    setForm({ ...prefs })
-    setDirty(false)
-  }
+  const saved = useUserPrefsStore((s) => s.preferences)
+  const loaded = useUserPrefsStore((s) => s.loaded)
+  const { savePreferences } = useSaveUserPrefs()
+  const [form, setForm] = useState(null)
+  const cur = form ?? saved
+  const dirty = form !== null && Object.keys(saved).some((k) => form[k] !== saved[k])
+  const set = (key, num) => (e) => setForm({ ...cur, [key]: num ? Number(e.target.value) : e.target.value })
 
   return (
-    <div className="space-y-4">
-      {/* Navigation defaults */}
-      <SettingCard
-        title="Navigation Defaults"
-      >
-        <Field label="Default module on login">
-          <Select className="input-base" value={form.defaultModule} onChange={set('defaultModule')}>
-            {MODULE_OPTIONS.map((m) => (
-              <option key={m.value} value={m.value}>{m.label}</option>
-            ))}
-          </Select>
-        </Field>
-
-        <SectionDivider label="Module defaults" />
-
+    <div className="flex flex-col gap-4">
+      <SettingsBlock title="Preferences" description="Kept for you, on every device you sign in on.">
         <FieldGrid cols={2}>
-          <Field label="Leads default view">
-            <Select className="input-base" value={form.leadsDefaultView} onChange={set('leadsDefaultView')}>
-              {LEAD_VIEWS.map((v) => (
-                <option key={v.value} value={v.value}>{v.label}</option>
-              ))}
+          <Field label="Open this page first" hint="Where you land after you sign in.">
+            <Select className="input-base" aria-label="Open this page first" value={cur.defaultModule} onChange={set('defaultModule')} disabled={!loaded}>
+              {FIRST_PAGES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
             </Select>
           </Field>
-          <Field label="Tasks default sort">
-            <Select className="input-base" value={form.taskDefaultSort} onChange={set('taskDefaultSort')}>
-              {TASK_SORTS.map((s) => (
-                <option key={s.value} value={s.value}>{s.label}</option>
-              ))}
+          <Field label="Tasks default sort" hint="The order inside each group on the Tasks page.">
+            <Select className="input-base" aria-label="Tasks default sort" value={cur.tasksSort} onChange={set('tasksSort')} disabled={!loaded}>
+              {TASK_SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+            </Select>
+          </Field>
+          <Field label="Rows per page" hint="For Prospects, Leads and Clients.">
+            <Select className="input-base" aria-label="Rows per page" value={String(cur.itemsPerPage)} onChange={set('itemsPerPage', true)} disabled={!loaded}>
+              {ROWS_PER_PAGE.map((n) => <option key={n} value={String(n)}>{n}</option>)}
+            </Select>
+          </Field>
+          <Field label="Default export format" hint="Used by every Export button.">
+            <Select className="input-base" aria-label="Default export format" value={cur.exportFormat} onChange={set('exportFormat')} disabled={!loaded}>
+              {EXPORT_FORMATS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
             </Select>
           </Field>
         </FieldGrid>
-
-        <SaveBar
-          onSave={handleSave}
-          onCancel={handleCancel}
-          isPending={updateMutation.isPending}
-          isDirty={dirty}
-        />
-      </SettingCard>
-
-      {/* Data & exports */}
-      <SettingCard
-        title="Data & Exports"
-      >
-        <FieldGrid cols={2}>
-          <Field label="Table rows per page">
-            <Select className="input-base" value={form.itemsPerPage} onChange={setNum('itemsPerPage')}>
-              {ITEMS_PER_PAGE_OPTIONS.map((n) => (
-                <option key={n} value={n}>{n} rows</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Default export format">
-            <Select className="input-base" value={form.exportFormat} onChange={set('exportFormat')}>
-              {EXPORT_FORMATS.map((f) => (
-                <option key={f.value} value={f.value}>{f.label}</option>
-              ))}
-            </Select>
-          </Field>
-        </FieldGrid>
-
-        <SaveBar
-          onSave={handleSave}
-          onCancel={handleCancel}
-          isPending={updateMutation.isPending}
-          isDirty={dirty}
-        />
-      </SettingCard>
-
-      {/* UI behaviour */}
-      <SettingCard
-        title="UI Behaviour"
-      >
-        <ToggleRow
-          label="Show welcome banner"
-          description="Display the getting-started card on the dashboard"
-          checked={form.showWelcomeBanner}
-          onChange={toggle('showWelcomeBanner')}
-        />
-        <ToggleRow
-          label="Confirm before deleting"
-          description="Show a confirmation dialog before any delete action"
-          checked={form.confirmDelete}
-          onChange={toggle('confirmDelete')}
-        />
-        <ToggleRow
-          label="Auto-save drafts"
-          description="Automatically save form progress while editing"
-          checked={form.autoSaveDrafts}
-          onChange={toggle('autoSaveDrafts')}
-        />
-
-        <SaveBar
-          onSave={handleSave}
-          onCancel={handleCancel}
-          isPending={updateMutation.isPending}
-          isDirty={dirty}
-        />
-      </SettingCard>
+      </SettingsBlock>
+      <SaveBar isDirty={dirty} isPending={false} onSave={async () => { await savePreferences(form); setForm(null) }} onCancel={() => setForm(null)} />
     </div>
   )
 }
 
-function PrefSkeleton() {
-  return (
-    <div className="card p-6 space-y-4">
-      <Skeleton className="h-4 w-40 mb-1" />
-      <Skeleton className="h-3 w-64 mb-4" />
-      <Skeleton className="h-10 w-full rounded-xl" />
-      <div className="grid grid-cols-2 gap-4">
-        <Skeleton className="h-10 rounded-xl" />
-        <Skeleton className="h-10 rounded-xl" />
-      </div>
-    </div>
-  )
-}
+export default PreferencesSection

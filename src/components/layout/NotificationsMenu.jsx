@@ -7,7 +7,9 @@ import { visibleNotifications, rowText } from '../../lib/notificationsView.js'
 import { useTasks } from '../../hooks/useTasks.js'
 import { useContractReminders } from '../../hooks/useContractReminders.js'
 import { localISODate } from '../../lib/calendarView.js'
-import { useNotifications, useUnreadCount, useMarkAllRead, useMarkRead } from '../../hooks/useNotifications.js'
+import { useNotifications, useMarkAllRead, useMarkRead } from '../../hooks/useNotifications.js'
+import { useUserPrefsStore } from '../../stores/userPrefsStore.js'
+import { filterByBell } from '../../lib/userPrefs.js'
 
 const RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600'
 
@@ -17,7 +19,7 @@ export function NotificationsMenu({ forceOpen = false }) {
   const navigate = useNavigate()
   const { data: raw = [], isError } = useNotifications()
   const { data: tasks } = useTasks()
-  const { data: unread = 0 } = useUnreadCount()
+  const bellPrefs = useUserPrefsStore((s) => s.notifications)   // step118: Settings → Notifications
   const markAll = useMarkAllRead()
   const markOne = useMarkRead()
   const { items: contractItems, markSeen } = useContractReminders()   // step117b: derived 90 / 60 / 30 day reminders
@@ -33,8 +35,9 @@ export function NotificationsMenu({ forceOpen = false }) {
 
   const today = localISODate(new Date())
   // Same rule as the Notifications page: one overdue line per task (the newest), day count from the task's due date.
-  const recent = [...contractItems, ...visibleNotifications(raw, { tasks: Array.isArray(tasks) ? tasks : null, today })].slice(0, 3)
-  const unreadAll = unread + contractItems.filter((n) => !n.isRead).length
+  const shownAll = filterByBell([...contractItems, ...visibleNotifications(raw, { tasks: Array.isArray(tasks) ? tasks : null, today })], bellPrefs)
+  const recent = shownAll.slice(0, 3)
+  const unreadAll = shownAll.filter((n) => !n.isRead).length
   const openRow = (n) => { if (!n.isRead) { if (n.derived) markSeen([n.id]); else markOne.mutate(n.id) } setOpen(false); navigate('/notifications') }
 
   return (

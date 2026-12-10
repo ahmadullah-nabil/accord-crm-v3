@@ -34,7 +34,7 @@ export function Navbar() {
       <div className="flex items-center gap-3">
         <NotificationsMenu />
         <AccountMenu placement="bottom-end" label="Account menu">
-          <Avatar name={user?.name || 'User'} size="sm" />
+          <Avatar src={user?.avatar} name={user?.name || 'User'} size="sm" />
         </AccountMenu>
       </div>
     </header>

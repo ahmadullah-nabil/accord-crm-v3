@@ -13,7 +13,7 @@ export function applyMembers(tables, rpcs, { USER_ID, ORG_ID }) {
   )
   tables.memberships.push({ user_id: FK, org_id: ORG_ID, role: 'Manager', is_active: true }, { user_id: IS, org_id: ORG_ID, role: 'Employee', is_active: true })
   tables.org_invitations = [
-    { id: 'inv-1', org_id: ORG_ID, email: 'rafiq@example.com', full_name: 'Rafiq Hasan', role: 'Employee', invited_by: USER_ID, status: 'pending', expires_at: '2026-12-14T00:00:00Z', created_at: '2026-12-07T09:00:00Z' },
+    { id: 'inv-1', org_id: ORG_ID, email: 'rafiq@example.com', full_name: 'Rafiq Hasan', role: 'Employee', invited_by: USER_ID, status: 'pending', expires_at: '2026-12-14T00:00:00Z', created_at: '2026-12-07T09:00:00Z', emailed_at: '2026-12-07T09:00:00Z', last_emailed_at: '2026-12-07T09:00:00Z', email_status: 'sent', emailed_by: USER_ID },
     { id: 'inv-2', org_id: ORG_ID, email: 'tania@example.com', full_name: 'Tania Akter', role: 'Manager', invited_by: USER_ID, status: 'pending', expires_at: '2026-12-05T09:00:00Z', created_at: '2026-11-28T09:00:00Z' },
   ]
   // design numbers: HR & Admin Portal 18/3, ESS 17/3, Attendance 0/0, Payroll 22/3, Provident Fund 13/2 ...
@@ -33,9 +33,11 @@ export function invokeFunction(name, opts) {
   (globalThis.__writes ??= []).push({ fn: name, body })
   if (name === 'create-invite') {
     const email = body.email ?? 'rafiq@example.com'
-    return { data: { token: 'T'.repeat(43), invite: { id: 'inv-new', email, expiresAt: '2026-12-16T09:00:00Z' } }, error: null }
+    if (globalThis.__inviteRateLimited) return { data: null, error: { name: 'FunctionsHttpError', context: { status: 429, json: async () => ({ error: { code: 'rate_limited', message: 'An email was sent for this invitation less than a minute ago. Wait a moment, then try again.' } }) } } }
+    const mail = !body.sendEmail ? { requested: false } : globalThis.__emailFail ? { requested: true, sent: false, kind: 'auth', error: 'The mailbox refused the message.' } : { requested: true, sent: true }
+    return { data: { token: 'T'.repeat(43), invite: { id: body.reissueId || 'inv-new', email: body.reissueId ? 'rafiq@example.com' : email, expiresAt: '2026-12-16T09:00:00Z' }, email: mail }, error: null }
   }
-  if (name === 'create-user') return { data: { ok: true, user: { id: 'user-new', email: body.email, name: body.fullName, role: body.role }, temporaryPassword: body.password }, error: null }
+  if (name === 'create-user') return { data: { ok: true, user: { id: 'user-new', email: body.email, name: body.fullName, role: body.role }, temporaryPassword: body.password, profileUpdated: true }, error: null }
   if (name === 'reset-user-password') return { data: { ok: true, temporaryPassword: 'Temp-Pass-1234' }, error: null }
   if (name === 'revoke-invite') return { data: { ok: true }, error: null }
   return { data: {}, error: null }

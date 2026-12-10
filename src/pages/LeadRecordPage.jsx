@@ -333,6 +333,7 @@ export function LeadRecordPage() {
       {dialogKind && (
         <AddActivityDialog
           offerLead={lead} offerVersions={versionsForLead(offerData, lead)}
+          recordType="Lead" recordName={lead.company || lead.name}
           initialKind={dialogKind}
           canFollowUp={Boolean(perms.canSchedule)}
           onSave={actions.saveActivity}

@@ -13,6 +13,7 @@
 // monthlyAmount(), the one place the app does that, so this page, the table, the
 // summary and the export cannot disagree.
 
+import { defaultCurrency } from './companyDefaults.js'
 import { hasValue, hasAmount } from './hasValue.js'
 import { monthlyAmount, fmtMoney, PRICING_MODELS } from './clientPricing.js'
 import { fmtDate, fmtBool } from './clientsData.js'
@@ -25,7 +26,7 @@ const count = (v) => (hasAmount(v) ? Number(v).toLocaleString('en-US') : null)
 /** @returns {{key:string,title:string,items:Array<{key:string,label:string,value:string,hint?:string,mono?:boolean}>}[]} */
 export function clientDetailGroups(client) {
   if (!client) return []
-  const cur = client.currency || 'BDT'
+  const cur = client.currency || defaultCurrency()
   const money = (v) => (hasAmount(v) ? fmtMoney(Number(v), cur) : null)
   const { amount, source } = monthlyAmount(client)
 

@@ -11,6 +11,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAnalyticsStore } from '../stores/analyticsStore.js'
 import { DATE_RANGES, fmtCurrency } from '../lib/analyticsData.js'
 import { todayLocal } from '../lib/dates.js'
+import { rangeKeyOf } from '../lib/financialYear.js'
+import { useCompanySettings } from '../hooks/useSettings.js'
 import { Segmented, SegButton } from '../components/ui/Segmented.jsx'
 import {
   useAnalyticsKpi, useAnalyticsLeadStatuses, useAnalyticsSources, useAnalyticsLeads,
@@ -26,7 +28,7 @@ const SECTIONS = [
   { id: 'activity', label: 'Activity' },
 ]
 const SECTION_IDS = SECTIONS.map((s) => s.id)
-const RANGE_SHORT = { '7d': '7d', '30d': '30d', '90d': '90d', '1y': 'Year' }
+const RANGE_SHORT = { '7d': '7d', '30d': '30d', '90d': '90d', '1y': 'Year', fy: 'Fin. year' }
 const num = (n) => Number(n || 0).toLocaleString('en-US')
 
 function ClientsAndTerms({ clients, className = '' }) {
@@ -51,7 +53,8 @@ function ClientsAndTerms({ clients, className = '' }) {
 
 export function AnalyticsPage() {
   const { selectedRange, setRange } = useAnalyticsStore()
-  const range = selectedRange
+  const { data: company } = useCompanySettings()   // step118: the financial year starts in the month set under Settings, Company
+  const range = rangeKeyOf(selectedRange, company?.fiscalYear)
 
   const [searchParams, setSearchParams] = useSearchParams()
   const raw = searchParams.get('section')
@@ -94,7 +97,7 @@ export function AnalyticsPage() {
         </div>
         <Segmented>
           {DATE_RANGES.map((r) => (
-            <SegButton key={r.value} active={range === r.value} onClick={() => setRange(r.value)}>
+            <SegButton key={r.value} active={selectedRange === r.value} onClick={() => setRange(r.value)}>
               {RANGE_SHORT[r.value] ?? r.label}
             </SegButton>
           ))}

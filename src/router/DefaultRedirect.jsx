@@ -1,40 +1,26 @@
 // ─── Default Landing Route ────────────────────────────────────────────────────
 //
-// Honours Settings → Preferences → "Default module on login".
+// Honours Settings → Preferences → "Open this page first" (step118: stored per person in user_preferences).
 //
-// Mounted at "/". Login and the guest redirect both send the user here rather
-// than hardcoding /dashboard, so the stored preference actually decides where
-// the session starts. Falls back to /dashboard while preferences load, if the
-// stored value is unknown, or if the user lacks access to it.
+// Mounted at "/". Login and the guest redirect both send the user here rather than hardcoding /dashboard, so the
+// stored preference decides where the session starts. Falls back to /dashboard while the preference is loading
+// would bounce, so a brief spinner is shown until it has been read (an unreadable row gives the defaults).
 
 import React from 'react'
 import { Navigate } from 'react-router-dom'
-import { usePreferencesSettings } from '../hooks/useSettings.js'
+import { useUserPrefsStore } from '../stores/userPrefsStore.js'
 import { useAuthStore } from '../stores/authStore.js'
+import { firstPagePath } from '../lib/userPrefs.js'
 import { PageSpinner } from '../components/ui/Spinner.jsx'
-
-// Only routes that exist in App.jsx and are reachable by every role
-const MODULE_ROUTES = {
-  dashboard:     '/dashboard',
-  leads:         '/leads',
-  clients:       '/clients',
-  tasks:         '/tasks',
-  meetings:      '/meetings',
-  analytics:     '/analytics',
-  notifications: '/notifications',
-}
 
 export function DefaultRedirect() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
-  const { data: prefs, isLoading } = usePreferencesSettings()
+  const loaded = useUserPrefsStore((s) => s.loaded)
+  const prefs = useUserPrefsStore((s) => s.preferences)
 
   if (!isAuthenticated) return <Navigate to="/login" replace />
-
-  // Brief spinner rather than a visible bounce through /dashboard
-  if (isLoading) return <PageSpinner />
-
-  const target = MODULE_ROUTES[prefs?.defaultModule] ?? '/dashboard'
-  return <Navigate to={target} replace />
+  if (!loaded) return <PageSpinner />
+  return <Navigate to={firstPagePath(prefs)} replace />
 }
 
 export default DefaultRedirect
